@@ -1,0 +1,6 @@
+# Cloned competitor repos for analysis are never committed; re-create them with the commands in ../README.md.
+# Derived research notes (inventories, PQ research) are tracked.
+*
+!.gitignore
+!notes/
+!notes/**
