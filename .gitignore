@@ -1,0 +1,38 @@
+node_modules/
+lib
+dist
+coverage/**
+.DS_Store
+*.swp
+.idea
+pnpm-debug.log
+package-lock.json
+*.log
+*.tsbuildinfo
+**/coverage
+**/node_modules
+**/lib
+**/dist
+.tmp
+temp/
+.npmrc
+.vscode/launch.json
+!.vscode/settings.json
+.vscode/tasks.json
+
+# Claude Code — ignore local/personal config, keep shared project config
+.claude/settings.local.json
+.claude/plans/
+.claude/CLAUDE.local.md
+
+# Runtime / test artifacts
+keys/
+keystores/
+validators
+test-db
+test-logs/
+.test-files
+.pass
+
+# docker-compose .env file
+.env

@@ -1,0 +1,22 @@
+packages:
+  - packages/*
+
+linkWorkspacePackages: true
+
+minimumReleaseAge: 2880
+
+minimumReleaseAgeExclude:
+  - "@chainsafe/*"
+  - "@lodestar/*"
+
+nodeLinker: isolated
+
+# @lodestar/* versions live here while this repo is standalone. Packages reference
+# them as "catalog:"; when ported into ChainSafe/lodestar swap to "workspace:^".
+catalog:
+  "@lodestar/params": "^1.50.1"
+  "@vitest/coverage-v8": "^4.0.7"
+  vitest: "^4.0.7"
+
+allowBuilds:
+  esbuild: true

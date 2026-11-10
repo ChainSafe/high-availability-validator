@@ -1,0 +1,35 @@
+{
+  "name": "root",
+  "private": true,
+  "engines": {
+    "node": "^24.22.1"
+  },
+  "packageManager": "pnpm@11.0.0+sha512.5bd187500e49cc6c3d891d973b432c02b844a5eb7209172c90a517a3ef4f579ed5c23d409b699e6a9dc418ff7b2b1890e63f6d74f1d3fc49848f37779c89c84c",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "clean": "rm -rf ./packages/*/lib ./packages/*/*.tsbuildinfo",
+    "clean:nm": "rm -rf ./packages/*/node_modules ./node_modules",
+    "build": "pnpm -r build",
+    "build:watch": "pnpm -r --parallel exec pnpm run build:watch",
+    "lint": "biome check",
+    "lint:fix": "pnpm lint --write",
+    "check-build": "pnpm -r check-build",
+    "check-types": "pnpm -r check-types",
+    "test": "pnpm -r --workspace-concurrency=1 run test",
+    "test:unit": "vitest run --project unit --project unit-minimal",
+    "test:e2e": "vitest run --project e2e --project e2e-mainnet"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.3",
+    "@chainsafe/biomejs-config": "^1.0.0",
+    "@lodestar/params": "catalog:",
+    "@types/node": "^24.10.1",
+    "@vitest/coverage-v8": "catalog:",
+    "dotenv": "^16.4.5",
+    "tsx": "^4.23.0",
+    "typescript": "7.0.2",
+    "vitest": "catalog:"
+  }
+}

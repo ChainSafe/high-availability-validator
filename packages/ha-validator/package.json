@@ -1,0 +1,52 @@
+{
+  "name": "@chainsafe/ha-validator",
+  "version": "0.1.0",
+  "description": "High availability Ethereum validator client",
+  "author": "ChainSafe Systems",
+  "license": "Apache-2.0",
+  "bugs": {
+    "url": "https://github.com/ChainSafe/high-availability-validator/issues"
+  },
+  "homepage": "https://github.com/ChainSafe/high-availability-validator#readme",
+  "type": "module",
+  "engines": {
+    "node": "^24.22.1"
+  },
+  "exports": {
+    ".": {
+      "typescript": "./src/index.ts",
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "lib",
+    "!**/*.tsbuildinfo"
+  ],
+  "scripts": {
+    "clean": "rm -rf lib && rm -f *.tsbuildinfo",
+    "build": "tsc -p tsconfig.build.json",
+    "build:release": "pnpm clean && pnpm run build",
+    "build:watch": "pnpm run build --watch",
+    "check-build": "node -e \"(async function() { await import('./lib/index.js') })()\"",
+    "check-types": "tsc",
+    "lint": "biome check src/ test/",
+    "lint:fix": "pnpm run lint --write",
+    "test:unit": "vitest run --project unit --project unit-minimal",
+    "test:e2e": "vitest run --project e2e --project e2e-mainnet",
+    "test": "pnpm test:unit && pnpm test:e2e"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com:ChainSafe/high-availability-validator.git"
+  },
+  "keywords": [
+    "ethereum",
+    "eth-consensus",
+    "validator",
+    "blockchain"
+  ],
+  "dependencies": {},
+  "devDependencies": {}
+}
