@@ -13,6 +13,7 @@ Research and specifications for the high-availability (HA) validator product bui
 | [post-quantum-signing-options.md](./post-quantum-signing-options.md)                   | Options for keeping the HA product safe and redundant under Ethereum's post-quantum validator signatures.                                          |
 | [ha-first-principles-and-architectures.md](./ha-first-principles-and-architectures.md) | HA from first principles: operator goals, failure model, design principles, reference architectures A0 to A6, coverage matrix and UX implications. |
 | [ha-validator-prd.md](./ha-validator-prd.md)                                           | Minimal product requirements for the Lodestar HA offering, aggregated from the analyses and architectures.                                         |
+| [doppelganger-protection.md](./doppelganger-protection.md)                             | Doppelganger protection in an HA cluster: ledger-aware rule, procedure, limits, open questions.                                                    |
 
 Suggested reading order: baseline, the three competitor analyses, first principles and architectures, post-quantum options, then the PRD.
 
