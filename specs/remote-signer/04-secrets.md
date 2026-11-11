@@ -26,7 +26,7 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 
 ```json
 {
-  "network": {"genesisValidatorsRoot": "0x.."},
+  "network": {"genesisValidatorsRoot": "0x..", "genesisTime": 1606824023, "chainConfig": "mainnet"},
   "store": {"type": "postgres", "...": "backend-specific, includes endpoint and credentials"},
   "policy": {"feeRecipients": ["0x.."], "allowVoluntaryExit": false},
   "keys": [
@@ -39,7 +39,7 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `network` | Yes | Must match store `meta` and every request's `fork_info` |
+| `network` | Yes | Must match store `meta` and every request's `fork_info`. `chainConfig` = lodestar network name or inline chain config; with `genesisTime` it gives fork versions and slot / epoch start times (03 time bound). |
 | `store` | Yes | Type + config + credentials (D4). Schema per backend. |
 | `policy` | Q1 | |
 | `keys` | Yes | Raw key or keystore + password (Q6) |

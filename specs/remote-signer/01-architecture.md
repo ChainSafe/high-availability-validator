@@ -7,7 +7,7 @@
 | Host | VM / bare metal ("EC2") | No | CLI, Web3Signer HTTPS API, TEE lifecycle, RPC client, outbound TCP proxy, metrics |
 | Core | TEE, or in host process when `--tee none` | Yes | Load secrets, slashing check, sign |
 | TEE backend | Both sides | Split | Launch core, host↔core channel, attestation |
-| Slashing store | External | Yes (integrity) | Per-key watermarks, atomic compare-and-swap |
+| Slashing store | External | Yes (integrity) | Per-key signing records, atomic compare-and-swap, time |
 | Secret source | External | No (ciphertext only) | Holds encrypted bundle |
 | KMS | External | Yes | Releases bundle key only to attested core |
 
@@ -42,12 +42,13 @@ With `--tee none` the TEE box collapses into the host process: no channel, no pr
 | Threat | Mitigation |
 | --- | --- |
 | Key extraction from host / disk / secret source | Keys exist in plaintext only in core memory. Bundle key released by KMS only to matching attestation. |
-| Host requests slashable signature | Core checks + advances store watermark before every slashable signature. |
+| Host requests slashable signature | Core checks the request against the key's store record and writes the new entry before every slashable signature. |
 | Host forges or replays requests | Allowed. Store decides. Non-slashable forgeries: Q1. |
 | Host points core at an empty / fake store | Store endpoint + credentials come from the bundle, not the host. Store `meta` record must match bundle network. |
 | Host tampers with store traffic | TLS from core; CA roots baked in image. |
 | Host writes store directly | Host has no store credentials (D4). |
-| Store rollback while core is up | Core keeps in-memory watermarks; never signs below them. |
+| Host requests a far-future signature (key lockout, latent surround vote) | Core refuses slots / targets ahead of store time (03). |
+| Store rollback while core is up | Core keeps an in-memory floor per key; never accepts an older record. |
 | Two signers race on one duty | Store CAS: one wins; loser refuses unless identical signing root. |
 
 Out of scope: an attacker who already holds raw keys; a malicious store administrator; TEE hardware breaks; denial of service by the host.
@@ -106,8 +107,9 @@ sequenceDiagram
   H->>C: RPC sign(pubkey, request)
   C->>C: validate, compute signing root
   alt slashable (BLOCK_V2, ATTESTATION)
-    C->>D: get watermark
-    C->>C: apply rule
+    C->>D: get record
+    D-->>C: record, server time
+    C->>C: time bound, apply rules
     C->>D: conditional put
     D-->>C: ok / conflict (retry)
   end

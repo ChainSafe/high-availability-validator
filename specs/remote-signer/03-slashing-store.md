@@ -1,10 +1,12 @@
 # 03 — Slashing Store
 
+Model: **windowed history, one record per key per duty, one compare-and-swap per signature** (D15). Research and alternatives: [03b-slashing-store-research.md](./03b-slashing-store-research.md).
+
 Two layers:
 
 | Layer | Location | Content |
 | --- | --- | --- |
-| `SlashingProtection` | Core, one implementation | Rules, retry, in-memory floor |
+| `SlashingProtection` | Core, one implementation | Rules, time bound, pruning, retry, in-memory floor |
 | `SlashingStore` | Core, one implementation per backend | Dumb versioned key-value with compare-and-swap |
 
 Backends hold no slashing logic. Adding a backend = implementing 4 methods.
@@ -20,11 +22,18 @@ interface StoreRecord {
   version: Version;
 }
 
+interface StoreRead {
+  /** null if key is absent */
+  record: StoreRecord | null;
+  /** Backend server time, unix ms. Source per backend below. */
+  serverTimeMs: number;
+}
+
 interface SlashingStore {
   init(): Promise<void>;
   close(): Promise<void>;
-  /** Strongly consistent read. null if absent. */
-  get(key: string): Promise<StoreRecord | null>;
+  /** Strongly consistent read */
+  get(key: string): Promise<StoreRead>;
   /**
    * Atomic conditional write.
    * expected = null    → write only if key is absent
@@ -39,90 +48,181 @@ Backend requirements:
 
 - `put` is linearizable per key.
 - `get` reflects every acknowledged `put`.
-- Outbound connections use `platform.dial` (05) so TLS terminates in the core.
+- `serverTimeMs` comes from the backend over the core-terminated TLS session, never from the host.
+- Outbound connections use `platform.dial` (05).
 
 ## Backends
 
-| Backend | `get` | `put` condition | Notes |
-| --- | --- | --- | --- |
-| `memory` | Map | Map | Tests only |
-| `file` | Read file | Lock + rename | Dev, single signer, `--tee none` only |
-| `s3` | `GetObject` | `PutObject` with `If-None-Match: *` / `If-Match: <etag>` | Single bucket, one region |
-| `dynamodb` | `GetItem`, `ConsistentRead` | `PutItem` + `ConditionExpression` on version | No multi-writer global tables |
-| `postgres` | `SELECT` | `INSERT ... ON CONFLICT DO NOTHING` / `UPDATE ... WHERE version = $n` | Writes to primary only |
+| Backend | `get` | `put` condition | `serverTimeMs` | Notes |
+| --- | --- | --- | --- | --- |
+| `memory` | Map | Map | Local clock | Tests only |
+| `file` | Read file | Lock + rename | Local clock | Dev, single signer, `--tee none` only |
+| `s3` | `GetObject` | `PutObject` + `If-None-Match: *` / `If-Match: <etag>` | `Date` header | One bucket, one region |
+| `dynamodb` | `GetItem`, `ConsistentRead` | `PutItem` + `ConditionExpression` on version | `Date` header | No multi-writer global tables |
+| `postgres` | `SELECT value, version, now()` | `INSERT ... ON CONFLICT DO NOTHING` / `UPDATE ... WHERE version = $n` | `now()` | Primary only |
 
 v1 order: `memory`, `file`, then one cloud backend (TBD), then the rest.
 
 ## Keys and values
 
-| Key | Value (JSON, UTF-8) |
+| Key | Value |
 | --- | --- |
-| `meta` | `{"version":1,"genesisValidatorsRoot":"0x.."}` |
-| `block/<pubkey>` | `{"slot":"123","signingRoot":"0x.."}` |
-| `attestation/<pubkey>` | `{"sourceEpoch":"10","targetEpoch":"11","signingRoot":"0x.."}` |
+| `meta` | `MetaRecord` |
+| `block/<pubkey>` | `BlockRecord` |
+| `attestation/<pubkey>` | `AttestationRecord` |
 
-Numbers as decimal strings. `<pubkey>` = 0x-hex lowercase.
+`<pubkey>` = 0x-hex lowercase. Values are UTF-8 JSON; epochs and slots as decimal strings, roots as 0x-hex.
+
+```ts
+interface MetaRecord {
+  version: 1;
+  genesisValidatorsRoot: Root;
+}
+
+interface BlockEntry {
+  slot: Slot;
+  /** Zero root = signed something unknown at this slot; never matches */
+  signingRoot: Root;
+}
+
+interface BlockRecord {
+  /** Refuse slot <= lowerBound. null = no bound. */
+  lowerBound: Slot | null;
+  /** Ascending by slot, unique slot, length <= BLOCK_WINDOW */
+  entries: BlockEntry[];
+}
+
+interface AttestationEntry {
+  sourceEpoch: Epoch;
+  targetEpoch: Epoch;
+  /** Zero root = signed something unknown at this target; never matches */
+  signingRoot: Root;
+}
+
+interface AttestationRecord {
+  /** Refuse source < lowerBound.sourceEpoch or target <= lowerBound.targetEpoch. null = no bound. */
+  lowerBound: {sourceEpoch: Epoch; targetEpoch: Epoch} | null;
+  /** Ascending by targetEpoch, unique targetEpoch, length <= ATTESTATION_WINDOW */
+  entries: AttestationEntry[];
+}
+```
+
+| Constant | Value |
+| --- | --- |
+| `BLOCK_WINDOW` | 8 |
+| `ATTESTATION_WINDOW` | 64 |
+| `FUTURE_TOLERANCE_MS` | 2000 |
 
 `meta` binds a store to one network. Core refuses to start if `meta` is absent or differs from the bundle (creation: Q3).
 
-## Rules (high-watermark, Q2)
+## Rules
 
-Block, request `(slot, signingRoot)`, record `r`:
+Evaluated top to bottom; first match wins. Inside the window: exact protocol rules (as Lighthouse / Lodestar). Below it: lower bound (EIP-3076 minimal).
 
-| Condition | Result |
+### Time bound (both duties)
+
+`now` = `serverTimeMs` of the `get` in the same attempt. Slot and epoch start times from bundle `network`.
+
+| Duty | Refuse if |
 | --- | --- |
-| no record | allow, write |
-| `slot > r.slot` | allow, write |
-| `slot == r.slot && signingRoot == r.signingRoot` | allow, no write |
-| otherwise | refuse |
+| Block | `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS` |
+| Attestation | `startTimeMs(firstSlot(targetEpoch)) > now + FUTURE_TOLERANCE_MS` |
 
-Attestation, request `(source, target, signingRoot)`, record `r`:
+Prevents a forged far-future message from locking a key or creating a latent surround vote.
 
-| Condition | Result |
-| --- | --- |
-| `source > target` | refuse |
-| no record | allow, write |
-| `source >= r.sourceEpoch && target > r.targetEpoch` | allow, write |
-| `source == r.sourceEpoch && target == r.targetEpoch && signingRoot == r.signingRoot` | allow, no write |
-| otherwise | refuse |
+### Block — request `(slot, signingRoot)`, record `r`
 
-Prevents double proposal, double vote, surround vote in both directions. Stricter than the protocol requires: an out-of-order older duty is refused.
+| # | Condition | Result |
+| --- | --- | --- |
+| 1 | entry `e` with `e.slot == slot` and `e.signingRoot == signingRoot` (non-zero) | allow, no write |
+| 2 | entry `e` with `e.slot == slot` | refuse (double proposal) |
+| 3 | `r.lowerBound != null && slot <= r.lowerBound` | refuse |
+| 4 | otherwise | allow, write |
+
+### Attestation — request `(source, target, signingRoot)`, record `r`
+
+| # | Condition | Result |
+| --- | --- | --- |
+| 1 | `source > target` | refuse |
+| 2 | entry `e` with `e.targetEpoch == target`, `e.sourceEpoch == source`, `e.signingRoot == signingRoot` (non-zero) | allow, no write |
+| 3 | entry `e` with `e.targetEpoch == target` | refuse (double vote) |
+| 4 | `r.lowerBound != null && (source < r.lowerBound.sourceEpoch \|\| target <= r.lowerBound.targetEpoch)` | refuse |
+| 5 | entry `e` with `source < e.sourceEpoch && e.targetEpoch < target` | refuse (new surrounds previous) |
+| 6 | entry `e` with `e.sourceEpoch < source && target < e.targetEpoch` | refuse (previous surrounds new) |
+| 7 | otherwise | allow, write |
+
+### Write + prune
+
+1. Insert the new entry, keep order.
+2. While `entries.length > WINDOW`: remove the first (lowest) entry `p`, then raise the bound:
+   - Block: `lowerBound = max(lowerBound, p.slot)`.
+   - Attestation: `lowerBound.sourceEpoch = max(.., p.sourceEpoch)`, `lowerBound.targetEpoch = max(.., p.targetEpoch)`.
+3. `lowerBound` never decreases.
+
+Safety of pruning: recorded history is surround-free, so every pruned entry has `source <=` every kept entry's source. Refusing `source < max pruned source` and `target <= max pruned target` therefore excludes double votes with, and surrounds of or by, every pruned entry.
 
 ## Algorithm
 
 ```ts
 interface SlashingProtection {
-  checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<void>; // throws SLASHING_REFUSED | STORE_UNAVAILABLE
+  /** Throws SLASHING_REFUSED | STORE_UNAVAILABLE */
+  checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<void>;
   checkAndSetAttestation(pubkey: PubkeyHex, source: Epoch, target: Epoch, signingRoot: Root): Promise<void>;
+  /** Read-only. Throws STORE_UNAVAILABLE. */
+  hasAttestedInEpoch(pubkey: PubkeyHex, epoch: Epoch): Promise<AttestedStatus>;
+}
+
+enum AttestedStatus {
+  no = 0,
+  yes = 1,
+  /** Epoch is below the record's window */
+  unknown = 2,
 }
 ```
 
+`hasAttestedInEpoch`, record `r` from one `get` (no write, no time bound):
+
+| # | Condition | Result |
+| --- | --- | --- |
+| 1 | entry `e` with `e.targetEpoch == epoch` | `yes` |
+| 2 | `r.lowerBound != null && epoch == r.lowerBound.targetEpoch` | `yes` |
+| 3 | `r.lowerBound != null && epoch < r.lowerBound.targetEpoch` | `unknown` |
+| 4 | otherwise (including no record) | `no` |
+
+Sign path:
+
 ```
-floor = in-memory map key → highest record this core has written or read
+floor[key] = highest (slot | targetEpoch), entries and lowerBound included, this core has read or written
 loop (max 3 attempts):
-  rec = store.get(key)
-  if rec older than floor[key]: throw STORE_UNAVAILABLE   # rollback detected
-  decision = rule(request, rec)
-  refuse      → throw SLASHING_REFUSED
+  {record, serverTimeMs} = store.get(key)
+  if high(record) < floor[key]: throw STORE_UNAVAILABLE      # rollback detected
+  floor[key] = high(record)
+  if time bound fails: throw SLASHING_REFUSED
+  decision = rule(request, record)
+  refuse         → throw SLASHING_REFUSED
   allow/no-write → return
-  allow/write → v = store.put(key, newValue, rec?.version ?? null)
-                v != null → floor[key] = newValue; return
-                v == null → continue                     # lost race, re-evaluate
+  allow/write    → v = store.put(key, prune(insert(record, request)), record?.version ?? null)
+                   v != null → floor[key] = high(new record); return
+                   v == null → continue                      # lost race, re-evaluate
 throw STORE_UNAVAILABLE
 ```
 
 - Every store error or timeout → `STORE_UNAVAILABLE`. Never sign on uncertainty.
 - Store timeout: 2 s per call (configurable in bundle).
 - Per-key in-process mutex so one core never races itself.
+- A record that fails to parse or violates its invariants (order, uniqueness, window size) → `STORE_UNAVAILABLE`.
+
+Two signers, same duty: both read, one `put` wins. The loser re-reads and hits rule 1 or 2 (same data → allow, no write; different data → refuse).
 
 ## Cost
 
-- Slashable signature = 1 `get` + 1 `put`.
+- Slashable signature = 1 `get` + 1 `put`. History write (03c) is asynchronous and batched.
+- Attestation record ≈ 7 KiB JSON at a full window; block record < 1 KiB.
 - 1000 keys → ~31 attestations/slot + rare blocks. No batching needed for v1.
-- Later optimisation: skip `get` using cached version; fall back to `get` on conflict.
+- Later optimisation: skip `get` using a cached record + version; needs a separate time source.
 
 ## EIP-3076
 
-- Import: per key, set watermarks to max slot / max source / max target of the interchange. Never lowers an existing record.
-- Export: emit one synthetic block and attestation per key at the watermark.
+- Import, per key: merge interchange entries into the record. Same slot / target with a different or missing root → keep one entry with zero root (and the higher source). Then prune to the window; `lowerBound` never decreases.
+- Export, per key: all entries, plus one synthetic entry at `lowerBound` if set. Complete history: [03c](./03c-signing-history.md).
 - Trigger: Q3.

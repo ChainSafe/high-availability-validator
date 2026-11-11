@@ -9,6 +9,7 @@ Untrusted process. Package `@chainsafe/remote-signer`. CLI built with yargs, sam
 | `remote-signer start` | Run the signer |
 | `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
+| `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
 
 ## `start` options
 
@@ -22,6 +23,8 @@ Untrusted process. Package `@chainsafe/remote-signer`. CLI built with yargs, sam
 | `--tls.clientCa` | none | Enables mTLS; client cert required |
 | `--metrics`, `--metrics.port` | `false`, `8008` | Prometheus |
 | `--logLevel` | `info` | |
+| `--history` | `true` | Write the signing history log (03c) |
+| `--history.retention` | `0` | Days to keep history. `0` = forever. |
 | `--nitro.eif` | required if nitro | EIF path |
 | `--nitro.cid` | `16` | Enclave CID |
 | `--nitro.memory` | `2048` | MiB |
@@ -60,6 +63,19 @@ stateDiagram-v2
 
 Not implemented (`404`): `/reload`, keymanager API, eth1 signing.
 
+### Extension: attested query (D18)
+
+Not part of the Web3Signer API. For HA validator cluster members (ledger-aware doppelganger detection). Stock validator clients never call it.
+
+| Method | Path | Body | Response |
+| --- | --- | --- | --- |
+| `POST` | `/chainsafe/v1/attested` | `{"epoch": "123", "pubkeys": ["0x..", ...]}` | `200` `{"data": [{"pubkey": "0x..", "attested": "yes" \| "no" \| "unknown"}]}` |
+
+- Max 4096 pubkeys per request. Unknown pubkey → `404`. Store failure → `500`.
+- Core reads `attestation/<pubkey>` for each key (03 `hasAttestedInEpoch`), ≤ 32 concurrent reads.
+- Same TLS / mTLS as the signing API.
+- The answer passes through the untrusted host. A forged answer can only weaken doppelganger detection; it cannot cause a signature.
+
 Sign response mapping:
 
 | Outcome | Status | Body |
@@ -85,6 +101,9 @@ Server: fastify (as lodestar).
 | `signer_keys_loaded` | gauge | |
 | `signer_ready` | gauge | |
 | `signer_proxy_connections_total` | counter | `target`, `result` |
+| `signer_history_segments_total` | counter | `result` |
+| `signer_history_buffer_entries` | gauge | |
+| `signer_history_dropped_total` | counter | |
 
 Core-side metrics (store latency, CAS conflicts, slashing refusals) are returned through `status()` and re-exported by the host. No pubkeys or request content in labels or logs above `debug`.
 

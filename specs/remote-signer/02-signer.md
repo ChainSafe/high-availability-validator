@@ -46,6 +46,11 @@ interface Signer {
   publicKeys(): Promise<PublicKeyInfo[]>;
   /** Rejects with SignerError */
   sign(req: SignRequest): Promise<SignResponse>;
+  /**
+   * Did this key attest with target `epoch`, according to the shared store (03)?
+   * One result per pubkey, same order. Unknown pubkey → rejects KEY_NOT_FOUND.
+   */
+  attested(epoch: Epoch, pubkeys: PubkeyHex[]): Promise<AttestedStatus[]>;
 }
 
 enum SignerErrorCode {
@@ -90,12 +95,15 @@ interface SignerCoreModules {
   secretSource: SecretSource; // 04
   keyRelease: KeyRelease; // 04
   storeFactory: (cfg: StoreConfig, platform: TeePlatform) => SlashingStore; // 03
+  historyFactory: (cfg: StoreConfig, platform: TeePlatform) => HistoryStore; // 03c
   logger: Logger;
 }
 
 interface HostConfig {
-  /** Untrusted. Location hints only. */
+  /** Untrusted. Location hints and non-safety options only. */
   bundleUris: string[];
+  /** 03c */
+  history: {enabled: boolean; retentionDays: number};
 }
 ```
 
@@ -118,7 +126,9 @@ Everything security-relevant (network, store config, policy) is read from the de
 4. Compute signing root from `data` + `forkInfo`. If `signingRoot` is present and different → `BAD_REQUEST`.
 5. Policy check (Q1).
 6. If slashable: `slashing.checkAndSet(...)` (03). Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
-7. Sign the computed root. Return.
+7. Sign the computed root.
+8. If slashable and a new entry was written: append it to the history buffer (03c). Never awaited.
+9. Return.
 
 Supported `type` values:
 
@@ -153,17 +163,18 @@ const RpcFrame = new ContainerType({
 });
 
 enum FrameKind {request = 0, response = 1, notification = 2}
-enum Method {init = 0, status = 1, publicKeys = 2, sign = 3, stop = 4, log = 5}
+enum Method {init = 0, status = 1, publicKeys = 2, sign = 3, stop = 4, log = 5, attested = 6}
 enum Status {ok = 0, badRequest = 1, keyNotFound = 2, slashingRefused = 3, policyRefused = 4, storeUnavailable = 5, internal = 6}
 ```
 
 | Method | Request payload | Response payload (`Status.ok`) |
 | --- | --- | --- |
-| `init` | `InitRequest {rpcVersion: uint16, bundleUris: List[ByteList[2048], 16]}` | empty |
+| `init` | `InitRequest {rpcVersion: uint16, bundleUris: List[ByteList[2048], 16], historyEnabled: boolean, historyRetentionDays: uint32}` | empty |
 | `status` | empty | `StatusResponse {ready: boolean, keyCount: uint32, tee: ByteList[32]}` |
 | `publicKeys` | empty | `List[PublicKeyEntry {scheme: uint8, pubkey: ByteList[4096]}, 4096]` |
 | `sign` | `SignRequestSsz` | `ByteList[65536]` (signature) |
 | `stop` | empty | empty |
+| `attested` | `AttestedRequest {epoch: uint64, pubkeys: List[ByteList[4096], 4096]}` | `List[uint8, 4096]` (`AttestedStatus`) |
 | `log` (notification, core → host) | `LogEntry {level: uint8, message: ByteList[4096]}` | — |
 
 Response with `code != ok`: payload = UTF-8 error message, `ByteList[1024]`.

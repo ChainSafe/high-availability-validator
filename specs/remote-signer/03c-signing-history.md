@@ -1,0 +1,122 @@
+# 03c — Signing History
+
+Append-only log of every slashable signature, for audit and complete EIP-3076 export (D17).
+
+- **Not authoritative.** Safety comes only from the records in [03](./03-slashing-store.md). History is never read when deciding to sign.
+- **Off the hot path.** The signature is returned before history is written.
+- **Best effort.** A history failure never fails or delays a signature.
+
+## Segments
+
+History is stored as segments. Every segment is a complete, valid EIP-3076 interchange file (format version 5).
+
+Name:
+
+```
+history/<epoch, 10 digits>/<instanceId>-<seq, 10 digits>.json
+```
+
+| Part | Meaning |
+| --- | --- |
+| `epoch` | Current epoch at flush, from store time (03) |
+| `instanceId` | 16 hex chars, random per core process |
+| `seq` | Per-process counter, starts at 0 |
+
+Names sort by time. Two signers never collide.
+
+Content:
+
+```json
+{
+  "metadata": {
+    "interchange_format_version": "5",
+    "genesis_validators_root": "0x.."
+  },
+  "data": [
+    {
+      "pubkey": "0x..",
+      "signed_blocks": [{"slot": "81952", "signing_root": "0x.."}],
+      "signed_attestations": [{"source_epoch": "2290", "target_epoch": "3007", "signing_root": "0x.."}]
+    }
+  ]
+}
+```
+
+One `data` element per pubkey that signed in the segment. `signing_root` always present.
+
+## Write path
+
+```mermaid
+sequenceDiagram
+  participant C as Core
+  participant D as Slashing store
+  participant H as History store
+  C->>D: conditional put (03)
+  D-->>C: ok
+  C->>C: sign, append entry to buffer
+  C-->>C: return signature
+  Note over C,H: later, every HISTORY_FLUSH_INTERVAL_MS
+  C->>H: append(segment)
+```
+
+1. After a rule result `allow, write` and a successful `put`, the entry is appended to an in-memory buffer. `allow, no write` (identical re-sign) adds nothing.
+2. Every `HISTORY_FLUSH_INTERVAL_MS`, a non-empty buffer becomes one segment and is appended.
+3. Append failure: keep the entries, retry at the next flush. Entries are merged into the next segment.
+4. Buffer above `HISTORY_BUFFER_MAX` entries: drop oldest, count in `signer_history_dropped_total`.
+5. `stop()`: one final flush, 5 s timeout.
+
+| Constant | Value |
+| --- | --- |
+| `HISTORY_FLUSH_INTERVAL_MS` | 12000 |
+| `HISTORY_BUFFER_MAX` | 100000 |
+| `HISTORY_PRUNE_INTERVAL_MS` | 3600000 |
+
+Gap: a crash loses at most the unflushed buffer (one flush interval). Not safety relevant.
+
+## Expiry
+
+- `retentionDays = 0` → keep forever (default).
+- `retentionDays > 0` → every `HISTORY_PRUNE_INTERVAL_MS` the core lists segments in name order and removes those with `epoch < currentEpoch - retentionEpochs`. Stops at the first segment inside the retention.
+- `retentionEpochs` = `retentionDays` converted with the bundle chain config.
+- Set by host flag (06). The host is untrusted, but it can only shorten an audit log; it cannot affect signing.
+- Alternative: leave `retentionDays = 0` and use the backend's native expiry (S3 lifecycle rule on `history/`, DynamoDB TTL).
+
+## Interface
+
+Separate from `SlashingStore`, so the authoritative interface stays `get` / conditional `put` with no delete.
+
+```ts
+interface HistoryStore {
+  /** Create-only. Throws if the name exists. */
+  append(name: string, value: Uint8Array): Promise<void>;
+  /** Names in ascending order */
+  list(): AsyncIterable<string>;
+  read(name: string): Promise<Uint8Array>;
+  remove(name: string): Promise<void>;
+}
+```
+
+| Backend | `append` | `list` | `remove` |
+| --- | --- | --- | --- |
+| `memory`, `file` | Map / file | Sorted keys / directory | Delete |
+| `s3` | `PutObject` + `If-None-Match: *` | `ListObjectsV2`, prefix `history/` | `DeleteObject` |
+| `dynamodb` | `PutItem` + `attribute_not_exists` | `Query` on the history partition | `DeleteItem` |
+| `postgres` | `INSERT` into `history(name, value)` | `SELECT name ... ORDER BY name` | `DELETE` |
+
+Same store, same credentials, same `platform.dial` as `SlashingStore`. Recommended access policy for the core's credential: delete allowed only under `history/`.
+
+## Reading and export
+
+Reading history needs no core involvement and no secret keys.
+
+- Grant auditors a separate **read-only** store credential.
+- `remote-signer history export` (06) runs on any machine with that credential:
+  1. Read all segments; merge by pubkey; dedupe by slot / target epoch.
+  2. Read `block/<pubkey>` and `attestation/<pubkey>` (03); add their entries, plus one synthetic entry at each `lowerBound`.
+  3. Write one EIP-3076 file.
+- Step 2 makes the export safe to import elsewhere even when history has gaps or has expired: it always covers the authoritative state.
+
+## Cost
+
+- 1 object per signer per flush interval, only when something was signed: ≤ 7,200 segments / day / signer.
+- 1000 keys: ~31 attestation entries per segment ≈ 5 KiB.

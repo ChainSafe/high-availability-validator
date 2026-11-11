@@ -11,6 +11,8 @@ Highly available Web3Signer-compatible remote signer. Signing optionally runs in
 | [01-architecture.md](./01-architecture.md) | Components, trust boundary, threat model, HA, flows |
 | [02-signer.md](./02-signer.md) | `Signer` interface, flavors, sign pipeline, RPC |
 | [03-slashing-store.md](./03-slashing-store.md) | Slashing rules, `SlashingStore` backend interface, backends |
+| [03b-slashing-store-research.md](./03b-slashing-store-research.md) | Survey of other clients, options, decision record |
+| [03c-signing-history.md](./03c-signing-history.md) | Append-only EIP-3076 history log, expiry, export |
 | [04-secrets.md](./04-secrets.md) | Secret bundle, sources, key release |
 | [05-tee.md](./05-tee.md) | TEE backend interface, `none`, `nitro` |
 | [06-host.md](./06-host.md) | CLI, Web3Signer API, config, metrics |
@@ -33,6 +35,10 @@ Highly available Web3Signer-compatible remote signer. Signing optionally runs in
 | D12 | Signature scheme is not hard-coded to BLS (post-quantum later). |
 | D13 | Forks supported: current and previous only. |
 | D14 | Host↔core RPC is SSZ. No JSON parsing in the core. |
+| D15 | Slashing model: windowed history, one record per key per duty, one compare-and-swap per signature. |
+| D16 | Core refuses future-dated blocks and attestations. Time comes from the slashing store, not the host. |
+| D17 | Every slashable signature is also logged to an append-only EIP-3076 history. Asynchronous, non-authoritative, optional expiry. |
+| D18 | Non-standard `attested` query endpoint for HA validator cluster members. Read-only. |
 
 ## Non-goals (v1)
 
@@ -48,7 +54,7 @@ Recommendation in **bold**.
 | # | Question |
 | --- | --- |
 | Q1 | Host can forge non-slashable requests: `VALIDATOR_REGISTRATION` (redirect fee recipient), `VOLUNTARY_EXIT`. In scope? **Yes: core-side policy from the bundle — fee-recipient allowlist, exits disabled by default.** |
-| Q2 | Slashing rule model: full history (Web3Signer) or high-watermark (Dirk)? **High-watermark. One record per key per duty; works on S3/DynamoDB/SQL with a single CAS.** See 03. |
+| Q2 | Closed → D15. See 03b. |
 | Q3 | Who initializes the store and imports EIP-3076 history, given store credentials are core-only? **Core does it at boot from an optional interchange item in the bundle.** |
 | Q4 | Where does security-critical config live (store endpoint, network)? Host-supplied config is untrusted. **In the encrypted bundle.** See 04. |
 | Q5 | Bundle fetch by core (through proxy, more code in TEE) or by host (bundle is authenticated ciphertext, smaller TCB)? Spec currently: core fetches, per discussion. **Host fetch is simpler and equally safe except bundle rollback.** |
