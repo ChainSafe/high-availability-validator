@@ -2,7 +2,7 @@
 
 Status: **draft** — from design discussion on 2026-11-10. Sections marked _proposed_ go beyond the PRD.
 
-Related: [ha-validator-prd.md](./ha-validator-prd.md) (R-SAFE-1, R-KEY-2), [lodestar-ha-baseline.md](./lodestar-ha-baseline.md) (L10), [remote-signer/03-slashing-store.md](../remote-signer/03-slashing-store.md), [remote-signer/06-host.md](../remote-signer/06-host.md).
+Related: [ha-validator-prd.md](./ha-validator-prd.md) (R-SAFE-1, R-KEY-2), [lodestar-ha-baseline.md](./lodestar-ha-baseline.md) (L10), [remote-signer/03-slashing-store.md](../remote-signer/03-slashing-store.md), [remote-signer/06-cli-api.md](../remote-signer/06-cli-api.md).
 
 ## Purpose
 
@@ -74,7 +74,7 @@ A local "did I attest last epoch" marker is not enough: it answers for one insta
 | Foreign signer active, cluster has not signed K yet (fresh or dormant key) | Yes. The case that prevents slashing. |
 | Foreign signer starts while the cluster signs K, both see the same head | No. Identical attestations look like one validator. |
 | Same, but they sign different data | Too late. A double vote exists once both sign. |
-| Forged answer from a compromised signer host | Weakens detection (false `yes` skips the wait). Cannot cause a signature. |
+| Forged answer from the machine hosting a TEE signer | Not possible. TLS ends inside the signer (remote-signer D6). |
 
 Consequences:
 

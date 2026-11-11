@@ -1,0 +1,145 @@
+# 06 — CLI and API
+
+Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@chainsafe/lodestar`.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `remote-signer start` | Run the signer. With `--tee nitro` / `mock`: run the forwarder, which launches the signer (05). |
+| `remote-signer enclave` | Hidden. Entrypoint inside a forwarder-launched TEE (05). |
+| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. |
+| `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
+| `remote-signer bundle inspect` | Print bundle header. No decryption. |
+| `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
+
+## `start` options
+
+All flags are untrusted (`LaunchConfig`, 02). Security-relevant settings, including TLS, are in the bundle (04).
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--tee` | `none` | `none` \| `mock` \| `nitro` |
+| `--bundle` | required | URI, repeatable |
+| `--host` | `127.0.0.1` | API bind address |
+| `--port` | `9000` | API port |
+| `--metrics`, `--metrics.port` | `false`, `8008` | Prometheus, plain HTTP |
+| `--logLevel` | `info` | |
+| `--history` | `true` | Write the signing history log (03c) |
+| `--history.retention` | `0` | Days to keep history. `0` = forever. |
+
+Forwarder only (not passed to the signer):
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--nitro.eif` | required if nitro | EIF path |
+| `--nitro.cid` | `16` | Enclave CID |
+| `--nitro.memory` | `2048` | MiB |
+| `--nitro.cpus` | `2` | |
+| `--forward.allow` | bundle URI hosts, KMS endpoint, metadata service | Extra outbound `host:port`, repeatable. Store endpoint must be listed (it is inside the bundle). |
+
+## `bundle tls` options
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--provider` | required | `file` \| `aws-acm` \| `aws-pca` \| `gcp-cas` \| `azure-keyvault` (04) |
+| `--out` | required | Bundle file to write |
+| `--keyRelease.type`, `--keyRelease.keyId`, `--keyRelease.region` | required | Same as `bundle create` |
+| `--cert`, `--key` | `file` only | PEM paths |
+| `--id` | export / CA providers | Certificate ARN (`aws-acm`), CA ARN (`aws-pca`), CA pool resource name (`gcp-cas`), certificate URL (`azure-keyvault`) |
+| `--san` | `aws-pca`, `gcp-cas` | DNS name or IP for the new certificate, repeatable |
+| `--days` | `90` | Validity for a newly issued certificate (`aws-pca`, `gcp-cas`) |
+| `--clientCa` | none | PEM path. Sets `api.clientCa` → mTLS. |
+
+Cloud credentials: the provider SDK's default chain on the operator machine.
+
+Rotation: run again → new TLS bundle at the same URI → restart signers one at a time.
+
+## TLS
+
+| Bundle `api` | `--tee none` | Any TEE |
+| --- | --- | --- |
+| `tls` set | HTTPS | HTTPS |
+| `tls` absent | HTTP; loopback only unless `--insecure` | Refuse to start |
+| `clientCa` set | mTLS, client cert required | mTLS, client cert required |
+
+TLS ends in the signer on every platform (D6). Load balancers must pass TCP through.
+
+## Lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> Booting: start
+  Booting --> Ready: signer.start() ok, API listening
+  Booting --> Failed: error / timeout
+  Ready --> Failed: fatal error
+  Ready --> Stopping: SIGINT / SIGTERM
+  Stopping --> [*]: exit 0
+  Failed --> [*]: exit 1
+```
+
+- API port opens only in `Ready`.
+- No in-process restart. Process supervisor (systemd, k8s) restarts the signer, or the forwarder on Nitro.
+- `Stopping`: stop accepting, drain in-flight ≤ 5 s, `signer.stop()`.
+- Forwarder: exits when the signer exits, with the same success / failure (05).
+
+## Web3Signer API
+
+| Method | Path | Response |
+| --- | --- | --- |
+| `POST` | `/api/v1/eth2/sign/{identifier}` | See below |
+| `GET` | `/api/v1/eth2/publicKeys` | `200` JSON array of 0x-hex pubkeys |
+| `GET` | `/upcheck` | `200` `OK` when `Ready` |
+| `GET` | `/healthcheck` | `200` / `503` JSON with signer status |
+
+Not implemented (`404`): `/reload`, keymanager API, eth1 signing.
+
+Sign response mapping:
+
+| Outcome | Status | Body |
+| --- | --- | --- |
+| Success, `Accept: application/json` | `200` | `{"signature":"0x.."}` |
+| Success, otherwise | `200` | `0x..` as `text/plain` |
+| `BAD_REQUEST` | `400` | |
+| `KEY_NOT_FOUND` | `404` | |
+| `SLASHING_REFUSED`, `POLICY_REFUSED` | `412` | |
+| `STORE_UNAVAILABLE`, `INTERNAL` | `500` | |
+
+Request handling: body ≤ 1 MiB, JSON parse, convert to typed `SignRequest` with lodestar `fromJson` (failure → `400`), call `Signer.sign` (02).
+
+Server: fastify (as lodestar), fed connections from `platform.listen` (05).
+
+### Extension: attested query (D18)
+
+Not part of the Web3Signer API. For HA validator cluster members (ledger-aware doppelganger detection). Stock validator clients never call it.
+
+| Method | Path | Body | Response |
+| --- | --- | --- | --- |
+| `POST` | `/chainsafe/v1/attested` | `{"epoch": "123", "pubkeys": ["0x..", ...]}` | `200` `{"data": [{"pubkey": "0x..", "attested": "yes" \| "no" \| "unknown"}]}` |
+
+- Max 4096 pubkeys per request. Unknown pubkey → `404`. Store failure → `500`.
+- Signer reads `attestation/<pubkey>` for each key (03 `hasAttestedInEpoch`), ≤ 32 concurrent reads.
+- Same TLS / mTLS as the signing API.
+
+## Metrics
+
+Served by the signer on `platform.listen(metricsPort)`. Plain HTTP; crosses the forwarder on Nitro. No secrets.
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `signer_sign_requests_total` | counter | `type`, `result` |
+| `signer_sign_duration_seconds` | histogram | `type` |
+| `signer_store_duration_seconds` | histogram | `op` |
+| `signer_store_cas_conflicts_total` | counter | |
+| `signer_keys_loaded` | gauge | |
+| `signer_ready` | gauge | |
+| `signer_history_segments_total` | counter | `result` |
+| `signer_history_buffer_entries` | gauge | |
+| `signer_history_dropped_total` | counter | |
+
+No pubkeys or request content in labels or logs above `debug`.
+
+## Logging
+
+- Lodestar logger to stdout. On Nitro the entrypoint redirects it to the forwarder (05).
+- Never contains secrets.

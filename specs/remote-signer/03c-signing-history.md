@@ -19,7 +19,7 @@ history/<epoch, 10 digits>/<instanceId>-<seq, 10 digits>.json
 | Part | Meaning |
 | --- | --- |
 | `epoch` | Current epoch at flush, from store time (03) |
-| `instanceId` | 16 hex chars, random per core process |
+| `instanceId` | 16 hex chars, random per signer process |
 | `seq` | Per-process counter, starts at 0 |
 
 Names sort by time. Two signers never collide.
@@ -48,7 +48,7 @@ One `data` element per pubkey that signed in the segment. `signing_root` always 
 
 ```mermaid
 sequenceDiagram
-  participant C as Core
+  participant C as Signer
   participant D as Slashing store
   participant H as History store
   C->>D: conditional put (03)
@@ -76,9 +76,9 @@ Gap: a crash loses at most the unflushed buffer (one flush interval). Not safety
 ## Expiry
 
 - `retentionDays = 0` → keep forever (default).
-- `retentionDays > 0` → every `HISTORY_PRUNE_INTERVAL_MS` the core lists segments in name order and removes those with `epoch < currentEpoch - retentionEpochs`. Stops at the first segment inside the retention.
+- `retentionDays > 0` → every `HISTORY_PRUNE_INTERVAL_MS` the signer lists segments in name order and removes those with `epoch < currentEpoch - retentionEpochs`. Stops at the first segment inside the retention.
 - `retentionEpochs` = `retentionDays` converted with the bundle chain config.
-- Set by host flag (06). The host is untrusted, but it can only shorten an audit log; it cannot affect signing.
+- Set by launch flag (06). Flags are untrusted, but this one can only shorten an audit log; it cannot affect signing.
 - Alternative: leave `retentionDays = 0` and use the backend's native expiry (S3 lifecycle rule on `history/`, DynamoDB TTL).
 
 ## Interface
@@ -103,11 +103,11 @@ interface HistoryStore {
 | `dynamodb` | `PutItem` + `attribute_not_exists` | `Query` on the history partition | `DeleteItem` |
 | `postgres` | `INSERT` into `history(name, value)` | `SELECT name ... ORDER BY name` | `DELETE` |
 
-Same store, same credentials, same `platform.dial` as `SlashingStore`. Recommended access policy for the core's credential: delete allowed only under `history/`.
+Same store, same credentials, same `platform.dial` as `SlashingStore`. Recommended access policy for the signer's credential: delete allowed only under `history/`.
 
 ## Reading and export
 
-Reading history needs no core involvement and no secret keys.
+Reading history needs no running signer and no secret keys.
 
 - Grant auditors a separate **read-only** store credential.
 - `remote-signer history export` (06) runs on any machine with that credential:

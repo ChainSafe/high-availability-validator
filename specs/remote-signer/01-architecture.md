@@ -1,62 +1,74 @@
 # 01 — Architecture
 
+One topology (D19): the whole signer — CLI, API server, secrets, slashing check, signing — is one process inside the trust boundary. Platforms differ only in how bytes get in and out and how the process proves what it is.
+
 ## Components
 
 | Component | Runs | Trusted | Responsibility |
 | --- | --- | --- | --- |
-| Host | VM / bare metal ("EC2") | No | CLI, Web3Signer HTTPS API, TEE lifecycle, RPC client, outbound TCP proxy, metrics |
-| Core | TEE, or in host process when `--tee none` | Yes | Load secrets, slashing check, sign |
-| TEE backend | Both sides | Split | Launch core, host↔core channel, attestation |
+| Signer | TEE, or a plain process when `--tee none` | Yes | Web3Signer HTTPS API, load secrets, slashing check, sign, metrics |
+| TEE platform | Inside the signer | Yes | `listen`, `dial`, `attest` (05) |
+| Forwarder | Nitro parent instance only | No | Launch enclave, forward bytes in and out. Sees ciphertext only. |
 | Slashing store | External | Yes (integrity) | Per-key signing records, atomic compare-and-swap, time |
 | Secret source | External | No (ciphertext only) | Holds encrypted bundle |
-| KMS | External | Yes | Releases bundle key only to attested core |
+| KMS | External | Yes | Releases bundle key only to an attested signer |
 
 ```mermaid
 graph LR
   VC["Validator client"] -->|"HTTPS Web3Signer API"| API
-  subgraph HOST["Host (untrusted)"]
-    API["API server"] --> RS["Signer client"]
-    PX["TCP proxy"]
+  subgraph TEE["Signer (trusted, measured)"]
+    API["API server"] --> CORE["Signer core"]
   end
-  subgraph TEE["TEE (trusted)"]
-    CORE["Core"]
-  end
-  RS -->|"RPC over channel"| CORE
-  CORE -->|"TLS tunnelled"| PX
-  PX --> KMS["KMS"]
-  PX --> SRC["Secret source"]
-  PX --> DB["Slashing store"]
+  CORE -->|"TLS"| KMS["KMS"]
+  CORE -->|"TLS"| SRC["Secret source"]
+  CORE -->|"TLS"| DB["Slashing store"]
 ```
 
-With `--tee none` the TEE box collapses into the host process: no channel, no proxy.
+Nitro only: the enclave has no network. A forwarder on the parent instance moves bytes; both TLS sessions still end inside the enclave.
+
+```mermaid
+graph LR
+  VC["Validator client"] -->|"TCP"| FWD
+  subgraph PARENT["Parent instance (untrusted)"]
+    FWD["Forwarder"]
+  end
+  subgraph ENC["Enclave (trusted)"]
+    SIG["Signer"]
+  end
+  FWD <-->|"vsock"| SIG
+  FWD -->|"TCP"| EXT["KMS / secret source / store"]
+```
 
 ## Trust boundary
 
-- Core trusts only: its own measured image, the decrypted bundle, KMS, the slashing store.
-- Core does **not** trust: host, RPC input, host-supplied config, network path.
-- Every byte leaving the core to an external service is inside TLS terminated in the core. Host proxy sees ciphertext only.
-- Plaintext secrets never leave the core. RPC responses carry only public keys, signatures, errors.
+- Trusted: the measured signer image, the decrypted bundle, KMS, the slashing store.
+- Untrusted: the operator, the machine outside the TEE, the forwarder, launch flags, the network path.
+- Every byte entering or leaving the signer is inside TLS terminated in the signer (D6). Exceptions carry no secrets: metrics, logs, launch config, cloud metadata requests.
+- Plaintext secrets never leave the signer.
+- Cost accepted with D19: HTTP, TLS and JSON parsing are inside the trusted code.
 
 ## Threat model
 
 | Threat | Mitigation |
 | --- | --- |
-| Key extraction from host / disk / secret source | Keys exist in plaintext only in core memory. Bundle key released by KMS only to matching attestation. |
-| Host requests slashable signature | Core checks the request against the key's store record and writes the new entry before every slashable signature. |
-| Host forges or replays requests | Allowed. Store decides. Non-slashable forgeries: Q1. |
-| Host points core at an empty / fake store | Store endpoint + credentials come from the bundle, not the host. Store `meta` record must match bundle network. |
-| Host tampers with store traffic | TLS from core; CA roots baked in image. |
-| Host writes store directly | Host has no store credentials (D4). |
-| Host requests a far-future signature (key lockout, latent surround vote) | Core refuses slots / targets ahead of store time (03). |
-| Store rollback while core is up | Core keeps an in-memory floor per key; never accepts an older record. |
+| Key extraction from machine / disk / secret source | Keys exist in plaintext only in signer memory. Bundle key released by KMS only to matching attestation. |
+| Request for a slashable signature | Signer checks the request against the key's store record and writes the new entry before every slashable signature. |
+| Forged or replayed requests from anyone who can reach the API port | With `api.clientCa` in the bundle: rejected (mTLS, verified in the signer). Without: allowed, store decides; non-slashable forgeries: Q1. |
+| Forged responses to the validator client | TLS server key exists only in the bundle. |
+| Operator points signer at an empty / fake store | Store endpoint + credentials come from the bundle, not from flags. Store `meta` record must match bundle network. |
+| Tampering with store / KMS traffic | TLS from the signer; CA roots baked in the image. |
+| Operator writes store directly | Operator has no store credentials (D4). |
+| Malicious launch flags | Flags carry only locations and non-safety options (02 `LaunchConfig`). |
+| Far-future signature request (key lockout, latent surround vote) | Signer refuses slots / targets ahead of store time (03). |
+| Store rollback while signer is up | In-memory floor per key; never accepts an older record. |
 | Two signers race on one duty | Store CAS: one wins; loser refuses unless identical signing root. |
 
-Out of scope: an attacker who already holds raw keys; a malicious store administrator; TEE hardware breaks; denial of service by the host.
+Out of scope: an attacker who already holds raw keys; a malicious store administrator; TEE hardware breaks; denial of service by the operator or forwarder.
 
 ## High availability
 
-- N signers, each: one host + one core. Stateless. All identical bundle, all one store.
-- Front: load balancer or client-side failover. Health check: `GET /upcheck`.
+- N signers. Stateless. All identical bundle, all one store.
+- Front: TCP passthrough load balancer (TLS ends in the signer) or client-side failover. Details: [07](./07-load-balancing.md).
 - Safety does not depend on how many signers are active or on routing. Only on store CAS.
 - Store must give linearizable per-key CAS. Multi-region is allowed only if that still holds.
 
@@ -72,40 +84,40 @@ graph LR
   S3 --> DB
 ```
 
-## Boot flow (Nitro)
+## Boot flow
+
+Steps marked _Nitro_ exist only there; elsewhere the signer process is started directly and connects directly.
 
 ```mermaid
 sequenceDiagram
-  participant H as Host
-  participant C as Core (enclave)
+  participant F as Forwarder (Nitro)
+  participant C as Signer
   participant K as KMS
   participant S as Secret source
   participant D as Slashing store
-  H->>C: launch enclave (EIF)
-  H->>C: RPC init(hostConfig)
-  C->>S: fetch bundle (TLS via proxy)
-  C->>C: attest(ephemeral RSA pubkey)
-  C->>K: Decrypt(encryptedDataKey, attestation) (TLS via proxy)
-  K-->>C: data key, encrypted to ephemeral pubkey
+  F->>C: launch enclave (EIF)
+  C->>F: read launch config
+  C->>S: fetch bundle (TLS)
+  C->>C: attest(ephemeral pubkey)
+  C->>K: unwrap data key with attestation (TLS)
+  K-->>C: data key
   C->>C: decrypt bundle, load keys
   C->>D: connect with bundle credentials, verify meta
-  C-->>H: ready(publicKeys)
-  H->>H: open API port
+  C->>C: listen on API port
+  F->>F: open TCP port, forward to enclave
 ```
 
-Any failure: core exits, host exits non-zero. API port never opens before `ready`.
+Any failure: signer exits non-zero. API port never opens before keys and store are ready.
 
 ## Sign flow
 
 ```mermaid
 sequenceDiagram
   participant V as VC
-  participant H as Host
-  participant C as Core
+  participant C as Signer
   participant D as Slashing store
-  V->>H: POST /api/v1/eth2/sign/{pubkey}
-  H->>C: RPC sign(pubkey, request)
-  C->>C: validate, compute signing root
+  V->>C: POST /api/v1/eth2/sign/{pubkey} (TLS ends in signer)
+  C->>C: parse, validate, compute signing root
   alt slashable (BLOCK_V2, ATTESTATION)
     C->>D: get record
     D-->>C: record, server time
@@ -114,8 +126,7 @@ sequenceDiagram
     D-->>C: ok / conflict (retry)
   end
   C->>C: sign
-  C-->>H: signature | error
-  H-->>V: 200 | 400 | 404 | 412 | 500
+  C-->>V: 200 | 400 | 404 | 412 | 500
 ```
 
 Order is fixed: store write succeeds **before** signing. Sign failure after write is safe (missed duty, no slashing).

@@ -1,97 +1,124 @@
-# 05 — TEE Backend
+# 05 — TEE Platform
 
-A TEE backend has two halves. Selected by `--tee <name>`.
+The signer runs unchanged on every platform. A platform supplies three things: inbound connections, outbound connections, attestation. Selected by `--tee <name>`.
 
-## Interfaces
+Only Nitro needs a helper outside the TEE (the forwarder, below).
+
+## Interface
 
 ```ts
 import type {Duplex} from "node:stream";
 
-/** Duplex byte stream carrying RPC frames (02) */
-type Channel = Duplex;
-
-/** Host half. Untrusted. */
-interface TeeHost {
-  name: string;
-  /** Start the core, start the outbound proxy, return a connected channel */
-  launch(): Promise<TeeHandle>;
+interface Listener {
+  /** Raw inbound byte streams. The API server layers TLS on top. */
+  connections: AsyncIterable<Duplex>;
+  close(): Promise<void>;
 }
 
-interface TeeHandle {
-  channel: Channel;
-  /** Resolves when the core exits, with exit reason */
-  exited: Promise<{code: number | null; reason: string}>;
-  terminate(): Promise<void>;
+interface Evidence {
+  /** "nitro-cose" | "mock" | later: "snp-report", "tdx-quote", "gcp-oidc", ... */
+  format: string;
+  data: Uint8Array;
 }
 
-/** Core half. Trusted. Injected into SignerCore. */
+interface AttestOptions {
+  /** Key the verifier should encrypt to */
+  publicKey?: Uint8Array;
+  nonce?: Uint8Array;
+}
+
 interface TeePlatform {
   name: string;
-  /** Accept the single host RPC connection */
-  accept(): Promise<Channel>;
-  /** Raw outbound TCP. Core layers TLS on top and verifies the server itself. */
+  listen(port: number, host: string): Promise<Listener>;
+  /** Raw outbound TCP. Caller layers TLS on top and verifies the server itself. */
   dial(host: string, port: number): Promise<Duplex>;
-  /** Signed attestation document. Throws if unsupported. */
-  attest(opts: {publicKey?: Uint8Array; nonce?: Uint8Array; userData?: Uint8Array}): Promise<Uint8Array>;
+  /** Throws if the platform has no attestation */
+  attest(opts: AttestOptions): Promise<Evidence>;
 }
 ```
 
 Rules:
 
-- `dial` output is untrusted transport. Every consumer wraps it in TLS with CA roots from the core image.
-- No other I/O is available to core code. No direct `net`, `fs`, `fetch` in the core outside `TeePlatform`.
+- `listen` and `dial` streams are untrusted transport. Secrets cross them only inside TLS ended in the signer.
+- All signer network I/O goes through `TeePlatform`. No direct `net`, `fetch` or cloud SDK transport elsewhere.
+- `attest` binding: platforms with named fields (Nitro) set them; platforms with 64 bytes of report data set `sha512(publicKey || nonce)`.
+- A `KeyRelease` (04) declares which `Evidence.format` values it accepts.
 
-## Backends
+## Platforms
 
 | | `none` | `mock` | `nitro` |
 | --- | --- | --- | --- |
-| Core location | Host process | Child process | Nitro enclave |
-| Channel | None (direct call) | Unix socket | vsock |
-| `dial` | `net.connect` | Via host proxy over unix socket | Via host proxy over vsock |
+| Signer location | Plain process | Child process | Nitro enclave |
+| `listen` | `net.createServer` | Unix socket, via forwarder | vsock, via forwarder |
+| `dial` | `net.connect` | Unix socket, via forwarder | vsock, via forwarder |
 | `attest` | Throws | Unsigned fake document | NSM device |
-| Purpose | Dev, non-TEE prod, embedded | CI coverage of RPC + proxy | Production |
+| Forwarder | No | Yes (same code, unix sockets) | Yes |
+| Purpose | Dev, non-TEE prod, embedded | CI coverage of the forwarder path | Production |
 
-Later: GCP Confidential Space, Azure confidential VMs/containers, SGX/TDX/SEV on bare metal. Each = one `TeeHost` + one `TeePlatform` + one `KeyRelease`.
+Later, all without a forwarder (native network; `listen` / `dial` as `none`):
 
-## Outbound proxy
+| Platform | `attest` | Key release |
+| --- | --- | --- |
+| GCP Confidential Space | Attestation token from the launcher | Workload identity federation → Cloud KMS |
+| Azure confidential containers | SNP report → Azure Attestation token | Key Vault Secure Key Release |
+| Bare metal SEV-SNP / TDX | Raw report / quote | Self-hosted key broker |
 
-Host side of `dial`.
+Not verified against provider docs. Each = one `TeePlatform` + one `KeyRelease`.
 
-- Core opens a proxy connection, sends one line `CONNECT <host> <port>\n`, host replies `OK\n` or `ERR <msg>\n`, then raw bytes both ways.
-- Host enforces an allowlist of `host:port` from host config. Defence in depth only; core does not rely on it.
-- Host sees TLS ciphertext only.
+## Forwarder (Nitro, mock)
+
+Untrusted process outside the TEE. `remote-signer start --tee nitro` on the parent instance runs it. No signer logic, no secrets, no parsing of forwarded bytes.
+
+| Function | Direction | Detail |
+| --- | --- | --- |
+| Launch | — | Start the enclave, watch it, exit when it exits |
+| Launch config | Signer → forwarder | Signer connects `CONFIG_PORT`, reads one `LaunchConfig` (02) as length-prefixed JSON |
+| Inbound | Client → signer | TCP `--host:--port` → vsock `<cid>:<port>`. Same for the metrics port. Port numbers map 1:1. |
+| Outbound | Signer → world | Signer connects `PROXY_PORT`, sends `CONNECT <host> <port>\n`, forwarder replies `OK\n` or `ERR <msg>\n`, then raw bytes |
+| Logs | Signer → forwarder | Signer connects `LOG_PORT`, writes log lines; forwarder prints them |
+
+| Constant | Value |
+| --- | --- |
+| `CONFIG_PORT` | 5000 (forwarder listens, CID 3) |
+| `PROXY_PORT` | 5001 (forwarder listens, CID 3) |
+| `LOG_PORT` | 5002 (forwarder listens, CID 3) |
+
+- Inbound TCP listeners open only after the enclave accepts on the API vsock port. Timeout 120 s → terminate, exit 1.
+- Outbound allowlist of `host:port` from flags (06). Defence in depth only; the signer does not rely on it.
+- `file://` bundles: the forwarder reads the file and includes the bytes in `LaunchConfig.files`. Bundles are authenticated ciphertext.
+- Launch config is untrusted input to the signer (01).
 
 ## Nitro
 
 ### Image
 
-- Docker image: Node runtime + bundled core entrypoint + CA roots. No shell, no package manager.
+- Docker image: Node runtime + bundled `remote-signer` + CA roots. No shell, no package manager.
+- Entrypoint: `remote-signer enclave` (hidden command): create `nitro` platform → redirect logs to `LOG_PORT` → read launch config → run the `start` handler (06).
 - `nitro-cli build-enclave` → EIF + PCR0/1/2.
 - Build must be reproducible: pinned base image digest, pinned Node, lockfile install, deterministic bundle. PCR0 published per release.
 - Debug mode enclaves (`--debug-mode`) produce zero PCRs; KMS policy then never matches. Never used in production.
 
-### Launch (`TeeHost.launch`)
+### Forwarder launch
 
-1. `nitro-cli run-enclave --eif-path <eif> --cpu-count <n> --memory <mib> --enclave-cid <cid>`.
-2. Listen on vsock port `PROXY_PORT` (outbound proxy).
-3. Connect vsock `<cid>:RPC_PORT`, retry until accepted or timeout 60 s.
-4. Poll `nitro-cli describe-enclaves`; enclave gone → resolve `exited`.
-5. `terminate` → `nitro-cli terminate-enclave`.
+1. Listen on vsock `CONFIG_PORT`, `PROXY_PORT`, `LOG_PORT`.
+2. `nitro-cli run-enclave --eif-path <eif> --cpu-count <n> --memory <mib> --enclave-cid <cid>`.
+3. Probe vsock `<cid>:<port>` until accepted, then open the TCP listeners.
+4. Poll `nitro-cli describe-enclaves`; enclave gone → exit 1.
+5. SIGINT / SIGTERM → close listeners, `nitro-cli terminate-enclave`, exit 0.
 
-| Constant | Value |
+| Default | Value |
 | --- | --- |
-| `RPC_PORT` | 5000 (core listens) |
-| `PROXY_PORT` | 5001 (host listens, CID 3) |
-| Default memory | 2048 MiB |
-| Default CPUs | 2 |
+| Memory | 2048 MiB |
+| CPUs | 2 |
+| CID | 16 |
 
-### Platform (`TeePlatform`)
+### Platform
 
 | Method | Implementation |
 | --- | --- |
-| `accept` | vsock listen on `RPC_PORT`, accept one connection from parent CID 3, reject others |
+| `listen` | vsock listen on `port`; accept only from parent CID 3. `host` ignored. |
 | `dial` | vsock connect to CID 3 `PROXY_PORT`, `CONNECT` handshake |
-| `attest` | `/dev/nsm` ioctl `Attestation{public_key, nonce, user_data}` → COSE_Sign1 document |
+| `attest` | `/dev/nsm` ioctl `Attestation{public_key, nonce}` → COSE_Sign1 document, format `nitro-cose` |
 
 Entropy: seed from NSM `GetRandom` at start.
 
@@ -104,20 +131,9 @@ Node lacks `AF_VSOCK` and NSM ioctl. Options:
 | N-API addon: vsock connect/listen + NSM attest/random | One artifact, no extra processes, small | Native build in image |
 | `socat` vsock↔TCP shims + separate NSM helper binary | No addon | More processes, more moving parts in TEE |
 
-### Host requirements
+### Parent instance requirements
 
 - Nitro-capable instance type, enclave support enabled.
 - `nitro-cli` + allocator service installed; hugepage memory reserved ≥ enclave memory.
 - Instance role: `kms:Decrypt` on bundle key; read on bundle location.
-
-## Enclave entrypoint
-
-Same for every TEE backend; only the injected `TeePlatform` differs.
-
-```
-platform = createPlatform(TEE_NAME)        # fixed at image build
-channel  = await platform.accept()
-core     = new SignerCore({platform, ...})
-serveRpc(channel, core)                    # 02
-on channel close or fatal error → process.exit(1)
-```
+- Forwarder allowlist includes the instance metadata service (04, credentials).

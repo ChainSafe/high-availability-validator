@@ -1,6 +1,6 @@
 # 04 — Secrets
 
-All secrets live in an encrypted **bundle**. Stored anywhere. Decryptable only by the core.
+All secrets live in an encrypted **bundle**. Stored anywhere. Decryptable only by the signer.
 
 ## Envelope
 
@@ -29,6 +29,7 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
   "network": {"genesisValidatorsRoot": "0x..", "genesisTime": 1606824023, "chainConfig": "mainnet"},
   "store": {"type": "postgres", "...": "backend-specific, includes endpoint and credentials"},
   "policy": {"feeRecipients": ["0x.."], "allowVoluntaryExit": false},
+  "api": {"tls": {"cert": "<PEM chain>", "key": "<PEM>"}, "clientCa": "<PEM> | null"},
   "keys": [
     {"scheme": "bls12381", "secretKey": "0x.."},
     {"scheme": "bls12381", "keystore": {"...": "EIP-2335"}, "password": "..."}
@@ -42,10 +43,16 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 | `network` | Yes | Must match store `meta` and every request's `fork_info`. `chainConfig` = lodestar network name or inline chain config; with `genesisTime` it gives fork versions and slot / epoch start times (03 time bound). |
 | `store` | Yes | Type + config + credentials (D4). Schema per backend. |
 | `policy` | Q1 | |
+| `api` | In a TEE | API server TLS certificate + key; optional client CA → mTLS (06). Rotation = new bundle + restart. |
 | `keys` | Yes | Raw key or keystore + password (Q6) |
 | `interchange` | No | EIP-3076 object (Q3) |
 
-Multiple bundles allowed (Secrets Manager caps a secret at 64 KiB). `network`, `store`, `policy` must be identical across bundles; `keys` are merged.
+Multiple bundles allowed (Secrets Manager caps a secret at 64 KiB). Every payload field is optional in a single bundle. Across all bundles:
+
+- `keys` are merged.
+- Every other required field appears at least once, and is identical wherever it appears.
+
+Typical split: one or more key bundles + one TLS bundle holding only `api` (below). Rotating the certificate then never touches validator keys.
 
 ## Interfaces
 
@@ -57,9 +64,11 @@ interface SecretSource {
 
 interface KeyRelease {
   type: string;
-  /** Returns plaintext data key. Core-only. */
+  /** Evidence formats (05) this release accepts. Empty = no attestation. */
+  evidenceFormats: string[];
+  /** Returns plaintext data key */
   unwrap(header: BundleHeader["keyRelease"], encryptedDataKey: Uint8Array): Promise<Uint8Array>;
-  /** Tooling only (bundle creation), never called by the core */
+  /** Tooling only (bundle creation), never called by the signer */
   wrap?(header: BundleHeader["keyRelease"], dataKey: Uint8Array): Promise<Uint8Array>;
 }
 ```
@@ -68,27 +77,31 @@ interface KeyRelease {
 
 | Scheme | Source |
 | --- | --- |
-| `file://` | Local file. In a TEE with no disk: host reads and sends bytes with `init` (Q5). |
+| `file://` | Local file. Nitro (no disk): forwarder reads it and sends the bytes in the launch config (05). |
 | `s3://bucket/key` | S3 |
 | `awssm://<secret-id>` | AWS Secrets Manager |
 
 ## Key release
 
-| Type | Use | Mechanism |
-| --- | --- | --- |
-| `passphrase` | Dev, test | scrypt(passphrase from env) → unwraps data key |
-| `aws-kms` | `--tee none` on AWS | `kms:Decrypt`, IAM only. No TEE guarantee. |
-| `aws-kms-nitro` | `--tee nitro` | `kms:Decrypt` with attestation, below |
-| later | GCP Confidential Space, Azure SKR, on-prem HSM | |
+Selected by bundle header `keyRelease.type` + platform:
 
-A bundle header with `aws-kms` is unwrapped via `aws-kms-nitro` when running in Nitro; the KMS key policy is what enforces attestation.
+| Header type | `--tee` | Release used | Mechanism |
+| --- | --- | --- | --- |
+| `passphrase` | `none`, `mock` | `passphrase` | scrypt(passphrase from env) → unwraps data key. Dev, test. |
+| `aws-kms` | `none` | `aws-kms` | `kms:Decrypt`, IAM only. No TEE guarantee. |
+| `aws-kms` | `nitro` | `aws-kms-nitro` | `kms:Decrypt` with attestation, below |
+| later | | | GCP Cloud KMS via Confidential Space, Azure Secure Key Release, key broker (05) |
+
+Any other combination: refuse to start. The KMS key policy, not the signer, is what enforces attestation.
+
+Cloud API credentials (KMS, secret source): from the instance metadata service through `platform.dial`. Not secret from the operator; useless without the attestation. Store credentials are different: bundle only (D4).
 
 ### `aws-kms-nitro`
 
-1. Core generates ephemeral RSA-2048 keypair.
+1. Signer generates ephemeral RSA-2048 keypair.
 2. `platform.attest({publicKey})` → signed attestation document (05).
 3. `kms:Decrypt` with `Recipient = {AttestationDocument, KeyEncryptionAlgorithm: RSAES_OAEP_SHA_256}`.
-4. KMS returns `CiphertextForRecipient` (CMS enveloped). Core decrypts with the ephemeral private key.
+4. KMS returns `CiphertextForRecipient` (CMS enveloped). Signer decrypts with the ephemeral private key.
 5. Discard keypair.
 
 KMS key policy (operator-managed, required):
@@ -103,7 +116,7 @@ KMS key policy (operator-managed, required):
 }
 ```
 
-No other principal may have `kms:Decrypt`. AWS API credentials for KMS and secret source = instance role credentials passed by the host; they are useless without the attestation.
+No other principal may have `kms:Decrypt`.
 
 ## Memory handling
 
@@ -112,4 +125,36 @@ No other principal may have `kms:Decrypt`. AWS API credentials for KMS and secre
 
 ## Tooling
 
-`remote-signer bundle create` (06): takes keystores/passwords or raw keys + store config + policy, generates data key, wraps via `KeyRelease.wrap`, writes bundle file. Runs on an operator machine, not on the signer host.
+Run on an operator machine, not on the signer machine. Bundles are write-only for the operator: with an attestation-gated KMS key only a signer can decrypt, so tools create new bundles and never modify existing ones.
+
+`remote-signer bundle create` (06): takes keystores/passwords or raw keys + store config + policy, generates data key, wraps via `KeyRelease.wrap`, writes bundle file.
+
+`remote-signer bundle tls` (06): obtains a certificate + private key from a provider and writes a TLS bundle (payload = `api` only), wrapped with the same `KeyRelease` as the key bundles.
+
+```ts
+interface TlsMaterial {
+  /** PEM, leaf first, then intermediates */
+  cert: string;
+  /** PEM, PKCS#8, unencrypted */
+  key: string;
+}
+
+interface CertProvider {
+  name: string;
+  obtain(opts: CertProviderOptions): Promise<TlsMaterial>;
+}
+```
+
+| `--provider` | Key generated | Mechanism |
+| --- | --- | --- |
+| `file` | Elsewhere | Read PEM files |
+| `aws-acm` | By AWS | `acm:ExportCertificate` on an exportable certificate. Key arrives encrypted under a one-time random passphrase; decrypted locally. |
+| `aws-pca` | Locally (ECDSA P-256) | CSR → `acm-pca:IssueCertificate` → `GetCertificate` |
+| `gcp-cas` | Locally (ECDSA P-256) | CSR → Certificate Authority Service `certificates.create` |
+| `azure-keyvault` | By Azure | Download the certificate's secret (exportable key policy required) |
+
+Provider API details not verified against provider docs.
+
+- The private key is in plaintext in the tool's memory only; never written to disk outside the bundle.
+- Checks before writing: key matches the leaf certificate; leaf is not expired; print subject, SANs and expiry.
+- Managed load-balancer certificates (non-exportable ACM, Google-managed) cannot be used: TLS ends in the signer (D6).

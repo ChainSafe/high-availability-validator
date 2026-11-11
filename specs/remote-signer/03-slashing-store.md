@@ -6,8 +6,8 @@ Two layers:
 
 | Layer | Location | Content |
 | --- | --- | --- |
-| `SlashingProtection` | Core, one implementation | Rules, time bound, pruning, retry, in-memory floor |
-| `SlashingStore` | Core, one implementation per backend | Dumb versioned key-value with compare-and-swap |
+| `SlashingProtection` | Signer, one implementation | Rules, time bound, pruning, retry, in-memory floor |
+| `SlashingStore` | Signer, one implementation per backend | Dumb versioned key-value with compare-and-swap |
 
 Backends hold no slashing logic. Adding a backend = implementing 4 methods.
 
@@ -48,7 +48,7 @@ Backend requirements:
 
 - `put` is linearizable per key.
 - `get` reflects every acknowledged `put`.
-- `serverTimeMs` comes from the backend over the core-terminated TLS session, never from the host.
+- `serverTimeMs` comes from the backend over the signer-terminated TLS session, never from flags or the forwarder.
 - Outbound connections use `platform.dial` (05).
 
 ## Backends
@@ -113,7 +113,7 @@ interface AttestationRecord {
 | `ATTESTATION_WINDOW` | 64 |
 | `FUTURE_TOLERANCE_MS` | 2000 |
 
-`meta` binds a store to one network. Core refuses to start if `meta` is absent or differs from the bundle (creation: Q3).
+`meta` binds a store to one network. Signer refuses to start if `meta` is absent or differs from the bundle (creation: Q3).
 
 ## Rules
 
@@ -192,7 +192,7 @@ enum AttestedStatus {
 Sign path:
 
 ```
-floor[key] = highest (slot | targetEpoch), entries and lowerBound included, this core has read or written
+floor[key] = highest (slot | targetEpoch), entries and lowerBound included, this signer has read or written
 loop (max 3 attempts):
   {record, serverTimeMs} = store.get(key)
   if high(record) < floor[key]: throw STORE_UNAVAILABLE      # rollback detected
@@ -209,7 +209,7 @@ throw STORE_UNAVAILABLE
 
 - Every store error or timeout → `STORE_UNAVAILABLE`. Never sign on uncertainty.
 - Store timeout: 2 s per call (configurable in bundle).
-- Per-key in-process mutex so one core never races itself.
+- Per-key in-process mutex so one signer never races itself.
 - A record that fails to parse or violates its invariants (order, uniqueness, window size) → `STORE_UNAVAILABLE`.
 
 Two signers, same duty: both read, one `put` wins. The loser re-reads and hits rule 1 or 2 (same data → allow, no write; different data → refuse).

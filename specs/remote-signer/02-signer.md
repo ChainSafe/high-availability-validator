@@ -1,6 +1,6 @@
 # 02 — Signer
 
-One interface, several flavors. Host code and the HA validator depend only on `Signer`.
+One interface. The API server (06) and the HA validator depend only on `Signer`.
 
 ## Interface
 
@@ -67,31 +67,22 @@ class SignerError extends Error {
 }
 ```
 
-## Flavors
+## Implementations
 
 | Class | Where | Description |
 | --- | --- | --- |
-| `SignerCore` | In TEE, or in-process | The real implementation. All security logic. |
-| `RpcSigner` | Host | Forwards every method over a `Channel` to a `SignerCore` behind an `RpcServer`. |
+| `SignerCore` | Remote signer process (any `--tee`), or embedded in the HA validator | The real implementation. All security logic. |
+| `HttpSigner` | HA validator (later) | Web3Signer API client for a remote signer |
 
-Composition:
-
-| Mode | Host holds | Core location |
-| --- | --- | --- |
-| `--tee none` | `SignerCore` | Same process |
-| `--tee mock` | `RpcSigner` | Child process, unix socket. Exercises RPC + proxy path without a TEE. |
-| `--tee nitro` | `RpcSigner` | Nitro enclave, vsock |
-| HA validator, embedded | `SignerCore` | Validator process |
-
-`RpcSigner` is TEE-agnostic. TEE differences live in the TEE backend (05), not in signer classes.
+`SignerCore` is identical on every platform. Platform differences live in `TeePlatform` (05) and `KeyRelease` (04).
 
 ## SignerCore dependencies
 
-All injected. Core imports no TEE- or cloud-specific code directly.
+All injected. `SignerCore` imports no TEE- or cloud-specific code directly.
 
 ```ts
 interface SignerCoreModules {
-  platform: TeePlatform; // 05: dial(), attest()
+  platform: TeePlatform; // 05: listen(), dial(), attest()
   secretSource: SecretSource; // 04
   keyRelease: KeyRelease; // 04
   storeFactory: (cfg: StoreConfig, platform: TeePlatform) => SlashingStore; // 03
@@ -99,15 +90,21 @@ interface SignerCoreModules {
   logger: Logger;
 }
 
-interface HostConfig {
-  /** Untrusted. Location hints and non-safety options only. */
+interface LaunchConfig {
+  /** Untrusted (CLI flags, 06). Location hints and non-safety options only. */
+  tee: string;
   bundleUris: string[];
+  /** Nitro: bundle bytes for file:// URIs, read by the forwarder (05) */
+  files: {uri: string; bytes: Uint8Array}[];
+  api: {host: string; port: number};
+  metrics: {enabled: boolean; port: number};
+  logLevel: string;
   /** 03c */
   history: {enabled: boolean; retentionDays: number};
 }
 ```
 
-Everything security-relevant (network, store config, policy) is read from the decrypted bundle (04).
+Everything security-relevant (network, store config, policy, API TLS) is read from the decrypted bundle (04).
 
 ## start()
 
@@ -121,7 +118,7 @@ Everything security-relevant (network, store config, policy) is read from the de
 ## sign() pipeline
 
 1. Lookup key. Missing → `KEY_NOT_FOUND`.
-2. Check `type`. Unsupported → `BAD_REQUEST`.
+2. Check `type`. Unsupported → `BAD_REQUEST`. `forkInfo.fork.currentVersion` not the current or previous fork (D13) → `BAD_REQUEST`.
 3. `forkInfo.genesisValidatorsRoot` must equal bundle network value → else `BAD_REQUEST`.
 4. Compute signing root from `data` + `forkInfo`. If `signingRoot` is present and different → `BAD_REQUEST`.
 5. Policy check (Q1).
@@ -132,88 +129,18 @@ Everything security-relevant (network, store config, policy) is read from the de
 
 Supported `type` values:
 
-| Type | Slashable |
-| --- | --- |
-| `BLOCK_V2` | Yes |
-| `ATTESTATION` | Yes |
-| `AGGREGATION_SLOT`, `AGGREGATE_AND_PROOF`, `AGGREGATE_AND_PROOF_V2` | No |
-| `RANDAO_REVEAL` | No |
-| `SYNC_COMMITTEE_MESSAGE`, `SYNC_COMMITTEE_SELECTION_PROOF`, `SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF` | No |
-| `VALIDATOR_REGISTRATION` | No (policy, Q1) |
-| `VOLUNTARY_EXIT` | No (policy, Q1) |
-| `DEPOSIT` | No |
+| Type | `data` (lodestar type) | Slashable |
+| --- | --- | --- |
+| `BLOCK_V2` | `BeaconBlockHeader` | Yes |
+| `ATTESTATION` | `AttestationData` | Yes |
+| `AGGREGATION_SLOT` | `Slot` | No |
+| `AGGREGATE_AND_PROOF`, `AGGREGATE_AND_PROOF_V2` | `AggregateAndProof` (fork-dependent) | No |
+| `RANDAO_REVEAL` | `Epoch` | No |
+| `SYNC_COMMITTEE_MESSAGE` | `{beaconBlockRoot: Root, slot: Slot}` | No |
+| `SYNC_COMMITTEE_SELECTION_PROOF` | `SyncAggregatorSelectionData` | No |
+| `SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF` | `ContributionAndProof` | No |
+| `VALIDATOR_REGISTRATION` | `ValidatorRegistrationV1` | No (policy, Q1) |
+| `VOLUNTARY_EXIT` | `VoluntaryExit` | No (policy, Q1) |
+| `DEPOSIT` | `{depositMessage: DepositMessage, genesisForkVersion: Version}` | No |
 
 Types, domains and signing-root computation reuse `@lodestar/types`, `@lodestar/config`, `@lodestar/state-transition`.
-
-## RPC
-
-Binary, SSZ. No JSON crosses the trust boundary.
-
-Transport: one persistent `Channel` (duplex byte stream), host connects, core listens.
-
-Frame: `u32 big-endian length` + SSZ-serialized `RpcFrame`. Max frame 1 MiB.
-
-```ts
-// uses @chainsafe/ssz
-const RpcFrame = new ContainerType({
-  id: UintNum64, // request id; 0 for notifications
-  kind: UintNum8, // FrameKind
-  code: UintNum8, // Method (request, notification) | Status (response)
-  payload: new ByteListType(1_048_576), // SSZ of the type in the tables below
-});
-
-enum FrameKind {request = 0, response = 1, notification = 2}
-enum Method {init = 0, status = 1, publicKeys = 2, sign = 3, stop = 4, log = 5, attested = 6}
-enum Status {ok = 0, badRequest = 1, keyNotFound = 2, slashingRefused = 3, policyRefused = 4, storeUnavailable = 5, internal = 6}
-```
-
-| Method | Request payload | Response payload (`Status.ok`) |
-| --- | --- | --- |
-| `init` | `InitRequest {rpcVersion: uint16, bundleUris: List[ByteList[2048], 16], historyEnabled: boolean, historyRetentionDays: uint32}` | empty |
-| `status` | empty | `StatusResponse {ready: boolean, keyCount: uint32, tee: ByteList[32]}` |
-| `publicKeys` | empty | `List[PublicKeyEntry {scheme: uint8, pubkey: ByteList[4096]}, 4096]` |
-| `sign` | `SignRequestSsz` | `ByteList[65536]` (signature) |
-| `stop` | empty | empty |
-| `attested` | `AttestedRequest {epoch: uint64, pubkeys: List[ByteList[4096], 4096]}` | `List[uint8, 4096]` (`AttestedStatus`) |
-| `log` (notification, core → host) | `LogEntry {level: uint8, message: ByteList[4096]}` | — |
-
-Response with `code != ok`: payload = UTF-8 error message, `ByteList[1024]`.
-
-```ts
-const SignRequestSsz = new ContainerType({
-  pubkey: new ByteListType(4096),
-  type: UintNum8, // SignType
-  hasForkInfo: BooleanType,
-  fork: ssz.phase0.Fork, // zeroed if !hasForkInfo
-  genesisValidatorsRoot: Root, // zeroed if !hasForkInfo
-  hasSigningRoot: BooleanType,
-  signingRoot: Root, // zeroed if !hasSigningRoot
-  data: new ByteListType(1_048_576), // SSZ of the lodestar type for (type, fork)
-});
-```
-
-`data` schema per `type` (fork-dependent types resolved from `fork.currentVersion` via the bundle network config):
-
-| `SignType` | `data` SSZ type |
-| --- | --- |
-| `BLOCK_V2` | `BeaconBlockHeader` |
-| `ATTESTATION` | `AttestationData` |
-| `AGGREGATION_SLOT` | `Slot` |
-| `AGGREGATE_AND_PROOF`, `AGGREGATE_AND_PROOF_V2` | `AggregateAndProof` (fork-dependent) |
-| `RANDAO_REVEAL` | `Epoch` |
-| `SYNC_COMMITTEE_MESSAGE` | `{beaconBlockRoot: Root, slot: Slot}` |
-| `SYNC_COMMITTEE_SELECTION_PROOF` | `SyncAggregatorSelectionData` |
-| `SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF` | `ContributionAndProof` |
-| `VALIDATOR_REGISTRATION` | `ValidatorRegistrationV1` |
-| `VOLUNTARY_EXIT` | `VoluntaryExit` |
-| `DEPOSIT` | `{depositMessage: DepositMessage, genesisForkVersion: Version}` |
-
-Rules:
-
-- Concurrent requests multiplexed by `id`. Response echoes request `id`.
-- Byte fields are length-capped lists so the scheme is not BLS-specific (D12).
-- `init` maps to `SignerCore.start()`. Called exactly once.
-- Channel close: host fails all pending requests with `INTERNAL`, reports not ready, exits (supervisor restarts).
-- Core rejects any frame that fails SSZ deserialization, has an unknown `kind` / `code`, or trailing bytes → `badRequest`.
-- Forks supported: current and previous only (D13). Any other `fork.currentVersion` → `badRequest`.
-- Host and core must run the same `RPC_VERSION` (currently `1`). Mismatch → `init` fails with `badRequest`. No cross-version compatibility: the host launches a specific core image.
