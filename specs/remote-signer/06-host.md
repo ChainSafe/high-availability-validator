@@ -71,7 +71,7 @@ Sign response mapping:
 | `SLASHING_REFUSED`, `POLICY_REFUSED` | `412` | |
 | `STORE_UNAVAILABLE`, `INTERNAL` | `500` | |
 
-Host does JSON parsing and size limiting (body ≤ 1 MiB) only. It forwards the body unmodified; all validation happens in the core.
+Host: size limit (body ≤ 1 MiB), JSON parse, convert to typed `SignRequest` with lodestar `fromJson` (failure → `400`), SSZ-encode for RPC (02). Security validation happens only in the core.
 
 Server: fastify (as lodestar).
 
@@ -91,4 +91,4 @@ Core-side metrics (store latency, CAS conflicts, slashing refusals) are returned
 ## Logging
 
 - Host: lodestar logger.
-- Core: logs sent to host over RPC as notifications `{method:"log", params:{level,msg}}`. Never contains secrets.
+- Core: logs sent to host as RPC `log` notifications (02). Never contains secrets.

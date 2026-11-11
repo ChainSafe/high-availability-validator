@@ -19,8 +19,13 @@ interface PublicKeyInfo {
 
 interface SignRequest {
   pubkey: PubkeyHex;
-  /** Web3Signer `/api/v1/eth2/sign` request body, parsed JSON, unmodified */
-  body: Web3SignerSignBody;
+  type: SignType; // table below
+  /** Absent for DEPOSIT and VALIDATOR_REGISTRATION */
+  forkInfo?: {fork: phase0.Fork; genesisValidatorsRoot: Root};
+  /** Typed object for `type` at the fork of `forkInfo` (lodestar types) */
+  data: unknown;
+  /** Optional claim from the client. Checked, never used. */
+  signingRoot?: Root;
 }
 
 interface SignResponse {
@@ -108,12 +113,12 @@ Everything security-relevant (network, store config, policy) is read from the de
 ## sign() pipeline
 
 1. Lookup key. Missing → `KEY_NOT_FOUND`.
-2. Parse `body.type`. Unsupported → `BAD_REQUEST`.
-3. `body.fork_info.genesis_validators_root` must equal bundle network value → else `BAD_REQUEST`.
-4. Compute `signingRoot` from the typed payload + `fork_info`. Never trust `body.signingRoot`; if present and different → `BAD_REQUEST`.
+2. Check `type`. Unsupported → `BAD_REQUEST`.
+3. `forkInfo.genesisValidatorsRoot` must equal bundle network value → else `BAD_REQUEST`.
+4. Compute signing root from `data` + `forkInfo`. If `signingRoot` is present and different → `BAD_REQUEST`.
 5. Policy check (Q1).
 6. If slashable: `slashing.checkAndSet(...)` (03). Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
-7. Sign `signingRoot`. Return.
+7. Sign the computed root. Return.
 
 Supported `type` values:
 
@@ -132,17 +137,72 @@ Types, domains and signing-root computation reuse `@lodestar/types`, `@lodestar/
 
 ## RPC
 
+Binary, SSZ. No JSON crosses the trust boundary.
+
 Transport: one persistent `Channel` (duplex byte stream), host connects, core listens.
 
-Frame: `u32 big-endian length` + UTF-8 JSON. Max frame 16 MiB.
+Frame: `u32 big-endian length` + SSZ-serialized `RpcFrame`. Max frame 1 MiB.
 
 ```ts
-type RpcRequest = {id: number; method: "init" | "status" | "publicKeys" | "sign" | "stop"; params: unknown};
-type RpcResponse = {id: number; result: unknown} | {id: number; error: {code: SignerErrorCode; message: string}};
+// uses @chainsafe/ssz
+const RpcFrame = new ContainerType({
+  id: UintNum64, // request id; 0 for notifications
+  kind: UintNum8, // FrameKind
+  code: UintNum8, // Method (request, notification) | Status (response)
+  payload: new ByteListType(1_048_576), // SSZ of the type in the tables below
+});
+
+enum FrameKind {request = 0, response = 1, notification = 2}
+enum Method {init = 0, status = 1, publicKeys = 2, sign = 3, stop = 4, log = 5}
+enum Status {ok = 0, badRequest = 1, keyNotFound = 2, slashingRefused = 3, policyRefused = 4, storeUnavailable = 5, internal = 6}
 ```
 
-- Concurrent requests multiplexed by `id`.
-- `Uint8Array` encoded as 0x-hex strings.
-- `init` params = `HostConfig`; maps to `SignerCore.start()`. Called exactly once.
+| Method | Request payload | Response payload (`Status.ok`) |
+| --- | --- | --- |
+| `init` | `InitRequest {rpcVersion: uint16, bundleUris: List[ByteList[2048], 16]}` | empty |
+| `status` | empty | `StatusResponse {ready: boolean, keyCount: uint32, tee: ByteList[32]}` |
+| `publicKeys` | empty | `List[PublicKeyEntry {scheme: uint8, pubkey: ByteList[4096]}, 4096]` |
+| `sign` | `SignRequestSsz` | `ByteList[65536]` (signature) |
+| `stop` | empty | empty |
+| `log` (notification, core → host) | `LogEntry {level: uint8, message: ByteList[4096]}` | — |
+
+Response with `code != ok`: payload = UTF-8 error message, `ByteList[1024]`.
+
+```ts
+const SignRequestSsz = new ContainerType({
+  pubkey: new ByteListType(4096),
+  type: UintNum8, // SignType
+  hasForkInfo: BooleanType,
+  fork: ssz.phase0.Fork, // zeroed if !hasForkInfo
+  genesisValidatorsRoot: Root, // zeroed if !hasForkInfo
+  hasSigningRoot: BooleanType,
+  signingRoot: Root, // zeroed if !hasSigningRoot
+  data: new ByteListType(1_048_576), // SSZ of the lodestar type for (type, fork)
+});
+```
+
+`data` schema per `type` (fork-dependent types resolved from `fork.currentVersion` via the bundle network config):
+
+| `SignType` | `data` SSZ type |
+| --- | --- |
+| `BLOCK_V2` | `BeaconBlockHeader` |
+| `ATTESTATION` | `AttestationData` |
+| `AGGREGATION_SLOT` | `Slot` |
+| `AGGREGATE_AND_PROOF`, `AGGREGATE_AND_PROOF_V2` | `AggregateAndProof` (fork-dependent) |
+| `RANDAO_REVEAL` | `Epoch` |
+| `SYNC_COMMITTEE_MESSAGE` | `{beaconBlockRoot: Root, slot: Slot}` |
+| `SYNC_COMMITTEE_SELECTION_PROOF` | `SyncAggregatorSelectionData` |
+| `SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF` | `ContributionAndProof` |
+| `VALIDATOR_REGISTRATION` | `ValidatorRegistrationV1` |
+| `VOLUNTARY_EXIT` | `VoluntaryExit` |
+| `DEPOSIT` | `{depositMessage: DepositMessage, genesisForkVersion: Version}` |
+
+Rules:
+
+- Concurrent requests multiplexed by `id`. Response echoes request `id`.
+- Byte fields are length-capped lists so the scheme is not BLS-specific (D12).
+- `init` maps to `SignerCore.start()`. Called exactly once.
 - Channel close: host fails all pending requests with `INTERNAL`, reports not ready, exits (supervisor restarts).
-- Core validates every field of every request. Unknown method → error.
+- Core rejects any frame that fails SSZ deserialization, has an unknown `kind` / `code`, or trailing bytes → `badRequest`.
+- Forks supported: current and previous only (D13). Any other `fork.currentVersion` → `badRequest`.
+- Host and core must run the same `RPC_VERSION` (currently `1`). Mismatch → `init` fails with `badRequest`. No cross-version compatibility: the host launches a specific core image.

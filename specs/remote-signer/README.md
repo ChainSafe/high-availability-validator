@@ -31,6 +31,8 @@ Highly available Web3Signer-compatible remote signer. Signing optionally runs in
 | D10 | Pluggable: TEE backend, slashing store backend, secret source, key release. |
 | D11 | Same core runs with or without TEE. Non-TEE is first class (dev, test, embedded in validator). |
 | D12 | Signature scheme is not hard-coded to BLS (post-quantum later). |
+| D13 | Forks supported: current and previous only. |
+| D14 | Host↔core RPC is SSZ. No JSON parsing in the core. |
 
 ## Non-goals (v1)
 
