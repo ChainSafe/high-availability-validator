@@ -8,7 +8,7 @@ The load balancer forwards TCP. It never terminates TLS.
 
 | Load balancer type | Supported | Why |
 | --- | --- | --- |
-| Passthrough (layer 4, TCP) | Yes | TLS and mTLS run end to end between validator client and signer |
+| Passthrough (layer 4, TCP) | Yes | TLS runs end to end between validator client and signer |
 | TLS-terminating (layer 7, or layer 4 with a TLS listener) | No | The load balancer would see and could forge requests and responses |
 
 Safety never depends on the load balancer. It can route anything anywhere; the slashing store arbitrates (D3).
@@ -47,8 +47,8 @@ Not verified against provider docs.
 | --- | --- | --- |
 | Listener | TCP 443 (or any port) | |
 | Target | TCP, signer `--port` (default 9000) | |
-| Health check | TCP connect on the API port | Port is open only in `Ready` (06). Works with mTLS; the checker has no client certificate. |
-| Health check, no mTLS | Optionally HTTPS `GET /upcheck`, expect `200` | Checker must not verify the certificate name |
+| Health check | HTTPS `GET /upcheck`, expect `200` | Checker must not verify the certificate name |
+| Health check, alternative | TCP connect on the API port | Port is open only in `Ready` (06) |
 | Interval / threshold | 5 s / 2 failures | Failover inside one slot (12 s) |
 | Algorithm | Any | Signers are stateless |
 | Stickiness | Off | Not needed |
@@ -66,11 +66,9 @@ Signer side: `--host 0.0.0.0` (or the instance's private address) so the load ba
 - Provider-managed load balancer certificates are not used; nothing terminates TLS there.
 - Rotation: new TLS bundle → restart signers one at a time. The load balancer removes each while it restarts.
 
-## Client authentication
+## Access control
 
-`api.clientCa` in the bundle → mTLS, verified in the signer. Passes through the load balancer unchanged.
-
-Network restrictions on the load balancer (security groups, firewall rules, private-only) are defence in depth. They are set by the operator, who is untrusted (D1).
+The signer does not authenticate clients (README, non-goals). Network restrictions on the load balancer (security groups, firewall rules, private-only) are the only access control. They are set by the operator, who is untrusted (D1); the store still arbitrates every slashable signature (D3).
 
 ## Behaviour
 
@@ -99,5 +97,4 @@ Client-side failover: the validator client holds several signer URLs and tries t
 
 | # | Question |
 | --- | --- |
-| 1 | Exempt `/upcheck` from mTLS so HTTPS health checks work with `clientCa` set? **No: TCP check is sufficient.** |
-| 2 | Deeper health signal (store reachable) on `/healthcheck` for alerting only, not for load balancer removal? **Yes.** |
+| 1 | Deeper health signal (store reachable) on `/healthcheck` for alerting only, not for load balancer removal? **Yes.** |

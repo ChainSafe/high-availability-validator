@@ -29,7 +29,7 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
   "network": {"genesisValidatorsRoot": "0x..", "genesisTime": 1606824023, "chainConfig": "mainnet"},
   "store": {"type": "postgres", "...": "backend-specific, includes endpoint and credentials"},
   "policy": {"feeRecipients": ["0x.."], "allowVoluntaryExit": false},
-  "api": {"tls": {"cert": "<PEM chain>", "key": "<PEM>"}, "clientCa": "<PEM> | null"},
+  "api": {"tls": {"cert": "<PEM chain>", "key": "<PEM>"}},
   "keys": [
     {"scheme": "bls12381", "secretKey": "0x.."},
     {"scheme": "bls12381", "keystore": {"...": "EIP-2335"}, "password": "..."}
@@ -43,7 +43,7 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 | `network` | Yes | Must match store `meta` and every request's `fork_info`. `chainConfig` = lodestar network name or inline chain config; with `genesisTime` it gives fork versions and slot / epoch start times (03 time bound). |
 | `store` | Yes | Type + config + credentials (D4). Schema per backend. |
 | `policy` | Q1 | |
-| `api` | In a TEE | API server TLS certificate + key; optional client CA → mTLS (06). Rotation = new bundle + restart. |
+| `api` | In a TEE | API server TLS certificate + key (06). Rotation = new bundle + restart. |
 | `keys` | Yes | Raw key or keystore + password (Q6) |
 | `interchange` | No | EIP-3076 object (Q3) |
 

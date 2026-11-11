@@ -2,7 +2,56 @@
 
 Status: **draft 1** — for review. Nothing here is final.
 
-Highly available Web3Signer-compatible remote signer. Signing optionally runs in a TEE. First TEE: AWS Nitro Enclaves.
+Highly available Web3Signer-compatible remote signer. Signing optionally runs in a TEE.
+
+## Security Assumptions
+
+Guarantees: validator keys cannot be extracted; no slashable message is ever signed.
+
+They hold if all of these hold:
+
+| # | Assumption | If it fails |
+| --- | --- | --- |
+| A1 | The TEE hardware and its attestation are sound | Key extraction |
+| A2 | The signer image is correct, and its published measurement is the one in the KMS key policy | Key extraction, slashable signature |
+| A3 | KMS releases the bundle key only under that policy; no other principal can decrypt | Key extraction |
+| A4 | Bundles are created on a trusted machine; plaintext keys do not persist outside them | Key extraction |
+| A5 | The slashing store gives linearizable per-key compare-and-swap, is never rolled back, and its administrator is honest | Slashable signature |
+| A6 | The slashing store's server time is correct | Far-future signature (key lockout, latent surround vote) |
+| A7 | No copy of a key signs outside this store | Slashable signature |
+
+Not assumed (may be malicious): the operator at runtime, the machine outside the TEE, the Nitro forwarder, the network, the load balancer, launch flags, API clients.
+
+`--tee none`: A1–A3 are replaced by "the machine and its operator are trusted".
+
+Detail: [01-architecture.md](./01-architecture.md) (trust boundary, threat model).
+
+## Topology
+
+```mermaid
+graph LR
+  VC["Validator clients"] -->|"TLS"| LB["Load balancer (TCP passthrough)"]
+  subgraph T1["TEE\n(TLS termination)"]
+    S1["Signer 1"]
+  end
+  subgraph T2["TEE\n(TLS termination)"]
+    S2["Signer N"]
+  end
+  LB -->|"TLS"| S1
+  LB -->|"TLS"| S2
+  S1 -->|"TLS"| DB["Slashing store"]
+  S2 -->|"TLS"| DB
+  S1 -.->|"boot"| KMS["KMS"]
+  S1 -.->|"boot"| SRC["Secret source"]
+  S2 -.->|"boot"| KMS
+  S2 -.->|"boot"| SRC
+```
+
+- One process per signer: API server + signing, all inside the TEE (D19). All TLS ends there (D6).
+- N identical stateless signers, one shared slashing store (D5). The store is the sole arbiter (D3).
+- Boot: fetch encrypted bundle → attest → KMS releases the bundle key → load keys → verify store → open API.
+- Nitro only: an untrusted byte forwarder on the parent instance carries traffic in and out of the enclave (05).
+- `--tee none`: same process, no TEE.
 
 ## Documents
 
@@ -27,7 +76,7 @@ Highly available Web3Signer-compatible remote signer. Signing optionally runs in
 | D3 | Slashing store is the sole arbiter of what is safe to sign. |
 | D4 | Store credentials have the same protection as validator keys. |
 | D5 | HA = N identical stateless signers + one shared store. No threshold signing. |
-| D6 | All TLS terminates in the signer: client API, KMS, store, secret source. API certificate + key and optional client CA (mTLS) live in the bundle. |
+| D6 | All TLS terminates in the signer: client API, KMS, store, secret source. API certificate + key live in the bundle. |
 | D7 | Signer is TypeScript on Node. |
 | D8 | All secrets loaded at boot, held in memory. No runtime key management. |
 | D9 | Scale target: 100 keys typical, 1000 max per signer. |
@@ -48,6 +97,7 @@ Highly available Web3Signer-compatible remote signer. Signing optionally runs in
 - Keymanager API, runtime key import/delete, `/reload`.
 - Execution-layer (eth1) signing.
 - Post-quantum keys (interface must allow, not implemented).
+- Client authentication. Possible later add-on: mTLS with a client CA in the bundle, verified in the signer.
 
 ## Open questions
 
@@ -55,7 +105,7 @@ Recommendation in **bold**.
 
 | # | Question |
 | --- | --- |
-| Q1 | Without mTLS, anyone reaching the API port can forge non-slashable requests: `VALIDATOR_REGISTRATION` (redirect fee recipient), `VOLUNTARY_EXIT`. In scope? **Yes: policy from the bundle — fee-recipient allowlist, exits disabled by default.** |
+| Q1 | Anyone reaching the API port can forge non-slashable requests: `VALIDATOR_REGISTRATION` (redirect fee recipient), `VOLUNTARY_EXIT`. In scope? **Yes: policy from the bundle — fee-recipient allowlist, exits disabled by default.** |
 | Q2 | Closed → D15. See 03b. |
 | Q3 | Who initializes the store and imports EIP-3076 history, given store credentials are signer-only? **Signer does it at boot from an optional interchange item in the bundle.** |
 | Q4 | Where does security-critical config live (store endpoint, network)? Launch flags are untrusted. **In the encrypted bundle.** See 04. |
@@ -64,4 +114,3 @@ Recommendation in **bold**.
 | Q7 | Nitro: Node has no built-in vsock (listen + connect) or NSM access. **Small N-API addon** vs `socat` shim. See 05. |
 | Q8 | AWS credentials for S3/DynamoDB store must be signer-only → static IAM user keys in bundle. Rotation = new bundle + restart. Acceptable? |
 | Q9 | Package split. **`@lodestar/signer` (`SignerCore`, store, secrets; reused by ha-validator) + `@chainsafe/remote-signer` (CLI, API server, TEE platforms, forwarder).** |
-| Q10 | mTLS (`api.clientCa`): optional or required in a TEE? **Optional, recommended.** |

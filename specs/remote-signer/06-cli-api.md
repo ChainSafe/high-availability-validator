@@ -49,7 +49,6 @@ Forwarder only (not passed to the signer):
 | `--id` | export / CA providers | Certificate ARN (`aws-acm`), CA ARN (`aws-pca`), CA pool resource name (`gcp-cas`), certificate URL (`azure-keyvault`) |
 | `--san` | `aws-pca`, `gcp-cas` | DNS name or IP for the new certificate, repeatable |
 | `--days` | `90` | Validity for a newly issued certificate (`aws-pca`, `gcp-cas`) |
-| `--clientCa` | none | PEM path. Sets `api.clientCa` → mTLS. |
 
 Cloud credentials: the provider SDK's default chain on the operator machine.
 
@@ -61,7 +60,6 @@ Rotation: run again → new TLS bundle at the same URI → restart signers one a
 | --- | --- | --- |
 | `tls` set | HTTPS | HTTPS |
 | `tls` absent | HTTP; loopback only unless `--insecure` | Refuse to start |
-| `clientCa` set | mTLS, client cert required | mTLS, client cert required |
 
 TLS ends in the signer on every platform (D6). Load balancers must pass TCP through.
 
@@ -119,7 +117,7 @@ Not part of the Web3Signer API. For HA validator cluster members (ledger-aware d
 
 - Max 4096 pubkeys per request. Unknown pubkey → `404`. Store failure → `500`.
 - Signer reads `attestation/<pubkey>` for each key (03 `hasAttestedInEpoch`), ≤ 32 concurrent reads.
-- Same TLS / mTLS as the signing API.
+- Same TLS as the signing API.
 
 ## Metrics
 
