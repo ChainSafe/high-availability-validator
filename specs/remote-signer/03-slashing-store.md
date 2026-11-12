@@ -178,10 +178,15 @@ Safety of pruning: recorded history is surround-free, so every pruned entry has 
 ```ts
 interface SlashingProtection {
   /** Throws SLASHING_REFUSED | STORE_UNAVAILABLE */
-  checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<void>;
-  checkAndSetAttestation(pubkey: PubkeyHex, source: Epoch, target: Epoch, signingRoot: Root): Promise<void>;
+  checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult>;
+  checkAndSetAttestation(pubkey: PubkeyHex, source: Epoch, target: Epoch, signingRoot: Root): Promise<CheckAndSetResult>;
   /** Read-only. Throws STORE_UNAVAILABLE. */
   hasAttestedInEpoch(pubkey: PubkeyHex, epoch: Epoch): Promise<AttestedStatus>;
+}
+
+interface CheckAndSetResult {
+  /** true: this call wrote a new entry (compare-and-swap succeeded). false: an identical entry already existed. */
+  wrote: boolean;
 }
 
 enum AttestedStatus {
@@ -212,15 +217,17 @@ loop (max 3 attempts):
   if time bound fails: throw SLASHING_REFUSED
   decision = rule(request, record)
   refuse         → throw SLASHING_REFUSED
-  allow/no-write → return
+  allow/no-write → return {wrote: false}
   allow/write    → v = store.put(key, prune(insert(record, request)), record?.version ?? null)
-                   v != null → floor[key] = high(new record); return
+                   v != null → floor[key] = high(new record); return {wrote: true}
                    v == null → continue                      # lost race, re-evaluate
 throw STORE_UNAVAILABLE
 ```
 
 - Every store error or timeout → `STORE_UNAVAILABLE`. Never sign on uncertainty.
 - Store timeout: `storeTimeoutMs` per call, default 2 s (02).
+- One in-process lock per record key (`block/<pubkey>`, `attestation/<pubkey>`), as a promise chain like Lodestar's `checkAndInsert*`: the `get` / `put` loop for a record runs one request at a time, so the floor always sees that record's reads and writes in order. Different records run concurrently. Compare-and-swap remains the guarantee across signers.
+- The lock is released when the request ends, including on a store timeout.
 - A record that fails to parse or violates its invariants (order, uniqueness, window size) → `STORE_UNAVAILABLE`.
 
 Two signers, same duty: both read, one `put` wins. The loser re-reads and hits rule 1 or 2 (same data → allow, no write; different data → refuse).

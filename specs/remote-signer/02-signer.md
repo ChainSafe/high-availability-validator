@@ -177,9 +177,9 @@ Methods: `signBlock`, `signAttestation`.
 2. Compute the domain: `config.getDomain(signingSlot, domainType)`.
 3. Check `forkInfo` against the domain (below). Mismatch → `BAD_REQUEST`.
 4. Compute the signing root from the message + domain. `signingRoot` present and different → `BAD_REQUEST`.
-5. `slashing.checkAndSet(...)` (03): time bound, slashing rules, store write. Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
+5. `{wrote} = slashing.checkAndSet(...)` (03): time bound, slashing rules, store write. Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
 6. Sign the signing root.
-7. If step 5 wrote a new entry: append it to the history buffer (03c). Never awaited.
+7. If `wrote`: append the entry to the history buffer (03c). Never awaited; a history failure never fails the request.
 8. Return the signature.
 
 ### Flow: Guarded
@@ -266,7 +266,7 @@ Slot guards (Guarded):
 | Guard | Refuse if |
 | --- | --- |
 | Not future | `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS` |
-| Future only | `startTimeMs(slot) <= now - FUTURE_TOLERANCE_MS` |
+| Future only | `slot <= currentSlot`, where `currentSlot` = the slot containing `now`. No tolerance: the current slot is always refused, as in Lodestar (`proposalSlot <= currentSlot`). |
 
 `now` for slot guards: latest store time sample + monotonic time elapsed since it. Every store read gives a sample (03); `init()` gives the first. Sample older than `TIME_SAMPLE_MAX_AGE_MS` (60000) → read `meta` to refresh; failure → `STORE_UNAVAILABLE`. The Slashable flow always uses a fresh sample (03).
 
