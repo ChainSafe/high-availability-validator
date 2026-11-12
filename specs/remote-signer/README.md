@@ -68,6 +68,24 @@ graph LR
 | [06-cli-api.md](./06-cli-api.md) | CLI, Web3Signer API, TLS, metrics |
 | [07-load-balancing.md](./07-load-balancing.md) | Load balancer requirements, settings, failover behaviour |
 
+## Exclusions
+
+Out of scope. Not planned.
+
+- Threshold / distributed signing.
+- `/reload`.
+- Execution-layer (eth1) signing.
+
+## Todos
+
+Not in this draft. Planned or possible later.
+
+- API authentication mechanism. Roles are defined (D21); the mechanism is open (Q11). mTLS with a client CA in the bundle is one option.
+- Keymanager API on the remote signer. `SignerCore` has the methods; they are not wired to the API because a change cannot reach all N signers. When added: same bearer-token authentication as Lodestar's keymanager API; persistence in the application.
+- Post-quantum keys. The interface must allow them; not implemented.
+- Content policy for validator registrations (fee recipient allowlist, gas limit bounds, timestamp bound). Today registrations are signed for any `signing` client.
+- Stateless validity checks on attestation data that Lodestar's validator makes (`target.epoch` equals the epoch of `slot`; `index` is 0 after Electra). For team discussion.
+
 ## Decisions
 
 | # | Decision |
@@ -91,26 +109,8 @@ graph LR
 | D17 | Every slashable signature is also logged to an append-only EIP-3076 history. Asynchronous, non-authoritative, optional expiry. |
 | D18 | Non-standard `attested` query endpoint for HA validator cluster members. Read-only. |
 | D19 | One topology: the whole signer (API + signing) runs inside the trust boundary on every platform. Nitro only: an untrusted byte forwarder outside the enclave. No host/core split, no RPC. |
-| D20 | `SignerCore` is an architecture-agnostic library: it receives decrypted keys, config and connected stores, and exposes one `sign` method. Obtaining secrets, connecting stores, TEEs and high availability are application concerns. |
+| D20 | `SignerCore` is an architecture-agnostic library: it receives decrypted keys, config and connected stores, and exposes one strongly typed sign method per message type. Obtaining secrets, connecting stores, TEEs and high availability are application concerns. |
 | D21 | Voluntary exits require a separate `admin` role; the everyday `signing` role cannot request one. Validator registrations are ordinary signing. No content policy in `SignerCore`. |
-
-## Exclusions
-
-Out of scope. Not planned.
-
-- Threshold / distributed signing.
-- `/reload`.
-- Execution-layer (eth1) signing.
-
-## Todos
-
-Not in this draft. Planned or possible later.
-
-- API authentication mechanism. Roles are defined (D21); the mechanism is open (Q11). mTLS with a client CA in the bundle is one option.
-- Keymanager API on the remote signer. `SignerCore` has the methods; they are not wired to the API because a change cannot reach all N signers. When added: same bearer-token authentication as Lodestar's keymanager API; persistence in the application.
-- Post-quantum keys. The interface must allow them; not implemented.
-- Content policy for validator registrations (fee recipient allowlist, gas limit bounds, timestamp bound). Today registrations are signed for any `signing` client.
-- Stateless validity checks on attestation data that Lodestar's validator makes (`target.epoch` equals the epoch of `slot`; `index` is 0 after Electra). For team discussion.
 
 ## Open questions
 
@@ -118,16 +118,11 @@ Recommendation in **bold**.
 
 | # | Question |
 | --- | --- |
-| Q1 | Closed → D21. |
-| Q2 | Closed → D15. See 03b. |
 | Q3 | Who initializes the store and imports EIP-3076 history, given store credentials are signer-only? **Remote signer does it at boot: `importInterchange` with an optional interchange item from the bundle.** |
 | Q4 | Where does security-critical config live (store endpoint, network)? Launch flags are untrusted. **In the encrypted bundle.** See 04. |
-| Q5 | Closed → signer fetches bundles (D19). Nitro `file://`: forwarder supplies the bytes (05). |
 | Q6 | Keys in bundle as EIP-2335 keystore + password (scrypt ≈ 1 s/key → ~15 min boot for 1000 keys) or raw secret key? **Support both; recommend raw, bundle encryption already protects it.** |
 | Q7 | Nitro: Node has no built-in vsock (listen + connect) or NSM access. **Small N-API addon** vs `socat` shim. See 05. |
 | Q8 | AWS credentials for S3/DynamoDB store must be signer-only → static IAM user keys in bundle. Rotation = new bundle + restart. Acceptable? |
-| Q9 | Closed → `@lodestar/signer` (`SignerCore`, slashing protection, store interfaces, backends as separate entry points; 03) + `@chainsafe/remote-signer` (CLI, API server, bundles, key release, TEE platforms, forwarder). Revisit at first code review. |
-| Q10 | Closed → deferred. See todos. |
 | Q11 | API authentication: how a request proves its role (`signing`, `admin`; 06). Lodestar's external signer client sends no credentials today. Options: bearer token, client certificates. |
 
 ## Language: TypeScript vs Zig

@@ -41,20 +41,16 @@ interface KeyMaterial {
   // No pubkey field: a pubkey from key storage is not used. SignerCore recomputes it for safety (Keys, below).
 }
 
-interface SignRequest {
-  pubkey: PubkeyHex;
-  type: SignType; // table below
-  /** Absent for DEPOSIT and VALIDATOR_REGISTRATION */
-  forkInfo?: {fork: phase0.Fork; genesisValidatorsRoot: Root};
-  /** Typed object for `type` at the fork of `forkInfo` (lodestar types) */
-  data: unknown;
-  /** Optional claim from the caller. Checked, never used. */
-  signingRoot?: Root;
+/**
+ * Claims from the caller, as in the Web3Signer API: `fork_info` required where that API requires it,
+ * `signingRoot` always optional. Checked, never used to build the signature.
+ */
+interface ForkInfo {
+  fork: phase0.Fork;
+  genesisValidatorsRoot: Root;
 }
 
-interface SignResponse {
-  signature: Uint8Array;
-}
+type Signature = Uint8Array;
 
 interface SignerStatus {
   ready: boolean;
@@ -75,8 +71,33 @@ interface Signer {
   removeKey(pubkey: PubkeyHex): boolean;
   publicKeys(): PublicKeyInfo[];
 
-  /** The only signing method. Rejects with SignerError. */
-  sign(req: SignRequest): Promise<SignResponse>;
+  // One method per message type. All reject with SignerError. Flows and details: "Signing" below.
+
+  // Slashable
+  signBlock(pubkey: PubkeyHex, header: phase0.BeaconBlockHeader, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+  signAttestation(pubkey: PubkeyHex, data: phase0.AttestationData, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+
+  // Guarded
+  signExecutionPayloadEnvelope(pubkey: PubkeyHex, envelope: gloas.ExecutionPayloadEnvelope, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+  signPayloadAttestation(pubkey: PubkeyHex, data: gloas.PayloadAttestationData, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+  signProposerPreferences(pubkey: PubkeyHex, preferences: gloas.ProposerPreferences, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+
+  // Standard
+  signAggregationSlot(pubkey: PubkeyHex, slot: Slot, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+  signAggregateAndProof(pubkey: PubkeyHex, aggregateAndProof: AggregateAndProof, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+  signRandaoReveal(pubkey: PubkeyHex, epoch: Epoch, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+  signSyncCommitteeMessage(pubkey: PubkeyHex, slot: Slot, beaconBlockRoot: Root, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+  signSyncCommitteeSelectionProof(pubkey: PubkeyHex, data: altair.SyncAggregatorSelectionData, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+  signContributionAndProof(pubkey: PubkeyHex, contributionAndProof: altair.ContributionAndProof, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+  signInclusionList(pubkey: PubkeyHex, inclusionList: heze.InclusionList, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+
+  // Exit
+  signVoluntaryExit(pubkey: PubkeyHex, exit: phase0.VoluntaryExit, forkInfo: ForkInfo, signingRoot?: Root): Promise<Signature>;
+
+  // Fixed domain
+  signValidatorRegistration(pubkey: PubkeyHex, registration: bellatrix.ValidatorRegistrationV1, signingRoot?: Root): Promise<Signature>;
+  signBuilderRequestAuth(pubkey: PubkeyHex, auth: gloas.BuilderRequestAuth, signingRoot?: Root): Promise<Signature>;
+  signDeposit(pubkey: PubkeyHex, message: phase0.DepositMessage, genesisForkVersion: Version, signingRoot?: Root): Promise<Signature>;
 
   /**
    * Did this key attest with target `epoch`, according to the store (03)?
@@ -90,7 +111,7 @@ interface Signer {
 }
 
 enum SignerErrorCode {
-  BAD_REQUEST = "BAD_REQUEST", // malformed, unsupported type, signing root mismatch, wrong network
+  BAD_REQUEST = "BAD_REQUEST", // invalid data, fork info or signing root mismatch, slot guard
   KEY_NOT_FOUND = "KEY_NOT_FOUND",
   SLASHING_REFUSED = "SLASHING_REFUSED",
   STORE_UNAVAILABLE = "STORE_UNAVAILABLE",
@@ -102,7 +123,7 @@ class SignerError extends Error {
 }
 ```
 
-Per-duty helpers (`signBlock`, `signAttestation`, ...) are wrappers written by the application, not part of `Signer`.
+There is no generic `sign(type, data)`. Mapping the Web3Signer `type` field to a method is the API server's job (06).
 
 ## Construction
 
@@ -134,7 +155,7 @@ class SignerCore implements Signer {
 
 1. Application builds and connects the stores.
 2. `await SignerCore.init(opts)`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Start the history flush timer. An instance exists only for a verified store.
-3. `addKey` / `removeKey` / `importInterchange` / `sign` / `attested`: any time until `close()`.
+3. `addKey` / `removeKey` / `importInterchange` / `sign*` / `attested`: any time until `close()`.
 4. `close()`: reject new calls with `INTERNAL`, wait for in-flight calls, final history flush, stop timers.
 5. Application closes the stores.
 
@@ -143,58 +164,120 @@ class SignerCore implements Signer {
 - Held only in `Map<PubkeyHex, SecretKey>`. Never logged, never serialized, never in errors.
 - The public key is always derived in `addKey`, never taken from the caller. Slashing records are keyed by pubkey: a secret registered under a wrong pubkey would sign outside its own record. Cost: one scalar multiplication per key, once.
 - Same key added twice → no-op.
-- `removeKey` during an in-flight `sign` for that key: the in-flight call completes.
+- `removeKey` during an in-flight `sign*` call for that key: the in-flight call completes.
 - The remote signer calls `addKey` only at boot and does not expose `addKey` / `removeKey` on its API (README, todos).
 
-## sign() pipeline
+## Signing
 
-Mirrors the Lodestar validator (`validatorStore.ts`, `unstable` @ `b74e8e576d`): domain from own config → signing root → slashing check and insert → sign.
+Mirrors the Lodestar validator (`validatorStore.ts`, `unstable` @ `b74e8e576d`).
 
-1. Lookup key. Missing → `KEY_NOT_FOUND`.
-2. Check `type` (table below). Unsupported → `BAD_REQUEST`.
-3. Domain: computed from `network` config with lodestar `BeaconConfig`, using the domain type and signing slot in the table. Never taken from the request. Signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`.
-4. Fork info claim, for types that carry `forkInfo`: `computeDomain(domainType, forkInfo.fork.currentVersion, forkInfo.genesisValidatorsRoot)` must equal the domain of step 3 → else `BAD_REQUEST`. One check covers wrong network and wrong fork for every type.
-5. Compute signing root from `data` + domain. If `signingRoot` is present and different → `BAD_REQUEST`.
-6. Slot guard (table below). Fails → `BAD_REQUEST`. Slashable types: part of step 7 (03 time bound).
-7. If slashable: `slashing.checkAndSet(...)` (03). Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
-8. Sign the computed root.
-9. If slashable and a new entry was written: append it to the history buffer (03c). Never awaited.
-10. Return.
+Every method uses exactly one of five flows. Each flow is listed in full. First failure ends the request.
 
-Supported `type` values:
+### Flow: Slashable
 
-| Type | `data` (lodestar type) | Domain type | Signing slot | `forkInfo` | Slot guard | Slashable |
-| --- | --- | --- | --- | --- | --- | --- |
-| `BLOCK_V2` | `BeaconBlockHeader` | `DOMAIN_BEACON_PROPOSER` | `slot` | Yes | Not future (03) | Yes |
-| `ATTESTATION` | `AttestationData` | `DOMAIN_BEACON_ATTESTER` | First slot of `target.epoch` | Yes | Not future (03) | Yes |
-| `AGGREGATION_SLOT` | `{slot}` | `DOMAIN_SELECTION_PROOF` | `slot` | Yes | — | No |
-| `AGGREGATE_AND_PROOF`, `AGGREGATE_AND_PROOF_V2` | `AggregateAndProof` (fork-dependent) | `DOMAIN_AGGREGATE_AND_PROOF` | `aggregate.data.slot` | Yes | — | No |
-| `RANDAO_REVEAL` | `{epoch}` | `DOMAIN_RANDAO` | First slot of `epoch` | Yes | — | No |
-| `SYNC_COMMITTEE_MESSAGE` | `{beaconBlockRoot, slot}`; signs `beaconBlockRoot` | `DOMAIN_SYNC_COMMITTEE` | `slot` | Yes | — | No |
-| `SYNC_COMMITTEE_SELECTION_PROOF` | `SyncAggregatorSelectionData` | `DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF` | `slot` | Yes | — | No |
-| `SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF` | `ContributionAndProof` | `DOMAIN_CONTRIBUTION_AND_PROOF` | `contribution.slot` | Yes | — | No |
-| `VOLUNTARY_EXIT` | `VoluntaryExit` | `DOMAIN_VOLUNTARY_EXIT` via `getDomainForVoluntaryExit` | First slot of `epoch` | Yes | — | No |
-| `VALIDATOR_REGISTRATION` | `ValidatorRegistrationV1` | `DOMAIN_APPLICATION_BUILDER`, genesis fork version, zero root | — | No | — | No |
-| `DEPOSIT` | `{pubkey, withdrawalCredentials, amount, genesisForkVersion}` | `DOMAIN_DEPOSIT`, `genesisForkVersion`, zero root | — | No | — | No |
-| `EXECUTION_PAYLOAD_ENVELOPE` | `ExecutionPayloadEnvelope` | `DOMAIN_BEACON_BUILDER` | `payload.slotNumber` | Yes | Not future | No |
-| `PAYLOAD_ATTESTATION_MESSAGE` | `PayloadAttestationData` | `DOMAIN_PTC_ATTESTER` | `slot` | Yes | Not future | No |
-| `PROPOSER_PREFERENCES` | `ProposerPreferences` | `DOMAIN_PROPOSER_PREFERENCES` | `proposalSlot` | Yes | Future only | No |
-| `BUILDER_REQUEST_AUTH` | `BuilderRequestAuth`; `data` length 1..`MAX_BUILDER_AUTH_DATA_SIZE` | `DOMAIN_BUILDER_REQUEST_AUTH`, genesis fork version, zero root | — | No | — | No |
-| `INCLUSION_LIST` | `InclusionList` | `DOMAIN_INCLUSION_LIST_COMMITTEE` | `slot` | Yes | — | No |
+Methods: `signBlock`, `signAttestation`.
 
-- Domain column: `config.getDomain(signingSlot, domainType)` unless stated. The fork a message is signed under is whatever these lodestar functions return; the signer has no fork rules of its own.
+1. Look up the key. Missing → `KEY_NOT_FOUND`.
+2. Compute the domain: `config.getDomain(signingSlot, domainType)`.
+3. Check `forkInfo` against the domain (below). Mismatch → `BAD_REQUEST`.
+4. Compute the signing root from the message + domain. `signingRoot` present and different → `BAD_REQUEST`.
+5. `slashing.checkAndSet(...)` (03): time bound, slashing rules, store write. Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
+6. Sign the signing root.
+7. If step 5 wrote a new entry: append it to the history buffer (03c). Never awaited.
+8. Return the signature.
+
+### Flow: Guarded
+
+Methods: `signExecutionPayloadEnvelope`, `signPayloadAttestation`, `signProposerPreferences`.
+
+1. Look up the key. Missing → `KEY_NOT_FOUND`.
+2. Compute the domain: `config.getDomain(signingSlot, domainType)`.
+3. Check `forkInfo` against the domain (below). Mismatch → `BAD_REQUEST`.
+4. Compute the signing root from the message + domain. `signingRoot` present and different → `BAD_REQUEST`.
+5. Slot guard for the type (below). Fails → `BAD_REQUEST`.
+6. Sign the signing root.
+7. Return the signature.
+
+### Flow: Standard
+
+Methods: `signAggregationSlot`, `signAggregateAndProof`, `signRandaoReveal`, `signSyncCommitteeMessage`, `signSyncCommitteeSelectionProof`, `signContributionAndProof`, `signInclusionList`.
+
+1. Look up the key. Missing → `KEY_NOT_FOUND`.
+2. Compute the domain: `config.getDomain(signingSlot, domainType)`.
+3. Check `forkInfo` against the domain (below). Mismatch → `BAD_REQUEST`.
+4. Compute the signing root from the message + domain. `signingRoot` present and different → `BAD_REQUEST`.
+5. Sign the signing root.
+6. Return the signature.
+
+### Flow: Exit
+
+Methods: `signVoluntaryExit`.
+
+1. Look up the key. Missing → `KEY_NOT_FOUND`.
+2. Compute the domain: `config.getDomainForVoluntaryExit(signingSlot)`.
+3. Check `forkInfo` against the domain (below). Mismatch → `BAD_REQUEST`.
+4. Compute the signing root from the message + domain. `signingRoot` present and different → `BAD_REQUEST`.
+5. Sign the signing root.
+6. Return the signature.
+
+### Flow: Fixed domain
+
+Methods: `signValidatorRegistration`, `signBuilderRequestAuth`, `signDeposit`.
+
+1. Look up the key. Missing → `KEY_NOT_FOUND`.
+2. `signBuilderRequestAuth` only: `auth.data` length must be 1..`MAX_BUILDER_AUTH_DATA_SIZE`, else `BAD_REQUEST`.
+3. Compute the domain: `computeDomain(domainType, forkVersion, zero root)`. These methods take no `forkInfo`.
+4. Compute the signing root from the message + domain. `signingRoot` present and different → `BAD_REQUEST`.
+5. Sign the signing root.
+6. Return the signature.
+
+### Methods
+
+| Method | Web3Signer `type` | Flow | Domain type | Signing slot | Flow parameter |
+| --- | --- | --- | --- | --- | --- |
+| `signBlock` | `BLOCK_V2` | Slashable | `DOMAIN_BEACON_PROPOSER` | `header.slot` | Block rules (03) |
+| `signAttestation` | `ATTESTATION` | Slashable | `DOMAIN_BEACON_ATTESTER` | First slot of `data.target.epoch` | Attestation rules (03) |
+| `signExecutionPayloadEnvelope` | `EXECUTION_PAYLOAD_ENVELOPE` | Guarded | `DOMAIN_BEACON_BUILDER` | `envelope.payload.slotNumber` | Guard: not future |
+| `signPayloadAttestation` | `PAYLOAD_ATTESTATION_MESSAGE` | Guarded | `DOMAIN_PTC_ATTESTER` | `data.slot` | Guard: not future |
+| `signProposerPreferences` | `PROPOSER_PREFERENCES` | Guarded | `DOMAIN_PROPOSER_PREFERENCES` | `preferences.proposalSlot` | Guard: future only |
+| `signAggregationSlot` | `AGGREGATION_SLOT` | Standard | `DOMAIN_SELECTION_PROOF` | `slot` | — |
+| `signAggregateAndProof` | `AGGREGATE_AND_PROOF`, `AGGREGATE_AND_PROOF_V2` | Standard | `DOMAIN_AGGREGATE_AND_PROOF` | `aggregateAndProof.aggregate.data.slot` | SSZ type from the fork at the signing slot |
+| `signRandaoReveal` | `RANDAO_REVEAL` | Standard | `DOMAIN_RANDAO` | First slot of `epoch` | — |
+| `signSyncCommitteeMessage` | `SYNC_COMMITTEE_MESSAGE` | Standard | `DOMAIN_SYNC_COMMITTEE` | `slot` | Signs `beaconBlockRoot` |
+| `signSyncCommitteeSelectionProof` | `SYNC_COMMITTEE_SELECTION_PROOF` | Standard | `DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF` | `data.slot` | — |
+| `signContributionAndProof` | `SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF` | Standard | `DOMAIN_CONTRIBUTION_AND_PROOF` | `contributionAndProof.contribution.slot` | — |
+| `signInclusionList` | `INCLUSION_LIST` | Standard | `DOMAIN_INCLUSION_LIST_COMMITTEE` | `inclusionList.slot` | — |
+| `signVoluntaryExit` | `VOLUNTARY_EXIT` | Exit | `DOMAIN_VOLUNTARY_EXIT` | First slot of `exit.epoch` | — |
+| `signValidatorRegistration` | `VALIDATOR_REGISTRATION` | Fixed domain | `DOMAIN_APPLICATION_BUILDER` | — | Fork version: genesis |
+| `signBuilderRequestAuth` | `BUILDER_REQUEST_AUTH` | Fixed domain | `DOMAIN_BUILDER_REQUEST_AUTH` | — | Fork version: genesis |
+| `signDeposit` | `DEPOSIT` | Fixed domain | `DOMAIN_DEPOSIT` | — | Fork version: `genesisForkVersion` argument |
+
+### Shared definitions
+
+`forkInfo` check (Slashable, Guarded, Standard, Exit):
+
+- Required argument, as `fork_info` is required for these types in the Web3Signer API. Fixed-domain methods have no `forkInfo`, as in that API.
+- `computeDomain(domainType, forkInfo.fork.currentVersion, forkInfo.genesisValidatorsRoot)` must equal the domain the signer computed.
+- Rejects a request made for another network or another fork. Nothing in the request selects the fork; the signer's `network` config does.
 - `forkInfo.fork.epoch` and `previousVersion` are not checked (Lodestar's client sends the message epoch, not the fork epoch).
-- `DEPOSIT` is not signed by Lodestar's validator store; domain per the consensus spec.
-- `SignerCore` signs any supported type for any caller. Who may request which type (for example, voluntary exits) is the application's access control (06).
-- Checks Lodestar makes with duty or beacon-node context (duty slot, committee index, validator index, doppelganger status) belong to the application.
 
-Slot guards for non-slashable types:
+`signingRoot` (all flows): optional, as in the Web3Signer API. Present → must equal the computed signing root.
+
+Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`.
+
+Slot guards (Guarded):
 
 | Guard | Refuse if |
 | --- | --- |
 | Not future | `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS` |
 | Future only | `startTimeMs(slot) <= now - FUTURE_TOLERANCE_MS` |
 
-`now` for these guards: latest store time sample + monotonic time elapsed since it. Every store read gives a sample (03); `init()` gives the first. Sample older than `TIME_SAMPLE_MAX_AGE_MS` (60000) → read `meta` to refresh; failure → `STORE_UNAVAILABLE`. Slashable types always use a fresh sample (03).
+`now` for slot guards: latest store time sample + monotonic time elapsed since it. Every store read gives a sample (03); `init()` gives the first. Sample older than `TIME_SAMPLE_MAX_AGE_MS` (60000) → read `meta` to refresh; failure → `STORE_UNAVAILABLE`. The Slashable flow always uses a fresh sample (03).
 
-Types, domains and signing-root computation reuse `@lodestar/types`, `@lodestar/config`, `@lodestar/state-transition`.
+### Notes
+
+- `signDeposit` has no counterpart in Lodestar's validator store; domain per the consensus spec.
+- `INCLUSION_LIST` is not in the Web3Signer spec yet; `forkInfo` is required for it because Lodestar's client sends it.
+- `SignerCore` signs for any caller. Who may call which method (for example, `signVoluntaryExit`) is the application's access control (06).
+- Checks Lodestar makes with duty or beacon-node context (duty slot, committee index, validator index, doppelganger status) belong to the application.
+- Types, domains and signing-root computation reuse `@lodestar/types`, `@lodestar/config`, `@lodestar/state-transition`.

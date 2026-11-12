@@ -131,13 +131,13 @@ Sign response mapping:
 | `SLASHING_REFUSED` | `412` | |
 | `STORE_UNAVAILABLE`, `INTERNAL` | `500` | |
 
-Request handling: body ≤ 1 MiB, JSON parse, convert to typed `SignRequest` with lodestar `fromJson` (failure → `400`), call `Signer.sign` (02). JSON field names and `version` wrappers per type mirror Lodestar's `externalSignerClient.ts`.
+Request handling: body ≤ 1 MiB, JSON parse, pick the `Signer` method for `type` (02, Methods table; unknown `type` → `400`), convert the payload to that method's typed arguments with lodestar `fromJson` (failure → `400`), pass `fork_info` and `signingRoot` as the method's arguments, call the method. `fork_info` missing for a type that requires it → `400`. JSON field names and `version` wrappers per type mirror Lodestar's `externalSignerClient.ts`.
 
 Server: fastify (as lodestar), fed connections from `platform.listen` (05).
 
 ### Roles (D21)
 
-Enforced by the API server before `Signer.sign`. `SignerCore` has no access control.
+Enforced by the API server before calling the `Signer` method. `SignerCore` has no access control.
 
 | Role | May request |
 | --- | --- |
