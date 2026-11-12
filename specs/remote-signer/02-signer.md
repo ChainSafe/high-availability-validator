@@ -147,35 +147,57 @@ class SignerCore implements Signer {
 - The public key is always derived in `addKey`, never taken from the caller. Slashing records are keyed by pubkey: a secret registered under a wrong pubkey would sign outside its own record. Cost: one scalar multiplication per key, once.
 - Same key added twice → no-op.
 - `removeKey` during an in-flight `sign` for that key: the in-flight call completes.
-- Persistence of the key set across restarts is the application's job.
 - The remote signer calls `addKey` only at boot and does not expose `addKey` / `removeKey` on its API (README, non-goals).
 
 ## sign() pipeline
 
+Mirrors the Lodestar validator (`validatorStore.ts`, `unstable` @ `b74e8e576d`): domain from own config → signing root → slashing check and insert → sign.
+
 1. Lookup key. Missing → `KEY_NOT_FOUND`.
-2. Check `type`. Unsupported → `BAD_REQUEST`. `forkInfo.fork.currentVersion` not the current or previous fork (D13) → `BAD_REQUEST`.
-3. `forkInfo.genesisValidatorsRoot` must equal `network.genesisValidatorsRoot` → else `BAD_REQUEST`.
-4. Compute signing root from `data` + `forkInfo`. If `signingRoot` is present and different → `BAD_REQUEST`.
-5. Policy check (Q1).
-6. If slashable: `slashing.checkAndSet(...)` (03). Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
-7. Sign the computed root.
-8. If slashable and a new entry was written: append it to the history buffer (03c). Never awaited.
-9. Return.
+2. Check `type` (table below). Unsupported → `BAD_REQUEST`.
+3. Domain: computed from `network` config with lodestar `BeaconConfig`, using the domain type and signing slot in the table. Never taken from the request. Signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`.
+4. Fork info claim, for types that carry `forkInfo`: `computeDomain(domainType, forkInfo.fork.currentVersion, forkInfo.genesisValidatorsRoot)` must equal the domain of step 3 → else `BAD_REQUEST`. One check covers wrong network and wrong fork for every type.
+5. Compute signing root from `data` + domain. If `signingRoot` is present and different → `BAD_REQUEST`.
+6. Slot guard (table below). Fails → `BAD_REQUEST`. Slashable types: part of step 8 (03 time bound).
+7. Policy check (Q1).
+8. If slashable: `slashing.checkAndSet(...)` (03). Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
+9. Sign the computed root.
+10. If slashable and a new entry was written: append it to the history buffer (03c). Never awaited.
+11. Return.
 
 Supported `type` values:
 
-| Type | `data` (lodestar type) | Slashable |
-| --- | --- | --- |
-| `BLOCK_V2` | `BeaconBlockHeader` | Yes |
-| `ATTESTATION` | `AttestationData` | Yes |
-| `AGGREGATION_SLOT` | `Slot` | No |
-| `AGGREGATE_AND_PROOF`, `AGGREGATE_AND_PROOF_V2` | `AggregateAndProof` (fork-dependent) | No |
-| `RANDAO_REVEAL` | `Epoch` | No |
-| `SYNC_COMMITTEE_MESSAGE` | `{beaconBlockRoot: Root, slot: Slot}` | No |
-| `SYNC_COMMITTEE_SELECTION_PROOF` | `SyncAggregatorSelectionData` | No |
-| `SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF` | `ContributionAndProof` | No |
-| `VALIDATOR_REGISTRATION` | `ValidatorRegistrationV1` | No (policy, Q1) |
-| `VOLUNTARY_EXIT` | `VoluntaryExit` | No (policy, Q1) |
-| `DEPOSIT` | `{depositMessage: DepositMessage, genesisForkVersion: Version}` | No |
+| Type | `data` (lodestar type) | Domain type | Signing slot | `forkInfo` | Slot guard | Slashable |
+| --- | --- | --- | --- | --- | --- | --- |
+| `BLOCK_V2` | `BeaconBlockHeader` | `DOMAIN_BEACON_PROPOSER` | `slot` | Yes | Not future (03) | Yes |
+| `ATTESTATION` | `AttestationData` | `DOMAIN_BEACON_ATTESTER` | First slot of `target.epoch` | Yes | Not future (03) | Yes |
+| `AGGREGATION_SLOT` | `{slot}` | `DOMAIN_SELECTION_PROOF` | `slot` | Yes | — | No |
+| `AGGREGATE_AND_PROOF`, `AGGREGATE_AND_PROOF_V2` | `AggregateAndProof` (fork-dependent) | `DOMAIN_AGGREGATE_AND_PROOF` | `aggregate.data.slot` | Yes | — | No |
+| `RANDAO_REVEAL` | `{epoch}` | `DOMAIN_RANDAO` | First slot of `epoch` | Yes | — | No |
+| `SYNC_COMMITTEE_MESSAGE` | `{beaconBlockRoot, slot}`; signs `beaconBlockRoot` | `DOMAIN_SYNC_COMMITTEE` | `slot` | Yes | — | No |
+| `SYNC_COMMITTEE_SELECTION_PROOF` | `SyncAggregatorSelectionData` | `DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF` | `slot` | Yes | — | No |
+| `SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF` | `ContributionAndProof` | `DOMAIN_CONTRIBUTION_AND_PROOF` | `contribution.slot` | Yes | — | No |
+| `VOLUNTARY_EXIT` | `VoluntaryExit` | `DOMAIN_VOLUNTARY_EXIT` via `getDomainForVoluntaryExit` | First slot of `epoch` | Yes | — | No (policy, Q1) |
+| `VALIDATOR_REGISTRATION` | `ValidatorRegistrationV1` | `DOMAIN_APPLICATION_BUILDER`, genesis fork version, zero root | — | No | — | No (policy, Q1) |
+| `DEPOSIT` | `{pubkey, withdrawalCredentials, amount, genesisForkVersion}` | `DOMAIN_DEPOSIT`, `genesisForkVersion`, zero root | — | No | — | No |
+| `EXECUTION_PAYLOAD_ENVELOPE` | `ExecutionPayloadEnvelope` | `DOMAIN_BEACON_BUILDER` | `payload.slotNumber` | Yes | Not future | No |
+| `PAYLOAD_ATTESTATION_MESSAGE` | `PayloadAttestationData` | `DOMAIN_PTC_ATTESTER` | `slot` | Yes | Not future | No |
+| `PROPOSER_PREFERENCES` | `ProposerPreferences` | `DOMAIN_PROPOSER_PREFERENCES` | `proposalSlot` | Yes | Future only | No |
+| `BUILDER_REQUEST_AUTH` | `BuilderRequestAuth`; `data` length 1..`MAX_BUILDER_AUTH_DATA_SIZE` | `DOMAIN_BUILDER_REQUEST_AUTH`, genesis fork version, zero root | — | No | — | No |
+| `INCLUSION_LIST` | `InclusionList` | `DOMAIN_INCLUSION_LIST_COMMITTEE` | `slot` | Yes | — | No |
+
+- Domain column: `config.getDomain(signingSlot, domainType)` unless stated. The fork a message is signed under is whatever these lodestar functions return; the signer has no fork rules of its own.
+- `forkInfo.fork.epoch` and `previousVersion` are not checked (Lodestar's client sends the message epoch, not the fork epoch).
+- `DEPOSIT` is not signed by Lodestar's validator store; domain per the consensus spec.
+- Checks Lodestar makes with duty or beacon-node context (duty slot, committee index, validator index, doppelganger status) belong to the application.
+
+Slot guards for non-slashable types:
+
+| Guard | Refuse if |
+| --- | --- |
+| Not future | `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS` |
+| Future only | `startTimeMs(slot) <= now - FUTURE_TOLERANCE_MS` |
+
+`now` for these guards: latest store time sample + monotonic time elapsed since it. Every store read gives a sample (03); `init()` gives the first. Sample older than `TIME_SAMPLE_MAX_AGE_MS` (60000) → read `meta` to refresh; failure → `STORE_UNAVAILABLE`. Slashable types always use a fresh sample (03).
 
 Types, domains and signing-root computation reuse `@lodestar/types`, `@lodestar/config`, `@lodestar/state-transition`.

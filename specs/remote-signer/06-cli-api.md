@@ -130,7 +130,7 @@ Sign response mapping:
 | `SLASHING_REFUSED`, `POLICY_REFUSED` | `412` | |
 | `STORE_UNAVAILABLE`, `INTERNAL` | `500` | |
 
-Request handling: body ≤ 1 MiB, JSON parse, convert to typed `SignRequest` with lodestar `fromJson` (failure → `400`), call `Signer.sign` (02).
+Request handling: body ≤ 1 MiB, JSON parse, convert to typed `SignRequest` with lodestar `fromJson` (failure → `400`), call `Signer.sign` (02). JSON field names and `version` wrappers per type mirror Lodestar's `externalSignerClient.ts`.
 
 Server: fastify (as lodestar), fed connections from `platform.listen` (05).
 

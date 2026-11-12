@@ -84,7 +84,7 @@ graph LR
 | D10 | Pluggable: TEE backend, slashing store backend, secret source, key release. |
 | D11 | Same signer runs with or without TEE. Non-TEE is first class (dev, test). |
 | D12 | Signature scheme is not hard-coded to BLS (post-quantum later). |
-| D13 | Forks supported: current and previous only. |
+| D13 | Forks supported: from the previous fork onward (previous, current, and later forks Lodestar implements). Fork and domain selection come from lodestar `BeaconConfig`, never from the request. |
 | D14 | Withdrawn (was: SSZ host↔core RPC). Superseded by D19. |
 | D15 | Slashing model: windowed history, one record per key per duty, one compare-and-swap per signature. |
 | D16 | Signer refuses future-dated blocks and attestations. Time comes from the slashing store, not the operator. |
@@ -100,6 +100,7 @@ graph LR
 - Keymanager API on the remote signer. `SignerCore` has the methods; they are not wired to the API because a change cannot reach all N signers. When added: same bearer-token authentication as Lodestar's keymanager API; persistence in the application.
 - Execution-layer (eth1) signing.
 - Post-quantum keys (interface must allow, not implemented).
+- Stateless validity checks on attestation data that Lodestar's validator makes (`target.epoch` equals the epoch of `slot`; `index` is 0 after Electra). Possible later addition; for team discussion.
 - Client authentication. Possible later add-on: mTLS with a client CA in the bundle, verified in the signer.
 
 ## Open questions
