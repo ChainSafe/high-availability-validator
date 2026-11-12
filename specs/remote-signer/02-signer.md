@@ -93,7 +93,6 @@ enum SignerErrorCode {
   BAD_REQUEST = "BAD_REQUEST", // malformed, unsupported type, signing root mismatch, wrong network
   KEY_NOT_FOUND = "KEY_NOT_FOUND",
   SLASHING_REFUSED = "SLASHING_REFUSED",
-  POLICY_REFUSED = "POLICY_REFUSED", // Q1
   STORE_UNAVAILABLE = "STORE_UNAVAILABLE",
   INTERNAL = "INTERNAL",
 }
@@ -110,8 +109,6 @@ Per-duty helpers (`signBlock`, `signAttestation`, ...) are wrappers written by t
 ```ts
 interface SignerCoreOptions {
   network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
-  /** Q1 */
-  policy: SignerPolicy;
   /** Connected and ready (03). Owned by the application. */
   store: SlashingStore;
   /** Optional (03c). Connected and ready. Owned by the application. */
@@ -147,7 +144,7 @@ class SignerCore implements Signer {
 - The public key is always derived in `addKey`, never taken from the caller. Slashing records are keyed by pubkey: a secret registered under a wrong pubkey would sign outside its own record. Cost: one scalar multiplication per key, once.
 - Same key added twice → no-op.
 - `removeKey` during an in-flight `sign` for that key: the in-flight call completes.
-- The remote signer calls `addKey` only at boot and does not expose `addKey` / `removeKey` on its API (README, non-goals).
+- The remote signer calls `addKey` only at boot and does not expose `addKey` / `removeKey` on its API (README, todos).
 
 ## sign() pipeline
 
@@ -158,12 +155,11 @@ Mirrors the Lodestar validator (`validatorStore.ts`, `unstable` @ `b74e8e576d`):
 3. Domain: computed from `network` config with lodestar `BeaconConfig`, using the domain type and signing slot in the table. Never taken from the request. Signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`.
 4. Fork info claim, for types that carry `forkInfo`: `computeDomain(domainType, forkInfo.fork.currentVersion, forkInfo.genesisValidatorsRoot)` must equal the domain of step 3 → else `BAD_REQUEST`. One check covers wrong network and wrong fork for every type.
 5. Compute signing root from `data` + domain. If `signingRoot` is present and different → `BAD_REQUEST`.
-6. Slot guard (table below). Fails → `BAD_REQUEST`. Slashable types: part of step 8 (03 time bound).
-7. Policy check (Q1).
-8. If slashable: `slashing.checkAndSet(...)` (03). Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
-9. Sign the computed root.
-10. If slashable and a new entry was written: append it to the history buffer (03c). Never awaited.
-11. Return.
+6. Slot guard (table below). Fails → `BAD_REQUEST`. Slashable types: part of step 7 (03 time bound).
+7. If slashable: `slashing.checkAndSet(...)` (03). Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
+8. Sign the computed root.
+9. If slashable and a new entry was written: append it to the history buffer (03c). Never awaited.
+10. Return.
 
 Supported `type` values:
 
@@ -177,8 +173,8 @@ Supported `type` values:
 | `SYNC_COMMITTEE_MESSAGE` | `{beaconBlockRoot, slot}`; signs `beaconBlockRoot` | `DOMAIN_SYNC_COMMITTEE` | `slot` | Yes | — | No |
 | `SYNC_COMMITTEE_SELECTION_PROOF` | `SyncAggregatorSelectionData` | `DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF` | `slot` | Yes | — | No |
 | `SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF` | `ContributionAndProof` | `DOMAIN_CONTRIBUTION_AND_PROOF` | `contribution.slot` | Yes | — | No |
-| `VOLUNTARY_EXIT` | `VoluntaryExit` | `DOMAIN_VOLUNTARY_EXIT` via `getDomainForVoluntaryExit` | First slot of `epoch` | Yes | — | No (policy, Q1) |
-| `VALIDATOR_REGISTRATION` | `ValidatorRegistrationV1` | `DOMAIN_APPLICATION_BUILDER`, genesis fork version, zero root | — | No | — | No (policy, Q1) |
+| `VOLUNTARY_EXIT` | `VoluntaryExit` | `DOMAIN_VOLUNTARY_EXIT` via `getDomainForVoluntaryExit` | First slot of `epoch` | Yes | — | No |
+| `VALIDATOR_REGISTRATION` | `ValidatorRegistrationV1` | `DOMAIN_APPLICATION_BUILDER`, genesis fork version, zero root | — | No | — | No |
 | `DEPOSIT` | `{pubkey, withdrawalCredentials, amount, genesisForkVersion}` | `DOMAIN_DEPOSIT`, `genesisForkVersion`, zero root | — | No | — | No |
 | `EXECUTION_PAYLOAD_ENVELOPE` | `ExecutionPayloadEnvelope` | `DOMAIN_BEACON_BUILDER` | `payload.slotNumber` | Yes | Not future | No |
 | `PAYLOAD_ATTESTATION_MESSAGE` | `PayloadAttestationData` | `DOMAIN_PTC_ATTESTER` | `slot` | Yes | Not future | No |
@@ -189,6 +185,7 @@ Supported `type` values:
 - Domain column: `config.getDomain(signingSlot, domainType)` unless stated. The fork a message is signed under is whatever these lodestar functions return; the signer has no fork rules of its own.
 - `forkInfo.fork.epoch` and `previousVersion` are not checked (Lodestar's client sends the message epoch, not the fork epoch).
 - `DEPOSIT` is not signed by Lodestar's validator store; domain per the consensus spec.
+- `SignerCore` signs any supported type for any caller. Who may request which type (for example, voluntary exits) is the application's access control (06).
 - Checks Lodestar makes with duty or beacon-node context (duty slot, committee index, validator index, doppelganger status) belong to the application.
 
 Slot guards for non-slashable types:

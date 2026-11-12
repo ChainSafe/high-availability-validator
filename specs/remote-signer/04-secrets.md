@@ -30,7 +30,6 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 {
   "network": {"genesisValidatorsRoot": "0x..", "genesisTime": 1606824023, "chainConfig": "mainnet"},
   "store": {"type": "postgres", "...": "backend-specific, includes endpoint and credentials"},
-  "policy": {"feeRecipients": ["0x.."], "allowVoluntaryExit": false},
   "api": {"tls": {"cert": "<PEM chain>", "key": "<PEM>"}},
   "keys": [
     {"scheme": "bls12381", "secretKey": "0x.."},
@@ -44,7 +43,6 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 | --- | --- | --- |
 | `network` | Yes | Must match store `meta` and every request's `fork_info`. `chainConfig` = lodestar network name or inline chain config; with `genesisTime` it gives fork versions and slot / epoch start times (03 time bound). |
 | `store` | Yes | Type + config + credentials (D4). Schema per backend. |
-| `policy` | Q1 | |
 | `api` | In a TEE | API server TLS certificate + key (06). Rotation = new bundle + restart. |
 | `keys` | Yes | Raw key or keystore + password (Q6) |
 | `interchange` | No | EIP-3076 object (Q3) |
@@ -129,7 +127,7 @@ No other principal may have `kms:Decrypt`.
 
 Run on an operator machine, not on the signer machine. Bundles are write-only for the operator: with an attestation-gated KMS key only a signer can decrypt, so tools create new bundles and never modify existing ones.
 
-`remote-signer bundle create` (06): takes keystores/passwords or raw keys + store config + policy, generates data key, wraps via `KeyRelease.wrap`, writes bundle file.
+`remote-signer bundle create` (06): takes keystores/passwords or raw keys + store config, generates data key, wraps via `KeyRelease.wrap`, writes bundle file.
 
 `remote-signer bundle tls` (06): obtains a certificate + private key from a provider and writes a TLS bundle (payload = `api` only), wrapped with the same `KeyRelease` as the key bundles.
 

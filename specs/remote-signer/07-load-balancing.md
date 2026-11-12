@@ -68,7 +68,7 @@ Signer side: `--host 0.0.0.0` (or the instance's private address) so the load ba
 
 ## Access control
 
-The signer does not authenticate clients (README, non-goals). Network restrictions on the load balancer (security groups, firewall rules, private-only) are the only access control. They are set by the operator, who is untrusted (D1); the store still arbitrates every slashable signature (D3).
+The signer does not authenticate clients yet (README, todos). Network restrictions on the load balancer (security groups, firewall rules, private-only) are the only access control. They are set by the operator, who is untrusted (D1); the store still arbitrates every slashable signature (D3).
 
 ## Behaviour
 

@@ -74,7 +74,7 @@ The remote signer is the application around `SignerCore` (02). `start` handler:
 1. Create the `TeePlatform` from `--tee` (05).
 2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04).
 3. Build `SlashingStore` and `HistoryStore` from bundle `store`, on `platform.dial`. Connect.
-4. `await SignerCore.init({network, policy, store, history, ...})` with values from the bundle. Verifies the store.
+4. `await SignerCore.init({network, store, history, ...})` with values from the bundle. Verifies the store.
 5. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
 6. `signer.importInterchange` if the bundle has `interchange` (Q3).
 7. Start the API server on `platform.listen` with bundle `api.tls`.
@@ -127,12 +127,26 @@ Sign response mapping:
 | Success, otherwise | `200` | `0x..` as `text/plain` |
 | `BAD_REQUEST` | `400` | |
 | `KEY_NOT_FOUND` | `404` | |
-| `SLASHING_REFUSED`, `POLICY_REFUSED` | `412` | |
+| Role not allowed for this `type` | `403` | |
+| `SLASHING_REFUSED` | `412` | |
 | `STORE_UNAVAILABLE`, `INTERNAL` | `500` | |
 
 Request handling: body ≤ 1 MiB, JSON parse, convert to typed `SignRequest` with lodestar `fromJson` (failure → `400`), call `Signer.sign` (02). JSON field names and `version` wrappers per type mirror Lodestar's `externalSignerClient.ts`.
 
 Server: fastify (as lodestar), fed connections from `platform.listen` (05).
+
+### Roles (D21)
+
+Enforced by the API server before `Signer.sign`. `SignerCore` has no access control.
+
+| Role | May request |
+| --- | --- |
+| `signing` | Every `type` except `VOLUNTARY_EXIT`; `publicKeys`; `attested` |
+| `admin` | `VOLUNTARY_EXIT` only |
+
+- An exit is irreversible and valid forever, so the credential a validator client uses every slot cannot produce one.
+- `VALIDATOR_REGISTRATION` is ordinary signing: `signing` role, content not checked.
+- How a request proves its role is not specified yet (Q11). Until it is: every request has the `signing` role, and `VOLUNTARY_EXIT` → `403`.
 
 ### Extension: attested query (D18)
 
