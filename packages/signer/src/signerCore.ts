@@ -222,13 +222,16 @@ export class SignerCore implements Signer {
     return this.track(async () => {
       const secretKey = this.getSecretKey(pubkey);
       const slot = header.slot;
-      const {signingRoot: root} = await this.prepare({
-        signingSlot: slot,
-        domainType: DOMAIN_BEACON_PROPOSER,
-        forkInfo,
-        claimedSigningRoot: signingRoot,
-        computeRoot: (domain) => computeSigningRoot(ssz.phase0.BeaconBlockHeader, header, domain),
-      });
+      const root = this.prepare(
+        {
+          signingSlot: slot,
+          domainType: DOMAIN_BEACON_PROPOSER,
+          forkInfo,
+          claimedSigningRoot: signingRoot,
+          computeRoot: (domain) => computeSigningRoot(ssz.phase0.BeaconBlockHeader, header, domain),
+        },
+        this.estimatedNowMs()
+      );
       const {wrote} = await this.slashing.checkAndSetBlock(pubkey, slot, root);
       const signature = signRoot(secretKey, root);
       if (wrote) this.history?.add({type: "block", pubkey, slot, signingRoot: root});
@@ -247,13 +250,16 @@ export class SignerCore implements Signer {
       const sourceEpoch = data.source.epoch;
       const targetEpoch = data.target.epoch;
       assertUint(sourceEpoch, "source epoch");
-      const {signingRoot: root} = await this.prepare({
-        signingSlot: epochStartSlot(targetEpoch),
-        domainType: DOMAIN_BEACON_ATTESTER,
-        forkInfo,
-        claimedSigningRoot: signingRoot,
-        computeRoot: (domain) => computeSigningRoot(ssz.phase0.AttestationData, data, domain),
-      });
+      const root = this.prepare(
+        {
+          signingSlot: epochStartSlot(targetEpoch),
+          domainType: DOMAIN_BEACON_ATTESTER,
+          forkInfo,
+          claimedSigningRoot: signingRoot,
+          computeRoot: (domain) => computeSigningRoot(ssz.phase0.AttestationData, data, domain),
+        },
+        this.estimatedNowMs()
+      );
       const {wrote} = await this.slashing.checkAndSetAttestation(pubkey, sourceEpoch, targetEpoch, root);
       const signature = signRoot(secretKey, root);
       if (wrote) this.history?.add({type: "attestation", pubkey, sourceEpoch, targetEpoch, signingRoot: root});
@@ -486,7 +492,9 @@ export class SignerCore implements Signer {
   private signGuarded(pubkey: PubkeyHex, guard: SlotGuard, args: SlotMessage): Promise<Signature> {
     return this.track(async () => {
       const secretKey = this.getSecretKey(pubkey);
-      const {signingRoot, nowMs} = await this.prepare(args);
+      // Slot guards need a time sample no older than the max age (02)
+      const nowMs = await this.clock.nowMs();
+      const signingRoot = this.prepare(args, nowMs);
       assertSlotGuard(guard, args.signingSlot, nowMs, this.slotTime);
       return signRoot(secretKey, signingRoot);
     });
@@ -496,8 +504,7 @@ export class SignerCore implements Signer {
   private signStandard(pubkey: PubkeyHex, args: SlotMessage): Promise<Signature> {
     return this.track(async () => {
       const secretKey = this.getSecretKey(pubkey);
-      const {signingRoot} = await this.prepare(args);
-      return signRoot(secretKey, signingRoot);
+      return signRoot(secretKey, this.prepare(args, this.estimatedNowMs()));
     });
   }
 
@@ -518,13 +525,13 @@ export class SignerCore implements Signer {
   /**
    * Shared steps 2-4 of the flows with a signing slot:
    * fork range, domain from the network config, `forkInfo` check, signing root (+ claim check).
+   * Synchronous: no store access.
    */
-  private async prepare(args: SlotMessage): Promise<{signingRoot: Root; nowMs: number}> {
+  private prepare(args: SlotMessage, nowMs: number): Root {
     const {signingSlot, domainType, forkInfo} = args;
     assertUint(signingSlot, "signing slot");
 
     // Fork range (D13), `now` from store time
-    const nowMs = await this.clock.nowMs();
     assertForkInRange(this.config, signingSlot, this.slotTime.slotAtTimeMs(nowMs));
 
     const domain = args.voluntaryExitDomain
@@ -532,8 +539,22 @@ export class SignerCore implements Signer {
       : this.config.getDomain(signingSlot, domainType);
 
     assertForkInfo(forkInfo, domainType, domain);
-    const signingRoot = checkedSigningRoot(() => args.computeRoot(domain, signingSlot), args.claimedSigningRoot);
-    return {signingRoot, nowMs};
+    return checkedSigningRoot(() => args.computeRoot(domain, signingSlot), args.claimedSigningRoot);
+  }
+
+  /**
+   * Store time estimate for the fork range check, from the latest sample whatever its age.
+   * Never reads the store, so flows without a slot guard do not depend on store availability
+   * and the Slashable flow makes no extra read (it takes a fresh sample in `checkAndSet`).
+   * A stale estimate can only misjudge which fork is current around a fork boundary; it is not a safety input.
+   */
+  private estimatedNowMs(): number {
+    const nowMs = this.clock.estimateNowMs();
+    if (nowMs === null) {
+      // `init` always records a first sample
+      throw new SignerError(SignerErrorCode.INTERNAL, "No store time sample");
+    }
+    return nowMs;
   }
 
   /** Look up the key. Missing → KEY_NOT_FOUND. */

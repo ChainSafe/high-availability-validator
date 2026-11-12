@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {SecretKey} from "@chainsafe/blst";
 import {createChainConfig} from "@lodestar/config";
 import {
   DOMAIN_AGGREGATE_AND_PROOF,
@@ -70,6 +71,32 @@ describe("SignerCore / flows", () => {
       const s2 = await signer.signBlock(pubkey, header(SLOT), fi);
       expect(s2).toEqual(s1);
       expect(stub.count("put")).toBe(1);
+    });
+
+    it("nothing is signed when slashing protection refuses or the store fails", async () => {
+      const {signer, pubkey, stub} = await setup();
+      const fi = forkInfoAt(config, SLOT);
+      await signer.signBlock(pubkey, header(SLOT, 1), fi);
+      const sign = vi.spyOn(SecretKey.prototype, "sign");
+      try {
+        await expect(signer.signBlock(pubkey, header(SLOT, 2), fi)).rejects.toMatchObject({
+          code: SignerErrorCode.SLASHING_REFUSED,
+        });
+        stub.putHook = async () => {
+          throw Error("down");
+        };
+        await expect(signer.signBlock(pubkey, header(SLOT - 1), fi)).rejects.toMatchObject({
+          code: SignerErrorCode.STORE_UNAVAILABLE,
+        });
+        await expect(
+          signer.signAttestation(pubkey, attData(1, 2), forkInfoAt(config, 2 * SLOTS_PER_EPOCH))
+        ).rejects.toMatchObject({
+          code: SignerErrorCode.STORE_UNAVAILABLE,
+        });
+        expect(sign).not.toHaveBeenCalled();
+      } finally {
+        sign.mockRestore();
+      }
     });
 
     it("double proposal → SLASHING_REFUSED", async () => {
@@ -326,10 +353,39 @@ describe("SignerCore / flows", () => {
       await expect(
         signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), forkInfoAt(config, SLOT))
       ).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
-      // Standard flow also needs `now` for the fork range
-      await expect(signer.signAggregationSlot(pubkey, SLOT, forkInfoAt(config, SLOT))).rejects.toMatchObject({
-        code: SignerErrorCode.STORE_UNAVAILABLE,
-      });
+    });
+
+    it("flows without a slot guard never read the store for time, even with an expired sample and a down store", async () => {
+      const {signer, pubkey, stub, advanceMonotonic} = await setup();
+      advanceMonotonic(TIME_SAMPLE_MAX_AGE_MS + 1);
+      stub.getHook = async () => {
+        throw Error("down");
+      };
+      const before = stub.calls.length;
+      const fi = forkInfoAt(config, SLOT);
+      // Standard, Exit, Fixed domain
+      await expect(signer.signAggregationSlot(pubkey, SLOT, fi)).resolves.toHaveLength(96);
+      // Deneb is active: exits use the Capella fork version
+      const exitForkInfo = forkInfoWithVersion(config.forks[ForkName.capella].version);
+      await expect(signer.signVoluntaryExit(pubkey, {epoch: 1, validatorIndex: 1}, exitForkInfo)).resolves.toHaveLength(
+        96
+      );
+      await expect(
+        signer.signValidatorRegistration(pubkey, ssz.bellatrix.ValidatorRegistrationV1.defaultValue())
+      ).resolves.toHaveLength(96);
+      expect(stub.calls.slice(before)).toEqual([]);
+    });
+
+    it("Slashable makes no extra read for time: one get and one put", async () => {
+      const {signer, pubkey, stub, advanceMonotonic, setStoreTimeMs, slotStartMs} = await setup();
+      advanceMonotonic(TIME_SAMPLE_MAX_AGE_MS + 1);
+      setStoreTimeMs(slotStartMs(SLOT));
+      const before = stub.calls.length;
+      await signer.signBlock(pubkey, header(SLOT), forkInfoAt(config, SLOT));
+      expect(stub.calls.slice(before)).toEqual([
+        {op: "get", key: blockKey(pubkey)},
+        {op: "put", key: blockKey(pubkey)},
+      ]);
     });
 
     it("refresh finding a different meta → STORE_UNAVAILABLE", async () => {
