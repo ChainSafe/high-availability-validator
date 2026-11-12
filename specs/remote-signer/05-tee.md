@@ -72,7 +72,7 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 | Function | Direction | Detail |
 | --- | --- | --- |
 | Launch | — | Start the enclave, watch it, exit when it exits |
-| Launch config | Signer → forwarder | Signer connects `CONFIG_PORT`, reads one `LaunchConfig` (02) as length-prefixed JSON |
+| Launch config | Signer → forwarder | Signer connects `CONFIG_PORT`, reads one `LaunchConfig` (06) as length-prefixed JSON |
 | Inbound | Client → signer | TCP `--host:--port` → vsock `<cid>:<port>`. Same for the metrics port. Port numbers map 1:1. |
 | Outbound | Signer → world | Signer connects `PROXY_PORT`, sends `CONNECT <host> <port>\n`, forwarder replies `OK\n` or `ERR <msg>\n`, then raw bytes |
 | Logs | Signer → forwarder | Signer connects `LOG_PORT`, writes log lines; forwarder prints them |

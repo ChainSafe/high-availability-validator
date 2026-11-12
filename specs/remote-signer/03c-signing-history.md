@@ -103,7 +103,7 @@ interface HistoryStore {
 | `dynamodb` | `PutItem` + `attribute_not_exists` | `Query` on the history partition | `DeleteItem` |
 | `postgres` | `INSERT` into `history(name, value)` | `SELECT name ... ORDER BY name` | `DELETE` |
 
-Same store, same credentials, same `platform.dial` as `SlashingStore`. Recommended access policy for the signer's credential: delete allowed only under `history/`.
+`SignerCore` receives a connected `HistoryStore`, or none to disable history (02). The remote signer uses the same store and credentials as `SlashingStore`. Recommended access policy for the signer's credential: delete allowed only under `history/`.
 
 ## Reading and export
 

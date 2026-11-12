@@ -58,7 +58,7 @@ graph LR
 | Operator points signer at an empty / fake store | Store endpoint + credentials come from the bundle, not from flags. Store `meta` record must match bundle network. |
 | Tampering with store / KMS traffic | TLS from the signer; CA roots baked in the image. |
 | Operator writes store directly | Operator has no store credentials (D4). |
-| Malicious launch flags | Flags carry only locations and non-safety options (02 `LaunchConfig`). |
+| Malicious launch flags | Flags carry only locations and non-safety options (06 `LaunchConfig`). |
 | Far-future signature request (key lockout, latent surround vote) | Signer refuses slots / targets ahead of store time (03). |
 | Store rollback while signer is up | In-memory floor per key; never accepts an older record. |
 | Two signers race on one duty | Store CAS: one wins; loser refuses unless identical signing root. |

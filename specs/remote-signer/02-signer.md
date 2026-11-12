@@ -1,6 +1,22 @@
 # 02 — Signer
 
-One interface. The API server (06) and the HA validator depend only on `Signer`.
+`SignerCore` is a library (D20). It signs, and it enforces slashing protection against a store it is given. It knows nothing about bundles, KMS, TEEs, HTTP, CLIs or how many signers exist.
+
+## Layers
+
+| Layer | Package | Responsibility |
+| --- | --- | --- |
+| `SignerCore` | `@lodestar/signer` | Key map, sign pipeline, slashing protection (03), history log (03c) |
+| Application | Any | Obtain secrets, decrypt keys, connect stores, then construct and call `SignerCore` |
+
+Applications:
+
+| Application | How it uses `SignerCore` |
+| --- | --- |
+| Remote signer (`@chainsafe/remote-signer`) | Loads bundles (04) on a TEE platform (05), puts the Web3Signer API in front (06) |
+| Validator client | Imports the module and calls it in-process. No sidecar, no HTTP. |
+
+Rule: `SignerCore` receives everything ready to use. No I/O except through the stores passed in.
 
 ## Interface
 
@@ -17,6 +33,12 @@ interface PublicKeyInfo {
   scheme: KeyScheme;
 }
 
+/** Decrypted key. Keystore decryption is the application's job. */
+interface KeyMaterial {
+  scheme: KeyScheme;
+  secretKey: Uint8Array;
+}
+
 interface SignRequest {
   pubkey: PubkeyHex;
   type: SignType; // table below
@@ -24,7 +46,7 @@ interface SignRequest {
   forkInfo?: {fork: phase0.Fork; genesisValidatorsRoot: Root};
   /** Typed object for `type` at the fork of `forkInfo` (lodestar types) */
   data: unknown;
-  /** Optional claim from the client. Checked, never used. */
+  /** Optional claim from the caller. Checked, never used. */
   signingRoot?: Root;
 }
 
@@ -35,22 +57,33 @@ interface SignResponse {
 interface SignerStatus {
   ready: boolean;
   keyCount: number;
-  tee: string; // "none" | "nitro" | ...
 }
 
 interface Signer {
-  /** Boot. Resolves when keys are loaded and store is verified. Rejects on any failure. */
+  /** Verify the store (03 `meta`), start the history flush. Rejects on any failure. */
   start(): Promise<void>;
+  /** Final history flush. Does not close the stores. */
   stop(): Promise<void>;
-  status(): Promise<SignerStatus>;
-  publicKeys(): Promise<PublicKeyInfo[]>;
-  /** Rejects with SignerError */
+  status(): SignerStatus;
+
+  /** Idempotent for an identical key. Copies the secret; caller zeroes its buffer. */
+  addKey(key: KeyMaterial): PublicKeyInfo;
+  /** Removes the key from memory. Store records are kept. Returns false if unknown. */
+  removeKey(pubkey: PubkeyHex): boolean;
+  publicKeys(): PublicKeyInfo[];
+
+  /** The only signing method. Rejects with SignerError. */
   sign(req: SignRequest): Promise<SignResponse>;
+
   /**
-   * Did this key attest with target `epoch`, according to the shared store (03)?
+   * Did this key attest with target `epoch`, according to the store (03)?
    * One result per pubkey, same order. Unknown pubkey → rejects KEY_NOT_FOUND.
    */
   attested(epoch: Epoch, pubkeys: PubkeyHex[]): Promise<AttestedStatus[]>;
+
+  /** EIP-3076 (03). Import merges into store records. Export covers the given keys. */
+  importInterchange(interchange: Interchange): Promise<void>;
+  exportInterchange(pubkeys: PubkeyHex[]): Promise<Interchange>;
 }
 
 enum SignerErrorCode {
@@ -67,59 +100,54 @@ class SignerError extends Error {
 }
 ```
 
-## Implementations
+Per-duty helpers (`signBlock`, `signAttestation`, ...) are wrappers written by the application, not part of `Signer`.
 
-| Class | Where | Description |
-| --- | --- | --- |
-| `SignerCore` | Remote signer process (any `--tee`), or embedded in the HA validator | The real implementation. All security logic. |
-| `HttpSigner` | HA validator (later) | Web3Signer API client for a remote signer |
-
-`SignerCore` is identical on every platform. Platform differences live in `TeePlatform` (05) and `KeyRelease` (04).
-
-## SignerCore dependencies
-
-All injected. `SignerCore` imports no TEE- or cloud-specific code directly.
+## Construction
 
 ```ts
-interface SignerCoreModules {
-  platform: TeePlatform; // 05: listen(), dial(), attest()
-  secretSource: SecretSource; // 04
-  keyRelease: KeyRelease; // 04
-  storeFactory: (cfg: StoreConfig, platform: TeePlatform) => SlashingStore; // 03
-  historyFactory: (cfg: StoreConfig, platform: TeePlatform) => HistoryStore; // 03c
+interface SignerCoreOptions {
+  network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
+  /** Q1 */
+  policy: SignerPolicy;
+  /** Connected and ready (03). Owned by the application. */
+  store: SlashingStore;
+  /** Optional (03c). Connected and ready. Owned by the application. */
+  history?: {store: HistoryStore; retentionDays: number};
+  /** Per store call. Default 2000. */
+  storeTimeoutMs?: number;
   logger: Logger;
+  metrics?: SignerMetrics;
 }
 
-interface LaunchConfig {
-  /** Untrusted (CLI flags, 06). Location hints and non-safety options only. */
-  tee: string;
-  bundleUris: string[];
-  /** Nitro: bundle bytes for file:// URIs, read by the forwarder (05) */
-  files: {uri: string; bytes: Uint8Array}[];
-  api: {host: string; port: number};
-  metrics: {enabled: boolean; port: number};
-  logLevel: string;
-  /** 03c */
-  history: {enabled: boolean; retentionDays: number};
+class SignerCore implements Signer {
+  constructor(opts: SignerCoreOptions);
 }
 ```
 
-Everything security-relevant (network, store config, policy, API TLS) is read from the decrypted bundle (04).
+- Which store, where it runs, who else writes to it, and its credentials are application concerns. `SignerCore` sees only the `SlashingStore` interface.
+- The application creates, connects and closes the stores.
+- `SignerCore` holds no configuration about TEEs, high availability or deployment.
 
-## start()
+## Lifecycle
 
-1. For each `bundleUri`: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge.
-2. Load keys into `Map<PubkeyHex, SecretKey>`. Duplicate pubkey across bundles: fail.
-3. Build store from bundle `store` config. `store.init()`.
-4. Verify store `meta` (03). Mismatch: fail.
-5. Apply interchange import if present (Q3).
-6. Ready.
+1. Application builds the stores, then `new SignerCore(opts)`.
+2. `start()`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Start history flush timer.
+3. `addKey` / `removeKey` / `importInterchange`: any time, before or after `start()`.
+4. `sign`, `attested`: after `start()`; before it → `INTERNAL`.
+5. `stop()`: reject new calls, final history flush.
+
+## Keys
+
+- Held only in `Map<PubkeyHex, SecretKey>`. Never logged, never serialized, never in errors.
+- `addKey` with a pubkey already present and a different secret is impossible (pubkey is derived); same key → no-op.
+- `removeKey` during an in-flight `sign` for that key: the in-flight call completes.
+- Persistence of the key set across restarts is the application's job.
 
 ## sign() pipeline
 
 1. Lookup key. Missing → `KEY_NOT_FOUND`.
 2. Check `type`. Unsupported → `BAD_REQUEST`. `forkInfo.fork.currentVersion` not the current or previous fork (D13) → `BAD_REQUEST`.
-3. `forkInfo.genesisValidatorsRoot` must equal bundle network value → else `BAD_REQUEST`.
+3. `forkInfo.genesisValidatorsRoot` must equal `network.genesisValidatorsRoot` → else `BAD_REQUEST`.
 4. Compute signing root from `data` + `forkInfo`. If `signingRoot` is present and different → `BAD_REQUEST`.
 5. Policy check (Q1).
 6. If slashable: `slashing.checkAndSet(...)` (03). Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.

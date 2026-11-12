@@ -9,7 +9,9 @@ Two layers:
 | `SlashingProtection` | Signer, one implementation | Rules, time bound, pruning, retry, in-memory floor |
 | `SlashingStore` | Signer, one implementation per backend | Dumb versioned key-value with compare-and-swap |
 
-Backends hold no slashing logic. Adding a backend = implementing 4 methods.
+Backends hold no slashing logic. Adding a backend = implementing 2 methods.
+
+`SignerCore` receives a connected `SlashingStore` (02). It does not choose, create, connect or close it.
 
 ## Backend interface
 
@@ -30,8 +32,6 @@ interface StoreRead {
 }
 
 interface SlashingStore {
-  init(): Promise<void>;
-  close(): Promise<void>;
   /** Strongly consistent read */
   get(key: string): Promise<StoreRead>;
   /**
@@ -49,7 +49,7 @@ Backend requirements:
 - `put` is linearizable per key.
 - `get` reflects every acknowledged `put`.
 - `serverTimeMs` comes from the backend over the signer-terminated TLS session, never from flags or the forwarder.
-- Outbound connections use `platform.dial` (05).
+- Construction, connection, credentials and shutdown belong to the application. In a TEE the remote signer builds the backend on a transport from `platform.dial` (05).
 
 ## Backends
 
@@ -113,7 +113,7 @@ interface AttestationRecord {
 | `ATTESTATION_WINDOW` | 64 |
 | `FUTURE_TOLERANCE_MS` | 2000 |
 
-`meta` binds a store to one network. Signer refuses to start if `meta` is absent or differs from the bundle (creation: Q3).
+`meta` binds a store to one network. `SignerCore.start()` rejects if `meta` is absent or differs from `network.genesisValidatorsRoot` (creation: Q3).
 
 ## Rules
 
@@ -208,7 +208,7 @@ throw STORE_UNAVAILABLE
 ```
 
 - Every store error or timeout → `STORE_UNAVAILABLE`. Never sign on uncertainty.
-- Store timeout: 2 s per call (configurable in bundle).
+- Store timeout: `storeTimeoutMs` per call, default 2 s (02).
 - Per-key in-process mutex so one signer never races itself.
 - A record that fails to parse or violates its invariants (order, uniqueness, window size) → `STORE_UNAVAILABLE`.
 
@@ -225,4 +225,4 @@ Two signers, same duty: both read, one `put` wins. The loser re-reads and hits r
 
 - Import, per key: merge interchange entries into the record. Same slot / target with a different or missing root → keep one entry with zero root (and the higher source). Then prune to the window; `lowerBound` never decreases.
 - Export, per key: all entries, plus one synthetic entry at `lowerBound` if set. Complete history: [03c](./03c-signing-history.md).
-- Trigger: Q3.
+- Exposed as `Signer.importInterchange` / `exportInterchange` (02). Who calls them: the application (Q3).

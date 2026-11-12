@@ -58,7 +58,7 @@ graph LR
 | Doc | Content |
 | --- | --- |
 | [01-architecture.md](./01-architecture.md) | Components, trust boundary, threat model, HA, flows |
-| [02-signer.md](./02-signer.md) | `Signer` interface, sign pipeline |
+| [02-signer.md](./02-signer.md) | `SignerCore` library: interface, construction, key management, sign pipeline |
 | [03-slashing-store.md](./03-slashing-store.md) | Slashing rules, `SlashingStore` backend interface, backends |
 | [03b-slashing-store-research.md](./03b-slashing-store-research.md) | Survey of other clients, options, decision record |
 | [03c-signing-history.md](./03c-signing-history.md) | Append-only EIP-3076 history log, expiry, export |
@@ -79,10 +79,10 @@ graph LR
 | D5 | HA = N identical stateless signers + one shared store. No threshold signing. |
 | D6 | All TLS terminates in the signer: client API, KMS, store, secret source. API certificate + key live in the bundle. |
 | D7 | Signer is TypeScript on Node. |
-| D8 | All secrets loaded at boot, held in memory. No runtime key management. |
+| D8 | Remote signer loads all bundle secrets at boot, held in memory. `SignerCore` supports adding and removing keys at runtime; exposing that on the remote signer: Q10. |
 | D9 | Scale target: 100 keys typical, 1000 max per signer. |
 | D10 | Pluggable: TEE backend, slashing store backend, secret source, key release. |
-| D11 | Same signer runs with or without TEE. Non-TEE is first class (dev, test, embedded in validator). |
+| D11 | Same signer runs with or without TEE. Non-TEE is first class (dev, test). |
 | D12 | Signature scheme is not hard-coded to BLS (post-quantum later). |
 | D13 | Forks supported: current and previous only. |
 | D14 | Withdrawn (was: SSZ host↔core RPC). Superseded by D19. |
@@ -91,11 +91,12 @@ graph LR
 | D17 | Every slashable signature is also logged to an append-only EIP-3076 history. Asynchronous, non-authoritative, optional expiry. |
 | D18 | Non-standard `attested` query endpoint for HA validator cluster members. Read-only. |
 | D19 | One topology: the whole signer (API + signing) runs inside the trust boundary on every platform. Nitro only: an untrusted byte forwarder outside the enclave. No host/core split, no RPC. |
+| D20 | `SignerCore` is an architecture-agnostic library: it receives decrypted keys, config and connected stores, and exposes one `sign` method. Obtaining secrets, connecting stores, TEEs and high availability are application concerns. |
 
 ## Non-goals (v1)
 
 - Threshold / distributed signing.
-- Keymanager API, runtime key import/delete, `/reload`.
+- `/reload`.
 - Execution-layer (eth1) signing.
 - Post-quantum keys (interface must allow, not implemented).
 - Client authentication. Possible later add-on: mTLS with a client CA in the bundle, verified in the signer.
@@ -108,13 +109,14 @@ Recommendation in **bold**.
 | --- | --- |
 | Q1 | Anyone reaching the API port can forge non-slashable requests: `VALIDATOR_REGISTRATION` (redirect fee recipient), `VOLUNTARY_EXIT`. In scope? **Yes: policy from the bundle — fee-recipient allowlist, exits disabled by default.** |
 | Q2 | Closed → D15. See 03b. |
-| Q3 | Who initializes the store and imports EIP-3076 history, given store credentials are signer-only? **Signer does it at boot from an optional interchange item in the bundle.** |
+| Q3 | Who initializes the store and imports EIP-3076 history, given store credentials are signer-only? **Remote signer does it at boot: `importInterchange` with an optional interchange item from the bundle.** |
 | Q4 | Where does security-critical config live (store endpoint, network)? Launch flags are untrusted. **In the encrypted bundle.** See 04. |
 | Q5 | Closed → signer fetches bundles (D19). Nitro `file://`: forwarder supplies the bytes (05). |
 | Q6 | Keys in bundle as EIP-2335 keystore + password (scrypt ≈ 1 s/key → ~15 min boot for 1000 keys) or raw secret key? **Support both; recommend raw, bundle encryption already protects it.** |
 | Q7 | Nitro: Node has no built-in vsock (listen + connect) or NSM access. **Small N-API addon** vs `socat` shim. See 05. |
 | Q8 | AWS credentials for S3/DynamoDB store must be signer-only → static IAM user keys in bundle. Rotation = new bundle + restart. Acceptable? |
-| Q9 | Package split. **`@lodestar/signer` (`SignerCore`, store, secrets; reused by ha-validator) + `@chainsafe/remote-signer` (CLI, API server, TEE platforms, forwarder).** |
+| Q9 | Package split. **`@lodestar/signer` (`SignerCore`, slashing protection, store interfaces; imported by any application) + `@chainsafe/remote-signer` (CLI, API server, bundles, key release, TEE platforms, forwarder).** Store backends: separate entry points of `@lodestar/signer`, never imported by `SignerCore`, or their own package? |
+| Q10 | Keymanager API on the remote signer (wanted). `SignerCore` has `addKey` / `removeKey`. Open: authentication (token in the bundle?), persistence across restarts, propagation to all N signers. |
 
 ## Language: TypeScript vs Zig
 

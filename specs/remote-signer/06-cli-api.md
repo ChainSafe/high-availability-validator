@@ -15,7 +15,20 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 
 ## `start` options
 
-All flags are untrusted (`LaunchConfig`, 02). Security-relevant settings, including TLS, are in the bundle (04).
+All flags are untrusted (`LaunchConfig`). Security-relevant settings, including TLS, are in the bundle (04).
+
+```ts
+interface LaunchConfig {
+  tee: string;
+  bundleUris: string[];
+  /** Nitro: bundle bytes for file:// URIs, read by the forwarder (05) */
+  files: {uri: string; bytes: Uint8Array}[];
+  api: {host: string; port: number};
+  metrics: {enabled: boolean; port: number};
+  logLevel: string;
+  history: {enabled: boolean; retentionDays: number};
+}
+```
 
 | Flag | Default | Notes |
 | --- | --- | --- |
@@ -54,6 +67,21 @@ Cloud credentials: the provider SDK's default chain on the operator machine.
 
 Rotation: run again → new TLS bundle at the same URI → restart signers one at a time.
 
+## Boot
+
+The remote signer is the application around `SignerCore` (02). `start` handler:
+
+1. Create the `TeePlatform` from `--tee` (05).
+2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04).
+3. Build `SlashingStore` and `HistoryStore` from bundle `store`, on `platform.dial`. Connect.
+4. `new SignerCore({network, policy, store, history, ...})` with values from the bundle.
+5. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
+6. `signer.importInterchange` if the bundle has `interchange` (Q3).
+7. `signer.start()`.
+8. Start the API server on `platform.listen` with bundle `api.tls`.
+
+Any failure: exit 1.
+
 ## TLS
 
 | Bundle `api` | `--tee none` | Any TEE |
@@ -68,7 +96,7 @@ TLS ends in the signer on every platform (D6). Load balancers must pass TCP thro
 ```mermaid
 stateDiagram-v2
   [*] --> Booting: start
-  Booting --> Ready: signer.start() ok, API listening
+  Booting --> Ready: boot steps ok, API listening
   Booting --> Failed: error / timeout
   Ready --> Failed: fatal error
   Ready --> Stopping: SIGINT / SIGTERM
@@ -78,7 +106,7 @@ stateDiagram-v2
 
 - API port opens only in `Ready`.
 - No in-process restart. Process supervisor (systemd, k8s) restarts the signer, or the forwarder on Nitro.
-- `Stopping`: stop accepting, drain in-flight ≤ 5 s, `signer.stop()`.
+- `Stopping`: stop accepting, drain in-flight ≤ 5 s, `signer.stop()`, close stores.
 - Forwarder: exits when the signer exits, with the same success / failure (05).
 
 ## Web3Signer API
@@ -90,7 +118,7 @@ stateDiagram-v2
 | `GET` | `/upcheck` | `200` `OK` when `Ready` |
 | `GET` | `/healthcheck` | `200` / `503` JSON with signer status |
 
-Not implemented (`404`): `/reload`, keymanager API, eth1 signing.
+Not implemented (`404`): `/reload`, eth1 signing. Keymanager API: Q10.
 
 Sign response mapping:
 
