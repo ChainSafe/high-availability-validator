@@ -236,4 +236,17 @@ Two signers, same duty: both read, one `put` wins. The loser re-reads and hits r
 
 - Import, per key: merge interchange entries into the record. Same slot / target with a different or missing root → keep one entry with zero root (and the higher source). Then prune to the window; `lowerBound` never decreases.
 - Export, per key: all entries, plus one synthetic entry at `lowerBound` if set. Complete history: [03c](./03c-signing-history.md).
-- Exposed as `Signer.importInterchange` / `exportInterchange` (02). Who calls them: the application (Q3).
+
+Own class, not part of `SignerCore`. The application owns the store, so the application runs import and export against it.
+
+```ts
+class SlashingInterchange {
+  constructor(opts: {store: SlashingStore; genesisValidatorsRoot: Root});
+  /** Rejects if the file's genesis_validators_root differs. Writes with compare-and-swap, same retry as the sign path. */
+  import(interchange: Interchange): Promise<void>;
+  /** One `data` element per pubkey; keys without records are included with empty lists */
+  export(pubkeys: PubkeyHex[]): Promise<Interchange>;
+}
+```
+
+Uses the same record format and pruning as `SlashingProtection`. When it is called: the application (Q3).

@@ -104,10 +104,6 @@ interface Signer {
    * One result per pubkey, same order. Unknown pubkey → rejects KEY_NOT_FOUND.
    */
   attested(epoch: Epoch, pubkeys: PubkeyHex[]): Promise<AttestedStatus[]>;
-
-  /** EIP-3076 (03). Import merges into store records. Export covers the given keys. */
-  importInterchange(interchange: Interchange): Promise<void>;
-  exportInterchange(pubkeys: PubkeyHex[]): Promise<Interchange>;
 }
 
 enum SignerErrorCode {
@@ -155,7 +151,7 @@ class SignerCore implements Signer {
 
 1. Application builds and connects the stores.
 2. `await SignerCore.init(opts)`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Start the history flush timer. An instance exists only for a verified store.
-3. `addKey` / `removeKey` / `importInterchange` / `sign*` / `attested`: any time until `close()`.
+3. `addKey` / `removeKey` / `sign*` / `attested`: any time until `close()`.
 4. `close()`: reject new calls with `INTERNAL`, wait for in-flight calls, final history flush, stop timers.
 5. Application closes the stores.
 

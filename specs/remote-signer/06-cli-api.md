@@ -76,7 +76,7 @@ The remote signer is the application around `SignerCore` (02). `start` handler:
 3. Build `SlashingStore` and `HistoryStore` from bundle `store`, on `platform.dial`. Connect.
 4. `await SignerCore.init({network, store, history, ...})` with values from the bundle. Verifies the store.
 5. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
-6. `signer.importInterchange` if the bundle has `interchange` (Q3).
+6. If the bundle has `interchange`: `new SlashingInterchange({store, genesisValidatorsRoot}).import(...)` (03, Q3).
 7. Start the API server on `platform.listen` with bundle `api.tls`.
 
 Any failure: exit 1.
