@@ -7,6 +7,7 @@
 | Layer | Package | Responsibility |
 | --- | --- | --- |
 | `SignerCore` | `@lodestar/signer` | Key map, sign pipeline, slashing protection (03), history log (03c) |
+| Store backends | `@lodestar/signer/stores/*` | One entry point per backend (03). Never imported by `SignerCore`. |
 | Application | Any | Obtain secrets, decrypt keys, connect stores, then construct and call `SignerCore` |
 
 Applications:
@@ -37,6 +38,7 @@ interface PublicKeyInfo {
 interface KeyMaterial {
   scheme: KeyScheme;
   secretKey: Uint8Array;
+  // No pubkey field: a pubkey from key storage is not used. SignerCore recomputes it for safety (Keys, below).
 }
 
 interface SignRequest {
@@ -66,7 +68,10 @@ interface Signer {
   stop(): Promise<void>;
   status(): SignerStatus;
 
-  /** Idempotent for an identical key. Copies the secret; caller zeroes its buffer. */
+  /**
+   * Derives the public key from the secret.
+   * Idempotent for an identical key. Copies the secret; caller zeroes its buffer.
+   */
   addKey(key: KeyMaterial): PublicKeyInfo;
   /** Removes the key from memory. Store records are kept. Returns false if unknown. */
   removeKey(pubkey: PubkeyHex): boolean;
@@ -139,9 +144,11 @@ class SignerCore implements Signer {
 ## Keys
 
 - Held only in `Map<PubkeyHex, SecretKey>`. Never logged, never serialized, never in errors.
-- `addKey` with a pubkey already present and a different secret is impossible (pubkey is derived); same key → no-op.
+- The public key is always derived in `addKey`, never taken from the caller. Slashing records are keyed by pubkey: a secret registered under a wrong pubkey would sign outside its own record. Cost: one scalar multiplication per key, once.
+- Same key added twice → no-op.
 - `removeKey` during an in-flight `sign` for that key: the in-flight call completes.
 - Persistence of the key set across restarts is the application's job.
+- The remote signer calls `addKey` only at boot and does not expose `addKey` / `removeKey` on its API (README, non-goals).
 
 ## sign() pipeline
 

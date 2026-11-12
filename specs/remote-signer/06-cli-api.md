@@ -118,7 +118,7 @@ stateDiagram-v2
 | `GET` | `/upcheck` | `200` `OK` when `Ready` |
 | `GET` | `/healthcheck` | `200` / `503` JSON with signer status |
 
-Not implemented (`404`): `/reload`, eth1 signing. Keymanager API: Q10.
+Not implemented (`404`): `/reload`, keymanager API, eth1 signing.
 
 Sign response mapping:
 

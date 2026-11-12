@@ -63,6 +63,18 @@ Backend requirements:
 
 v1 order: `memory`, `file`, then one cloud backend (TBD), then the rest.
 
+Packaging: same package as `SignerCore`, one entry point per backend, so an application loads only the backend (and its SDK) it uses.
+
+| Entry point | Exports |
+| --- | --- |
+| `@lodestar/signer` | `SignerCore`, interfaces, `memory` backend |
+| `@lodestar/signer/stores/file` | `file` backend |
+| `@lodestar/signer/stores/s3` | `s3` backend |
+| `@lodestar/signer/stores/dynamodb` | `dynamodb` backend |
+| `@lodestar/signer/stores/postgres` | `postgres` backend |
+
+Each entry point exports both the `SlashingStore` and the `HistoryStore` (03c) for that backend.
+
 ## Keys and values
 
 | Key | Value |

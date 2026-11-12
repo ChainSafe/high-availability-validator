@@ -79,7 +79,7 @@ graph LR
 | D5 | HA = N identical stateless signers + one shared store. No threshold signing. |
 | D6 | All TLS terminates in the signer: client API, KMS, store, secret source. API certificate + key live in the bundle. |
 | D7 | Signer is TypeScript on Node. |
-| D8 | Remote signer loads all bundle secrets at boot, held in memory. `SignerCore` supports adding and removing keys at runtime; exposing that on the remote signer: Q10. |
+| D8 | Remote signer loads all bundle secrets at boot, held in memory, and exposes no runtime key management. `SignerCore` supports adding and removing keys at runtime for other applications. |
 | D9 | Scale target: 100 keys typical, 1000 max per signer. |
 | D10 | Pluggable: TEE backend, slashing store backend, secret source, key release. |
 | D11 | Same signer runs with or without TEE. Non-TEE is first class (dev, test). |
@@ -97,6 +97,7 @@ graph LR
 
 - Threshold / distributed signing.
 - `/reload`.
+- Keymanager API on the remote signer. `SignerCore` has the methods; they are not wired to the API because a change cannot reach all N signers. When added: same bearer-token authentication as Lodestar's keymanager API; persistence in the application.
 - Execution-layer (eth1) signing.
 - Post-quantum keys (interface must allow, not implemented).
 - Client authentication. Possible later add-on: mTLS with a client CA in the bundle, verified in the signer.
@@ -115,8 +116,8 @@ Recommendation in **bold**.
 | Q6 | Keys in bundle as EIP-2335 keystore + password (scrypt ≈ 1 s/key → ~15 min boot for 1000 keys) or raw secret key? **Support both; recommend raw, bundle encryption already protects it.** |
 | Q7 | Nitro: Node has no built-in vsock (listen + connect) or NSM access. **Small N-API addon** vs `socat` shim. See 05. |
 | Q8 | AWS credentials for S3/DynamoDB store must be signer-only → static IAM user keys in bundle. Rotation = new bundle + restart. Acceptable? |
-| Q9 | Package split. **`@lodestar/signer` (`SignerCore`, slashing protection, store interfaces; imported by any application) + `@chainsafe/remote-signer` (CLI, API server, bundles, key release, TEE platforms, forwarder).** Store backends: separate entry points of `@lodestar/signer`, never imported by `SignerCore`, or their own package? |
-| Q10 | Keymanager API on the remote signer (wanted). `SignerCore` has `addKey` / `removeKey`. Open: authentication (token in the bundle?), persistence across restarts, propagation to all N signers. |
+| Q9 | Closed → `@lodestar/signer` (`SignerCore`, slashing protection, store interfaces, backends as separate entry points; 03) + `@chainsafe/remote-signer` (CLI, API server, bundles, key release, TEE platforms, forwarder). Revisit at first code review. |
+| Q10 | Closed → deferred. See non-goals. |
 
 ## Language: TypeScript vs Zig
 
