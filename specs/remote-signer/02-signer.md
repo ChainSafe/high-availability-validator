@@ -259,7 +259,7 @@ Methods: `signValidatorRegistration`, `signBuilderRequestAuth`, `signDeposit`.
 
 `signingRoot` (all flows): optional, as in the Web3Signer API. Present → must equal the computed signing root.
 
-Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`.
+Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`. Current fork = the fork active at the store time estimate (latest sample, any age); this check never reads the store.
 
 Slot guards (Guarded):
 
