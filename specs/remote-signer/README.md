@@ -62,6 +62,7 @@ graph LR
 | [03-slashing-store.md](./03-slashing-store.md) | Slashing rules, `SlashingStore` backend interface, backends |
 | [03b-slashing-store-research.md](./03b-slashing-store-research.md) | Survey of other clients, options, decision record |
 | [03c-signing-history.md](./03c-signing-history.md) | Append-only EIP-3076 history log, expiry, export |
+| [03d-storage-considerations.md](./03d-storage-considerations.md) | Storage threat model, HA guarantees, backend options, rollback protection |
 | [04-secrets.md](./04-secrets.md) | Secret bundle, sources, key release |
 | [05-tee.md](./05-tee.md) | `TeePlatform` interface, `none`, `nitro`, Nitro forwarder |
 | [06-cli-api.md](./06-cli-api.md) | CLI, Web3Signer API, TLS, metrics |
@@ -114,3 +115,39 @@ Recommendation in **bold**.
 | Q7 | Nitro: Node has no built-in vsock (listen + connect) or NSM access. **Small N-API addon** vs `socat` shim. See 05. |
 | Q8 | AWS credentials for S3/DynamoDB store must be signer-only → static IAM user keys in bundle. Rotation = new bundle + restart. Acceptable? |
 | Q9 | Package split. **`@lodestar/signer` (`SignerCore`, store, secrets; reused by ha-validator) + `@chainsafe/remote-signer` (CLI, API server, TEE platforms, forwarder).** |
+
+## Language: TypeScript vs Zig
+
+Analysis of moving the project to Zig (D7). From memory; Zig's current state not re-checked.
+
+Benefits:
+
+| Benefit | Why it matters here |
+| --- | --- |
+| Smaller trusted code | A static binary replaces Node, V8 and the npm dependency tree inside the TEE; easier to audit and to build reproducibly |
+| Control of secret memory | Keys can be zeroed and never copied; under a garbage collector that is best effort only |
+| Native Nitro access | vsock and the attestation device are plain syscalls; no native addon (Q7) |
+| Smaller, faster-booting enclave image | Less memory reserved per signer |
+
+Performance is not a benefit: ~31 signatures per slot per 1000 keys, and BLS is already native.
+
+Tradeoffs:
+
+| Cost | Detail |
+| --- | --- |
+| No memory safety | The signer parses HTTP, TLS and JSON from untrusted clients inside the TEE (D19). A memory bug there is a key-extraction bug; JavaScript rules that class out. |
+| Thin ecosystem | No official cloud SDKs: KMS, S3, DynamoDB, Secrets Manager, GCP and Azure calls hand-written, including request signing. Postgres, CBOR / COSE and RSA unwrap need C libraries or new code. |
+| TLS server | Standard library has a TLS client but no server (unverified); terminating TLS in the signer (D6) means linking a C TLS library |
+| Pre-1.0 language | Breaking changes each release; I/O and async in flux |
+| Lodestar reuse lost | Types, fork config, signing roots, logger, CLI conventions. ChainSafe's Zig consensus libraries may cover part (maturity unverified). |
+| Repo goal broken | Packages are meant to be copied into the Lodestar monorepo unchanged |
+| HA validator rewrite | It builds on Lodestar's validator client; in Zig it starts from zero |
+| Shared signer core | Embedding the signer in a TypeScript validator would need a native binding |
+| Slower to build and review | Fewer reviewers; weaker tooling |
+
+Recommendation:
+
+- Do not move the whole project. The case for Zig exists only for the signer inside the TEE, and there the memory-safety cost offsets the smaller footprint.
+- v1: TypeScript. Write the Nitro native addon (vsock + attestation device, Q7) in Zig.
+- Later, if a minimal enclave binary becomes a priority: port the signer alone. Interfaces, record formats and rules in these specs are language-neutral; only D7 and the Lodestar-reuse notes change.
+- HA validator stays TypeScript either way.
