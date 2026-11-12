@@ -118,7 +118,31 @@ Recommendation in **bold**.
 
 ## Language: TypeScript vs Zig
 
-Analysis of moving the project to Zig (D7). From memory; Zig's current state not re-checked.
+Analysis of moving the project to Zig. Checked on 2026-11-11 against ChainSafe/lodestar `unstable` @ `d2440f7e84` and the Zig 0.16.0 standard library.
+
+What exists in Zig today (lodestar `src/`, ~440 files, consolidated into the monorepo 2026-10-29, pinned to Zig 0.16.0):
+
+| Signer needs | Lodestar Zig | Status |
+| --- | --- | --- |
+| SSZ types, all forks through heze | `src/ssz`, `src/consensus_types`, `src/fork_types` | Exists |
+| Network config, fork schedule, domains | `src/config` (`BeaconConfig.getDomain`, networks) | Exists |
+| Signing root | `src/state_transition/utils/signing_root.zig` | Exists |
+| BLS secret key, sign | `src/bls` (blst.zig) | Exists |
+| Node binding for TypeScript callers | `bindings/` (`@lodestar/native`, zapi) | Exists |
+| Fuzzing harness | `test/fuzz`, `pkg/afl++` | Exists |
+| Keystore decryption (EIP-2335) | — | Missing; primitives (scrypt, PBKDF2, AES) are in the standard library |
+| Slashing protection, Web3Signer API, validator client | — | Missing |
+
+What the Zig 0.16.0 standard library provides:
+
+| Signer needs | Standard library | Status |
+| --- | --- | --- |
+| HTTP server, JSON | `std.http.Server`, `std.json` | Exists |
+| TLS client (KMS, store, secret source) | `std.crypto.tls.Client` | Exists |
+| TLS server (D6) | — | Missing; needs a C library |
+| vsock | `AF.VSOCK` in `std.os.linux` | Exists |
+| RSA decryption (Nitro KMS recipient unwrap) | Signature verification only | Missing |
+| Cloud SDKs (KMS, S3, DynamoDB, Secrets Manager, GCP, Azure), Postgres | — | Missing; hand-written clients and request signing |
 
 Benefits:
 
@@ -128,6 +152,7 @@ Benefits:
 | Control of secret memory | Keys can be zeroed and never copied; under a garbage collector that is best effort only |
 | Native Nitro access | vsock and the attestation device are plain syscalls; no native addon (Q7) |
 | Smaller, faster-booting enclave image | Less memory reserved per signer |
+| Fits the Lodestar direction | Consensus code is reused in Zig as it is today in TypeScript; a Zig signer ports into lodestar `src/` |
 
 Performance is not a benefit: ~31 signatures per slot per 1000 keys, and BLS is already native.
 
@@ -135,19 +160,11 @@ Tradeoffs:
 
 | Cost | Detail |
 | --- | --- |
-| No memory safety | The signer parses HTTP, TLS and JSON from untrusted clients inside the TEE (D19). A memory bug there is a key-extraction bug; JavaScript rules that class out. |
-| Thin ecosystem | No official cloud SDKs: KMS, S3, DynamoDB, Secrets Manager, GCP and Azure calls hand-written, including request signing. Postgres, CBOR / COSE and RSA unwrap need C libraries or new code. |
-| TLS server | Standard library has a TLS client but no server (unverified); terminating TLS in the signer (D6) means linking a C TLS library |
-| Pre-1.0 language | Breaking changes each release; I/O and async in flux |
-| Lodestar reuse lost | Types, fork config, signing roots, logger, CLI conventions. ChainSafe's Zig consensus libraries may cover part (maturity unverified). |
-| Repo goal broken | Packages are meant to be copied into the Lodestar monorepo unchanged |
-| HA validator rewrite | It builds on Lodestar's validator client; in Zig it starts from zero |
-| Shared signer core | Embedding the signer in a TypeScript validator would need a native binding |
-| Slower to build and review | Fewer reviewers; weaker tooling |
+| No memory safety | The signer parses HTTP, TLS and JSON from untrusted clients inside the TEE (D19). A memory bug there is a key-extraction bug; JavaScript rules that class out. Mitigation: the fuzzing harness and the Zig rules in lodestar `AGENTS.md`. |
+| Infrastructure to build | TLS server via a C library; KMS, store and secret-source clients; RSA unwrap; keystore decryption |
+| Pre-1.0 language | Breaking changes each release. Cost already carried by the Lodestar team. |
+| Repo layout | This repo mirrors the TypeScript `packages/` layout only; a Zig signer needs the `build.zig` + `src/` layout as well |
+| HA validator | No validator client exists in Zig. It stays TypeScript, or is a full rewrite. |
+| Shared signer core | Embedded use in a TypeScript validator goes through the existing binding pattern (`bindings/`) |
 
-Recommendation:
-
-- Do not move the whole project. The case for Zig exists only for the signer inside the TEE, and there the memory-safety cost offsets the smaller footprint.
-- v1: TypeScript. Write the Nitro native addon (vsock + attestation device, Q7) in Zig.
-- Later, if a minimal enclave binary becomes a priority: port the signer alone. Interfaces, record formats and rules in these specs are language-neutral; only D7 and the Lodestar-reuse notes change.
-- HA validator stays TypeScript either way.
+Decision: TypeScript only (D7). Zig is not used in this project. This section is kept as the record of the discussion.
