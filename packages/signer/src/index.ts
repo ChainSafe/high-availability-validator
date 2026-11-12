@@ -1,6 +1,7 @@
 export * from "./constants.js";
 export * from "./errors.js";
 export type {SignerCounter, SignerMetrics} from "./metrics.js";
+export {StoreSlashingProtection, type StoreSlashingProtectionOptions} from "./slashing/protection.js";
 export type {
   AttestationEntry,
   AttestationLowerBound,
@@ -14,4 +15,5 @@ export {AttestedStatus} from "./slashing/types.js";
 export {initSlashingStore} from "./stores/init.js";
 export type {HistoryStore, SlashingStore, StoreRead, StoreRecord, Version} from "./stores/interface.js";
 export {MemoryHistoryStore, MemorySlashingStore, type MemorySlashingStoreOptions} from "./stores/memory.js";
+export {type TimeSampleListener, TimedSlashingStore} from "./stores/timedStore.js";
 export * from "./types.js";
