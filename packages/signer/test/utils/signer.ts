@@ -1,0 +1,82 @@
+import {SecretKey} from "@chainsafe/blst";
+import {ChainConfig, createChainConfig} from "@lodestar/config";
+import {SignerCore, SignerCoreOptions} from "../../src/signerCore.js";
+import {initSlashingStore} from "../../src/stores/init.js";
+import {HistoryStore, SlashingStore} from "../../src/stores/interface.js";
+import {MemorySlashingStore} from "../../src/stores/memory.js";
+import {getMockLogger} from "./logger.js";
+import {root} from "./roots.js";
+import {StubSlashingStore} from "./stubStore.js";
+
+export const GVR = root(0x42);
+/** Unix seconds */
+export const GENESIS_TIME = 1_600_000_000;
+
+/** Every fork through heze active from genesis */
+export const ALL_FORKS_CONFIG: ChainConfig = createChainConfig({
+  ALTAIR_FORK_EPOCH: 0,
+  BELLATRIX_FORK_EPOCH: 0,
+  CAPELLA_FORK_EPOCH: 0,
+  DENEB_FORK_EPOCH: 0,
+  ELECTRA_FORK_EPOCH: 0,
+  FULU_FORK_EPOCH: 0,
+  GLOAS_FORK_EPOCH: 0,
+  HEZE_FORK_EPOCH: 0,
+});
+
+export function secretKeyBytes(n: number): Uint8Array {
+  return SecretKey.fromKeygen(new Uint8Array(32).fill(n)).toBytes();
+}
+
+export interface TestSignerContext {
+  signer: SignerCore;
+  stub: StubSlashingStore;
+  memory: MemorySlashingStore;
+  logger: ReturnType<typeof getMockLogger>;
+  /** Store server time, unix ms */
+  setStoreTimeMs(ms: number): void;
+  /** Advance the injected monotonic clock */
+  advanceMonotonic(ms: number): void;
+  slotStartMs(slot: number): number;
+}
+
+export interface TestSignerOptions {
+  chainConfig?: ChainConfig;
+  /** Initial store time in slots since genesis (fractional allowed). Default 1000. */
+  atSlot?: number;
+  history?: {store: HistoryStore; retentionDays: number};
+  storeTimeoutMs?: number;
+  wrapStore?: (store: StubSlashingStore) => SlashingStore;
+}
+
+export async function createTestSigner(opts: TestSignerOptions = {}): Promise<TestSignerContext> {
+  const chainConfig = opts.chainConfig ?? ALL_FORKS_CONFIG;
+  const slotStartMs = (slot: number): number => GENESIS_TIME * 1000 + slot * chainConfig.SLOT_DURATION_MS;
+  let storeTimeMs = slotStartMs(opts.atSlot ?? 1000);
+  let mono = 0;
+  const memory = new MemorySlashingStore({nowMs: () => storeTimeMs});
+  await initSlashingStore(memory, GVR);
+  const stub = new StubSlashingStore(memory);
+  const logger = getMockLogger();
+  const signerOpts: SignerCoreOptions = {
+    network: {genesisValidatorsRoot: GVR, genesisTime: GENESIS_TIME, chainConfig},
+    store: opts.wrapStore ? opts.wrapStore(stub) : stub,
+    history: opts.history,
+    storeTimeoutMs: opts.storeTimeoutMs,
+    logger,
+  };
+  const signer = await SignerCore.init(signerOpts, {monotonicNowMs: () => mono});
+  return {
+    signer,
+    stub,
+    memory,
+    logger,
+    setStoreTimeMs: (ms) => {
+      storeTimeMs = ms;
+    },
+    advanceMonotonic: (ms) => {
+      mono += ms;
+    },
+    slotStartMs,
+  };
+}

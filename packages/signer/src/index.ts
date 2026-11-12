@@ -1,6 +1,7 @@
 export * from "./constants.js";
 export * from "./errors.js";
 export type {SignerCounter, SignerMetrics} from "./metrics.js";
+export {SignerCore, type SignerCoreInternalOptions, type SignerCoreOptions} from "./signerCore.js";
 export {StoreSlashingProtection, type StoreSlashingProtectionOptions} from "./slashing/protection.js";
 export type {
   AttestationEntry,
