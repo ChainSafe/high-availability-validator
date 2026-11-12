@@ -1,0 +1,47 @@
+import {describe, expect, it} from "vitest";
+import {SignerErrorCode} from "../../../src/errors.js";
+import {META_KEY, decodeMetaRecord} from "../../../src/slashing/records.js";
+import {initSlashingStore} from "../../../src/stores/init.js";
+import {SlashingStore} from "../../../src/stores/interface.js";
+import {MemorySlashingStore} from "../../../src/stores/memory.js";
+import {root, utf8} from "../../utils/roots.js";
+
+describe("stores / initSlashingStore", () => {
+  it("creates meta on an empty store", async () => {
+    const store = new MemorySlashingStore();
+    await initSlashingStore(store, root(1));
+    const read = await store.get(META_KEY);
+    if (read.record === null) throw Error("no meta");
+    expect(decodeMetaRecord(read.record.value)).toEqual({version: 1, genesisValidatorsRoot: root(1)});
+  });
+
+  it("succeeds when an identical meta exists", async () => {
+    const store = new MemorySlashingStore();
+    await initSlashingStore(store, root(1));
+    await expect(initSlashingStore(store, root(1))).resolves.toBeUndefined();
+  });
+
+  it("rejects when a different meta exists", async () => {
+    const store = new MemorySlashingStore();
+    await initSlashingStore(store, root(1));
+    await expect(initSlashingStore(store, root(2))).rejects.toMatchObject({code: SignerErrorCode.INTERNAL});
+  });
+
+  it("rejects when the existing meta is corrupt", async () => {
+    const store = new MemorySlashingStore();
+    await store.put(META_KEY, utf8("garbage"), null);
+    await expect(initSlashingStore(store, root(1))).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+  });
+
+  it("maps store errors to STORE_UNAVAILABLE", async () => {
+    const store: SlashingStore = {
+      get: async () => {
+        throw Error("down");
+      },
+      put: async () => {
+        throw Error("down");
+      },
+    };
+    await expect(initSlashingStore(store, root(1))).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+  });
+});
