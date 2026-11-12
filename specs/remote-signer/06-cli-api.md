@@ -74,11 +74,10 @@ The remote signer is the application around `SignerCore` (02). `start` handler:
 1. Create the `TeePlatform` from `--tee` (05).
 2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04).
 3. Build `SlashingStore` and `HistoryStore` from bundle `store`, on `platform.dial`. Connect.
-4. `new SignerCore({network, policy, store, history, ...})` with values from the bundle.
+4. `await SignerCore.init({network, policy, store, history, ...})` with values from the bundle. Verifies the store.
 5. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
 6. `signer.importInterchange` if the bundle has `interchange` (Q3).
-7. `signer.start()`.
-8. Start the API server on `platform.listen` with bundle `api.tls`.
+7. Start the API server on `platform.listen` with bundle `api.tls`.
 
 Any failure: exit 1.
 
@@ -106,7 +105,7 @@ stateDiagram-v2
 
 - API port opens only in `Ready`.
 - No in-process restart. Process supervisor (systemd, k8s) restarts the signer, or the forwarder on Nitro.
-- `Stopping`: stop accepting, drain in-flight ≤ 5 s, `signer.stop()`, close stores.
+- `Stopping`: stop accepting, drain in-flight ≤ 5 s, `signer.close()`, close stores.
 - Forwarder: exits when the signer exits, with the same success / failure (05).
 
 ## Web3Signer API

@@ -63,7 +63,7 @@ sequenceDiagram
 2. Every `HISTORY_FLUSH_INTERVAL_MS`, a non-empty buffer becomes one segment and is appended.
 3. Append failure: keep the entries, retry at the next flush. Entries are merged into the next segment.
 4. Buffer above `HISTORY_BUFFER_MAX` entries: drop oldest, count in `signer_history_dropped_total`.
-5. `stop()`: one final flush, 5 s timeout.
+5. `close()`: one final flush, 5 s timeout.
 
 | Constant | Value |
 | --- | --- |

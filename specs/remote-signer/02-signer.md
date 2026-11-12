@@ -62,10 +62,8 @@ interface SignerStatus {
 }
 
 interface Signer {
-  /** Verify the store (03 `meta`), start the history flush. Rejects on any failure. */
-  start(): Promise<void>;
-  /** Final history flush. Does not close the stores. */
-  stop(): Promise<void>;
+  /** Reject new calls, final history flush, stop timers. Does not close the stores. */
+  close(): Promise<void>;
   status(): SignerStatus;
 
   /**
@@ -125,7 +123,9 @@ interface SignerCoreOptions {
 }
 
 class SignerCore implements Signer {
-  constructor(opts: SignerCoreOptions);
+  /** Verifies the store (03 `meta`) before returning an instance. Rejects on any failure. */
+  static init(opts: SignerCoreOptions): Promise<SignerCore>;
+  private constructor(opts: SignerCoreOptions);
 }
 ```
 
@@ -135,11 +135,11 @@ class SignerCore implements Signer {
 
 ## Lifecycle
 
-1. Application builds the stores, then `new SignerCore(opts)`.
-2. `start()`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Start history flush timer.
-3. `addKey` / `removeKey` / `importInterchange`: any time, before or after `start()`.
-4. `sign`, `attested`: after `start()`; before it → `INTERNAL`.
-5. `stop()`: reject new calls, final history flush.
+1. Application builds and connects the stores.
+2. `await SignerCore.init(opts)`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Start the history flush timer. An instance exists only for a verified store.
+3. `addKey` / `removeKey` / `importInterchange` / `sign` / `attested`: any time until `close()`.
+4. `close()`: reject new calls with `INTERNAL`, wait for in-flight calls, final history flush, stop timers.
+5. Application closes the stores.
 
 ## Keys
 

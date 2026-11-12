@@ -125,7 +125,7 @@ interface AttestationRecord {
 | `ATTESTATION_WINDOW` | 64 |
 | `FUTURE_TOLERANCE_MS` | 2000 |
 
-`meta` binds a store to one network. `SignerCore.start()` rejects if `meta` is absent or differs from `network.genesisValidatorsRoot` (creation: Q3).
+`meta` binds a store to one network. `SignerCore.init()` rejects if `meta` is absent or differs from `network.genesisValidatorsRoot` (creation: Q3).
 
 ## Rules
 
@@ -221,7 +221,6 @@ throw STORE_UNAVAILABLE
 
 - Every store error or timeout → `STORE_UNAVAILABLE`. Never sign on uncertainty.
 - Store timeout: `storeTimeoutMs` per call, default 2 s (02).
-- Per-key in-process mutex so one signer never races itself.
 - A record that fails to parse or violates its invariants (order, uniqueness, window size) → `STORE_UNAVAILABLE`.
 
 Two signers, same duty: both read, one `put` wins. The loser re-reads and hits rule 1 or 2 (same data → allow, no write; different data → refuse).
