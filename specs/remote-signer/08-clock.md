@@ -185,6 +185,69 @@ Takeaways:
 | iqlusioninc/tmkms | `8178cb9` (2026-09-17) |
 | strangelove-ventures/horcrux | `fb49be9` (2025-03-07) |
 
+## External time sources
+
+Free, public sources the signer can authenticate itself, for a quorum independent of the slashing store. "Live" = answered an NTS key exchange (TLS 1.3, ALPN `ntske/1`, port 4460, valid certificate) from a test machine on 2026-11-13.
+
+### NTS (RFC 8915): authenticated NTP
+
+| # | Operator | Host | Kind | Terms (operator's page) | Live |
+| --- | --- | --- | --- | --- | --- |
+| 1 | PTB, Germany | `ptbtime1.ptb.de` … `ptbtime4.ptb.de` | National metrology institute; servers fed by PTB's atomic clocks over fibre, independent of GPS | Free, no registration [T1] | Yes (1, 2) |
+| 2 | BEV, Austria | `bevtime1.metrologie.at`, `bevtime2.metrologie.at` | National metrology institute; stratum 1, "directly connected to the atomic clocks" | Open to all users; no liability for outages [T2] | Yes |
+| 3 | NIC.br, Brazil | `a.st1.ntp.br`, `gps.ntp.br` | Uses the atomic clocks of the National Observatory, independent of GPS | "Publicly and freely available"; foreign access may be blocked temporarily under load [T3] | Yes |
+| 4 | Netnod, Sweden | `nts.netnod.se` + 10 site hosts | Internet exchange operator | "A free service available to anyone, anywhere in the world" [T4] | Yes |
+| 5 | Cloudflare | `time.cloudflare.com` | Anycast CDN | Documented service; page states no terms or limits [T5] | Yes |
+| 6 | Meta | `nts.meta.com` | Company | "Live and free" [T6] | Yes |
+
+Also answered live, terms not researched: `ohio.time.system76.com`, `ntppool1.time.nl` (TimeNL; tee-signer's catalog records a fair-use poll interval of 1024 s).
+
+Not usable:
+
+| Source | Why |
+| --- | --- |
+| NIST (`time.nist.gov`) | No NTS ("Not yet"). Authenticated NTP uses a symmetric key requested by postal mail or fax and bound to up to four static IPv4 addresses [T7]. No answer on port 4460. |
+| Ubuntu (`ntp.ubuntu.com`) | No answer on port 4460 in the live test |
+
+### Other protocols
+
+| Source | How it is authenticated | Resolution | Notes |
+| --- | --- | --- | --- |
+| HTTPS `Date` header of any TLS site | Server certificate | 1 s | Works over plain TCP. Read live from `cloudflare.com`, `google.com`, `nist.gov`, `ptb.de`, `sts.us-east-1.amazonaws.com`: all within 1 s of each other. No operator offers it as a time service. tee-signer uses its cloud's own endpoints (KMS, STS) as a coarse check. |
+| Roughtime (`roughtime.cloudflare.com:2003`) | Signed timestamp, published public key [T8] | Target "within 10 seconds of real time" [T8] | Too coarse for a 2 s tolerance. Protocol status not researched. |
+
+### Quorum
+
+As tee-signer does (previous section):
+
+- Each sample gives an interval: server time ± (half the round trip + the server's stated error). RFC 8915 bounds a delay attack by half the round-trip delay [S22].
+- `n` sources from distinct operators; tolerate `F` wrong ones; need `2F + 1`, and never fewer than 3 in agreement. Result = the range covered by at least `n − F` intervals.
+- Between rounds: elapsed counter (platform table above). Fail closed when samples are too old or the bound is too wide.
+- No quorum → no time → refuse to sign.
+
+### What it costs us
+
+| Item | NTS | HTTPS `Date` |
+| --- | --- | --- |
+| Transport | TLS to port 4460, then **UDP** 123 (Netnod: 4123). `TeePlatform.dial` is TCP only; Nitro needs a UDP relay in the forwarder. | TCP 443 through the existing `dial` |
+| Client code | NTS-KE + NTPv4 + AES-SIV. No Node implementation identified (O7). | A `HEAD` request |
+| Trust anchors | Pinned root per operator in the image | Same |
+| Egress | 3+ extra hosts on the forwarder allowlist | Same |
+| Precision | ms | 1 s, direction unspecified |
+
+Suggested path: keep store time for the Slashable time bound (free, already there). Add a quorum clock behind the injected `Clock` for TEE platforms. First step HTTPS `Date` quorum (no new transport, enough to cross-check the store's time); NTS quorum as the target once O7 is closed.
+
+| # | Terms source |
+| --- | --- |
+| T1 | PTB — https://time.ptb.de/index.html ; https://www.ptb.de/cms/en/ptb/fachabteilungen/abt4/fb-44/ag-442/dissemination-of-legal-time/time-dissemination-via-the-internet.html |
+| T2 | BEV — https://www.bev.gv.at/Themen/Mess-und-Eichwesen/Messtechnische-Fachbereiche/Zeitdienste/Zeitsynchronisation-Internet.html |
+| T3 | NTP.br — https://ntp.br/faq/ |
+| T4 | Netnod — https://www.netnod.se/nts/network-time-security |
+| T5 | Cloudflare — https://developers.cloudflare.com/time-services/nts/ |
+| T6 | Meta — https://engineering.fb.com/2026/10/06/production-engineering/nts-authenticated-time-at-meta/ |
+| T7 | NIST — https://www.nist.gov/pml/time-and-frequency-division/time-services/nist-authenticated-ntp-service |
+| T8 | Cloudflare Roughtime — https://developers.cloudflare.com/time-services/roughtime/ |
+
 ## Findings against the current spec
 
 | # | Finding | Where |
@@ -207,6 +270,8 @@ Not relied on until closed.
 | O4 | GCP Confidential Space / Azure ACI: which clocksource does the provider's guest kernel use, and is it visible in the attestation? | Provider docs or test |
 | O5 | Measured drift of a Nitro enclave under our load | Test on hardware |
 | O6 | Accuracy of the `Date` header of S3 / DynamoDB (A6). AWS publishes no bound. | AWS statement; otherwise remains an assumption |
+| O7 | Is there a maintained NTS client usable from Node, or do we write one (NTS-KE, NTPv4, AES-SIV-CMAC)? UDP support in `TeePlatform` and the forwarder. | Library survey; design in 05 |
+| O8 | Usage terms and rate limits of Cloudflare and Meta time services; reachability of every chosen host from our deployment regions | Operator terms; measurement |
 
 ## Sources
 
