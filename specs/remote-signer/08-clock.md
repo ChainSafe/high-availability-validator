@@ -139,6 +139,52 @@ interface Clock {
 
 Unchanged: the Slashable time bound keeps using the `serverTimeMs` of its own read (03) on every platform. It costs nothing and does not depend on the injected clock.
 
+## Other signers
+
+Read from source at the commits below.
+
+| Signer | Runs in a TEE | Time check on signing | Time source |
+| --- | --- | --- | --- |
+| Lido tee-signer | Yes (Nitro, Azure, GCP) | Yes | Own trusted clock: NTS quorum, HTTPS `Date` quorum as coarse check |
+| Puffer secure-signer | Yes (SGX) | None | — |
+| Dirk | No | None | — |
+| Web3Signer | No | None | — |
+| Nimbus signing node | No | None (no slashing protection either) | — |
+| tmkms, Horcrux (Cosmos) | No | None; height / round / step only | — |
+
+Signers without a time check accept a far-future slot or epoch if it passes the slashing rules: Dirk and secure-signer compare against the stored watermark only (`rules/standard/signbeaconattestation.go`; `src/eth2/slash_protection.rs`), Web3Signer against its database. Their `time.Now` / `Instant` uses are tracing, metrics, certificate display and nonce expiry.
+
+tee-signer, the only one with a time check:
+
+| Aspect | Behaviour | File |
+| --- | --- | --- |
+| System clock | Treated as host-set on all three TEEs. A release build refuses to start on `nitro`, `azure` or `gcp` with the system clock. | `tee-signer/docs/runner.md`, `trusted-time/docs/nts.md` |
+| Signing clock | NTS (RFC 8915) to servers of distinct operators, pinned roots, TLS ended in the TEE. At least 3 must agree. | `trusted-time/docs/nts.md` |
+| Fail closed | No time if the error bound exceeds 100 ms, or the oldest sample of the quorum is over 60–90 s old | same |
+| Elapsed | `CLOCK_MONOTONIC_RAW`; bound aged at 500 ppm; drift over 500 ppm against a 17-minute-old quorum refuses | same |
+| Coarse check | Median of HTTPS `Date` readings, every 15 s, advance capped at 5 intervals, never goes back. NTS time must be within −30 s / +31 s of it. Signing never reads it. | `trusted-time/clock/clock.go`, `httpsdate.go` |
+| Slot rule | Block, attestation, PTC vote, payload envelope: slot must have started, margin 2 s. Other types: epoch ≤ clock epoch + `max_epochs_ahead`. | `signer-core/README.md` |
+| Nitro transport | NTS-KE through `vsock-proxy`, NTP through a UDP relay on the parent | `platform-aws/deploy/README.md` |
+| Nitro counter | States that the parent cannot run the enclave's counter because the hypervisor keeps it. No AWS source cited (same gap as O1). | same |
+| SNP without Secure TSC | Named as a platform where the host can slow the counter | `trusted-time/docs/nts.md` |
+
+Takeaways:
+
+- Only tee-signer defends against far-future signing, and it does not use the system clock in any TEE.
+- Its sources are independent of the slashing store. Ours is the store itself: no new party, but one source and no quorum.
+- Its 2 s slot margin equals our `FUTURE_TOLERANCE_MS`.
+- Its 1 s `Date` resolution is used only as a coarse check; ours is the signing clock on S3 / DynamoDB (F1).
+
+| Repo | Commit |
+| --- | --- |
+| lidofinance/tee-signer | `557558c` (2026-11-12, pre-release) |
+| PufferFinance/secure-signer | `e016932` (2024-04-23) |
+| attestantio/dirk | `9429ac8` (2026-08-27) |
+| Consensys/web3signer | `b881527` (2026-10-30) |
+| status-im/nimbus-eth2 | `0abc0dd` (2026-10-23), `beacon_chain/nimbus_signing_node.nim` |
+| iqlusioninc/tmkms | `8178cb9` (2026-09-17) |
+| strangelove-ventures/horcrux | `fb49be9` (2025-03-07) |
+
 ## Findings against the current spec
 
 | # | Finding | Where |
