@@ -4,12 +4,11 @@ import {Logger} from "@lodestar/utils";
 import {FUTURE_TOLERANCE_MS, MAX_CAS_ATTEMPTS} from "../constants.js";
 import {TimedSlashingStore} from "../stores/timedStore.js";
 import {PubkeyHex} from "../types.js";
-import {SignerError, SignerErrorCode} from "../util/errors.js";
+import {RecordDecodeError, SignerError, SignerErrorCode} from "../util/errors.js";
 import {KeyedLock} from "../util/keyedLock.js";
 import {
   AttestationRecord,
   BlockRecord,
-  RecordDecodeError,
   attestationKey,
   attestationRecordHigh,
   blockKey,
@@ -125,7 +124,7 @@ export class StoreSlashingProtection implements SlashingProtection {
         const floor = this.floors.get(key);
         if (floor !== undefined && (high === null || high < floor)) {
           this.logger?.error("Slashing store rollback detected", {floor, high});
-          throw new SignerError(SignerErrorCode.STORE_UNAVAILABLE, "Slashing store rollback detected");
+          throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Slashing store rollback detected");
         }
         if (high !== null) {
           this.floors.set(key, high);
@@ -133,12 +132,12 @@ export class StoreSlashingProtection implements SlashingProtection {
 
         // Time bound, `now` from this attempt's read
         if (this.slotStartTimeMs(timeBoundSlot) > serverTimeMs + FUTURE_TOLERANCE_MS) {
-          throw new SignerError(SignerErrorCode.SLASHING_REFUSED, "Refused: message is in the future");
+          throw new SignerError({code: SignerErrorCode.SLASHING_REFUSED}, "Refused: message is in the future");
         }
 
         const decision = decide(decoded);
         if (decision.result === RuleResult.refuse) {
-          throw new SignerError(SignerErrorCode.SLASHING_REFUSED, `Refused: ${decision.reason}`);
+          throw new SignerError({code: SignerErrorCode.SLASHING_REFUSED}, `Refused: ${decision.reason}`);
         }
         if (decision.result === RuleResult.allowNoWrite) {
           return {wrote: false};
@@ -157,7 +156,7 @@ export class StoreSlashingProtection implements SlashingProtection {
         this.logger?.debug("Slashing store compare-and-swap conflict", {key, attempt});
       }
       throw new SignerError(
-        SignerErrorCode.STORE_UNAVAILABLE,
+        {code: SignerErrorCode.STORE_UNAVAILABLE},
         `Slashing store compare-and-swap failed ${MAX_CAS_ATTEMPTS} times`
       );
     });
@@ -169,7 +168,7 @@ function decodeOrThrow<R>(codec: RecordCodec<R>, bytes: Uint8Array): R {
     return codec.decode(bytes);
   } catch (e) {
     if (e instanceof RecordDecodeError) {
-      throw new SignerError(SignerErrorCode.STORE_UNAVAILABLE, `Slashing record invalid: ${e.message}`);
+      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, `Slashing record invalid: ${e.message}`);
     }
     throw e;
   }

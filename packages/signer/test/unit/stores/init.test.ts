@@ -3,7 +3,7 @@ import {META_KEY, decodeMetaRecord} from "../../../src/slashing/records.js";
 import {initSlashingStore} from "../../../src/stores/init.js";
 import {SlashingStore} from "../../../src/stores/interface.js";
 import {MemorySlashingStore} from "../../../src/stores/memory.js";
-import {SignerErrorCode} from "../../../src/util/errors.ts";
+import {SignerErrorCode} from "../../../src/util/errors.js";
 import {root, utf8} from "../../utils/roots.js";
 
 describe("stores / initSlashingStore", () => {

@@ -4,7 +4,7 @@ import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {SlotTime} from "../../../src/clock.js";
 import {FUTURE_TOLERANCE_MS} from "../../../src/constants.js";
 import {SlotGuard, assertForkInRange, assertSlotGuard} from "../../../src/signing/guards.js";
-import {SignerErrorCode} from "../../../src/util/errors.ts";
+import {SignerErrorCode} from "../../../src/util/errors.js";
 
 describe("signing / guards", () => {
   const slotTime = new SlotTime(0, {SLOT_DURATION_MS: 12_000});

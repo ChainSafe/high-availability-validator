@@ -7,7 +7,7 @@ import {AttestedStatus} from "../../src/slashing/types.js";
 import {initSlashingStore} from "../../src/stores/init.js";
 import {MemoryHistoryStore, MemorySlashingStore} from "../../src/stores/memory.js";
 import {KeyScheme} from "../../src/types.js";
-import {SignerErrorCode} from "../../src/util/errors.ts";
+import {SignerErrorCode} from "../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../utils/defer.js";
 import {getMockLogger} from "../utils/logger.js";
 import {root, utf8} from "../utils/roots.js";

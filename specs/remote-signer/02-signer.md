@@ -114,8 +114,11 @@ enum SignerErrorCode {
   INTERNAL = "INTERNAL",
 }
 
-class SignerError extends Error {
-  code: SignerErrorCode;
+// Structured like LodestarError: `type` = code + metadata. Subclasses: TimeoutError, RecordDecodeError (both STORE_UNAVAILABLE).
+class SignerError<T extends {code: SignerErrorCode} = {code: SignerErrorCode}> extends Error {
+  type: T;
+  code: SignerErrorCode; // type.code
+  getMetadata(): Record<string, string | number | null>;
 }
 ```
 

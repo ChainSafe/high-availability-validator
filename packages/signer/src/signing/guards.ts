@@ -16,12 +16,12 @@ export function assertSlotGuard(guard: SlotGuard, slot: Slot, nowMs: number, slo
   switch (guard) {
     case SlotGuard.notFuture:
       if (slotTime.slotStartTimeMs(slot) > nowMs + FUTURE_TOLERANCE_MS) {
-        throw new SignerError(SignerErrorCode.BAD_REQUEST, "Slot is in the future");
+        throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Slot is in the future");
       }
       return;
     case SlotGuard.futureOnly:
       if (slot <= slotTime.slotAtTimeMs(nowMs)) {
-        throw new SignerError(SignerErrorCode.BAD_REQUEST, "Slot is not in the future");
+        throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Slot is not in the future");
       }
       return;
   }
@@ -36,6 +36,9 @@ export function assertForkInRange(config: ChainForkConfig, signingSlot: Slot, cu
   const current = config.getForkInfo(Math.max(currentSlot, 0));
   const previousSeq = config.forks[current.prevForkName].seq;
   if (config.getForkSeq(signingSlot) < previousSeq) {
-    throw new SignerError(SignerErrorCode.BAD_REQUEST, "Signing slot is in a fork older than the previous fork");
+    throw new SignerError(
+      {code: SignerErrorCode.BAD_REQUEST},
+      "Signing slot is in a fork older than the previous fork"
+    );
   }
 }

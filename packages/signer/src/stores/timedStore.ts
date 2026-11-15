@@ -22,10 +22,13 @@ export class TimedSlashingStore {
     try {
       read = await raceTimeout(this.store.get(key), this.timeoutMs);
     } catch (e) {
-      throw new SignerError(SignerErrorCode.STORE_UNAVAILABLE, "Slashing store get failed", {cause: e});
+      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Slashing store get failed", {cause: e});
     }
     if (typeof read?.serverTimeMs !== "number" || !Number.isFinite(read.serverTimeMs)) {
-      throw new SignerError(SignerErrorCode.STORE_UNAVAILABLE, "Slashing store returned an invalid server time");
+      throw new SignerError(
+        {code: SignerErrorCode.STORE_UNAVAILABLE},
+        "Slashing store returned an invalid server time"
+      );
     }
     this.onTimeSample?.(read.serverTimeMs);
     return read;
@@ -35,7 +38,7 @@ export class TimedSlashingStore {
     try {
       return await raceTimeout(this.store.put(key, value, expected), this.timeoutMs);
     } catch (e) {
-      throw new SignerError(SignerErrorCode.STORE_UNAVAILABLE, "Slashing store put failed", {cause: e});
+      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Slashing store put failed", {cause: e});
     }
   }
 }

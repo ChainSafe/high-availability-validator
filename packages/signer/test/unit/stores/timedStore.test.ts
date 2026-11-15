@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {MemorySlashingStore} from "../../../src/stores/memory.js";
 import {TimedSlashingStore} from "../../../src/stores/timedStore.js";
-import {SignerErrorCode} from "../../../src/util/errors.ts";
+import {SignerErrorCode} from "../../../src/util/errors.js";
 import {utf8} from "../../utils/roots.js";
 import {StubSlashingStore} from "../../utils/stubStore.js";
 

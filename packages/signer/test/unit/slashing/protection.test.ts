@@ -12,7 +12,7 @@ import {
 import {AttestedStatus} from "../../../src/slashing/types.js";
 import {MemorySlashingStore} from "../../../src/stores/memory.js";
 import {TimedSlashingStore} from "../../../src/stores/timedStore.js";
-import {SignerErrorCode} from "../../../src/util/errors.ts";
+import {SignerErrorCode} from "../../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {PUBKEY_A, PUBKEY_B, root, utf8} from "../../utils/roots.js";
 import {StubSlashingStore} from "../../utils/stubStore.js";

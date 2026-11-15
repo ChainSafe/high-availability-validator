@@ -94,12 +94,12 @@ export class StoreClock {
       await this.refreshing;
     } catch (e) {
       if (e instanceof SignerError && e.code === SignerErrorCode.STORE_UNAVAILABLE) throw e;
-      throw new SignerError(SignerErrorCode.STORE_UNAVAILABLE, "Store time refresh failed", {cause: e});
+      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store time refresh failed", {cause: e});
     }
 
     const refreshed = this.freshEstimate();
     if (refreshed === null) {
-      throw new SignerError(SignerErrorCode.STORE_UNAVAILABLE, "Store time refresh gave no sample");
+      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store time refresh gave no sample");
     }
     return refreshed;
   }

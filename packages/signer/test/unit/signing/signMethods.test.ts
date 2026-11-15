@@ -22,7 +22,7 @@ import {
 import {DomainType, Root, Slot, altair, bellatrix, gloas, heze, phase0, ssz} from "@lodestar/types";
 import {SignerCore} from "../../../src/signerCore.js";
 import {ForkInfo, KeyScheme, Signature} from "../../../src/types.js";
-import {SignerErrorCode} from "../../../src/util/errors.ts";
+import {SignerErrorCode} from "../../../src/util/errors.js";
 import {
   beaconConfig,
   forkInfoAt,

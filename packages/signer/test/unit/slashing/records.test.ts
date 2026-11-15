@@ -3,7 +3,6 @@ import {ATTESTATION_WINDOW, BLOCK_WINDOW} from "../../../src/constants.js";
 import {
   AttestationRecord,
   BlockRecord,
-  RecordDecodeError,
   attestationKey,
   attestationRecordHigh,
   blockKey,
@@ -15,6 +14,7 @@ import {
   encodeBlockRecord,
   encodeMetaRecord,
 } from "../../../src/slashing/records.js";
+import {RecordDecodeError} from "../../../src/util/errors.js";
 import {PUBKEY_A, fromUtf8, root, utf8} from "../../utils/roots.js";
 
 const ROOT_1_HEX = "0x" + "01".repeat(32);

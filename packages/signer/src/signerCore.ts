@@ -42,12 +42,12 @@ import {SignerMetrics} from "./metrics.js";
 import {SlotGuard, assertForkInRange, assertSlotGuard} from "./signing/guards.js";
 import {ZERO_HASH, computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
 import {StoreSlashingProtection} from "./slashing/protection.js";
-import {META_KEY, RecordDecodeError, decodeMetaRecord} from "./slashing/records.js";
+import {META_KEY, decodeMetaRecord} from "./slashing/records.js";
 import {AttestedStatus, SlashingProtection} from "./slashing/types.js";
 import {HistoryStore, SlashingStore} from "./stores/interface.js";
 import {TimedSlashingStore} from "./stores/timedStore.js";
 import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, Signer, SignerStatus} from "./types.js";
-import {SignerError, SignerErrorCode} from "./util/errors.js";
+import {RecordDecodeError, SignerError, SignerErrorCode} from "./util/errors.js";
 
 export interface SignerCoreOptions {
   network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
@@ -110,10 +110,10 @@ export class SignerCore implements Signer {
     const {network, logger} = opts;
     const storeTimeoutMs = opts.storeTimeoutMs ?? DEFAULT_STORE_TIMEOUT_MS;
     if (!Number.isFinite(storeTimeoutMs) || storeTimeoutMs <= 0) {
-      throw new SignerError(SignerErrorCode.INTERNAL, "storeTimeoutMs must be a positive number");
+      throw new SignerError({code: SignerErrorCode.INTERNAL}, "storeTimeoutMs must be a positive number");
     }
     if (network.genesisValidatorsRoot.length !== 32) {
-      throw new SignerError(SignerErrorCode.INTERNAL, "genesisValidatorsRoot must be 32 bytes");
+      throw new SignerError({code: SignerErrorCode.INTERNAL}, "genesisValidatorsRoot must be 32 bytes");
     }
 
     const config = createBeaconConfig(network.chainConfig, network.genesisValidatorsRoot);
@@ -129,7 +129,7 @@ export class SignerCore implements Signer {
           await verifyMeta(timedStore, network.genesisValidatorsRoot);
         } catch (e) {
           if (e instanceof SignerError && e.code !== SignerErrorCode.STORE_UNAVAILABLE) {
-            throw new SignerError(SignerErrorCode.STORE_UNAVAILABLE, e.message);
+            throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, e.message);
           }
           throw e;
         }
@@ -181,7 +181,7 @@ export class SignerCore implements Signer {
   addKey(key: KeyMaterial): PublicKeyInfo {
     this.assertOpen();
     if (key.scheme !== KeyScheme.bls12381) {
-      throw new SignerError(SignerErrorCode.BAD_REQUEST, "Unsupported key scheme");
+      throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Unsupported key scheme");
     }
     let secretKey: SecretKey;
     try {
@@ -189,7 +189,7 @@ export class SignerCore implements Signer {
       secretKey = SecretKey.fromBytes(key.secretKey);
     } catch {
       // Never include key material
-      throw new SignerError(SignerErrorCode.BAD_REQUEST, "Invalid secret key");
+      throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid secret key");
     }
     // Always derived, never taken from the caller (02 Keys)
     const pubkey = toPubkeyHex(secretKey.toPublicKey().toBytes(true));
@@ -452,7 +452,7 @@ export class SignerCore implements Signer {
       validate: () => {
         if (auth.data.length < 1 || auth.data.length > MAX_BUILDER_AUTH_DATA_SIZE) {
           throw new SignerError(
-            SignerErrorCode.BAD_REQUEST,
+            {code: SignerErrorCode.BAD_REQUEST},
             `Builder request auth data length must be 1..${MAX_BUILDER_AUTH_DATA_SIZE}`
           );
         }
@@ -514,7 +514,7 @@ export class SignerCore implements Signer {
       const secretKey = this.getSecretKey(pubkey);
       args.validate?.();
       if (!isBytes(args.forkVersion, 4)) {
-        throw new SignerError(SignerErrorCode.BAD_REQUEST, "Invalid fork version");
+        throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid fork version");
       }
       const domain = computeDomain(args.domainType, args.forkVersion, ZERO_HASH);
       const signingRoot = checkedSigningRoot(() => args.computeRoot(domain), args.claimedSigningRoot);
@@ -552,7 +552,7 @@ export class SignerCore implements Signer {
     const nowMs = this.clock.estimateNowMs();
     if (nowMs === null) {
       // `init` always records a first sample
-      throw new SignerError(SignerErrorCode.INTERNAL, "No store time sample");
+      throw new SignerError({code: SignerErrorCode.INTERNAL}, "No store time sample");
     }
     return nowMs;
   }
@@ -561,7 +561,7 @@ export class SignerCore implements Signer {
   private getSecretKey(pubkey: PubkeyHex): SecretKey {
     const secretKey = this.secretKeys.get(pubkey);
     if (secretKey === undefined) {
-      throw new SignerError(SignerErrorCode.KEY_NOT_FOUND, "Key not found");
+      throw new SignerError({code: SignerErrorCode.KEY_NOT_FOUND}, "Key not found");
     }
     return secretKey;
   }
@@ -569,7 +569,7 @@ export class SignerCore implements Signer {
   /** Run a request: reject when closed, track until settled, map unknown errors to INTERNAL */
   private track<T>(fn: () => Promise<T>): Promise<T> {
     if (this.closed) {
-      return Promise.reject(new SignerError(SignerErrorCode.INTERNAL, "Signer is closed"));
+      return Promise.reject(new SignerError({code: SignerErrorCode.INTERNAL}, "Signer is closed"));
     }
     const request = (async () => {
       try {
@@ -577,7 +577,7 @@ export class SignerCore implements Signer {
       } catch (e) {
         if (e instanceof SignerError) throw e;
         this.logger.error("Unexpected signer error", {}, e instanceof Error ? e : undefined);
-        throw new SignerError(SignerErrorCode.INTERNAL, "Internal error", {cause: e});
+        throw new SignerError({code: SignerErrorCode.INTERNAL}, "Internal error", {cause: e});
       }
     })();
     this.inFlight.add(request);
@@ -590,7 +590,7 @@ export class SignerCore implements Signer {
 
   private assertOpen(): void {
     if (this.closed) {
-      throw new SignerError(SignerErrorCode.INTERNAL, "Signer is closed");
+      throw new SignerError({code: SignerErrorCode.INTERNAL}, "Signer is closed");
     }
   }
 
@@ -641,10 +641,13 @@ function assertForkInfo(forkInfo: ForkInfo | undefined, domainType: DomainType, 
   const currentVersion = forkInfo?.fork?.currentVersion;
   const genesisValidatorsRoot = forkInfo?.genesisValidatorsRoot;
   if (!isBytes(currentVersion, 4) || !isBytes(genesisValidatorsRoot, 32)) {
-    throw new SignerError(SignerErrorCode.BAD_REQUEST, "Invalid fork info");
+    throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid fork info");
   }
   if (!byteArrayEquals(computeDomain(domainType, currentVersion, genesisValidatorsRoot), domain)) {
-    throw new SignerError(SignerErrorCode.BAD_REQUEST, "Fork info does not match the signer's network and fork");
+    throw new SignerError(
+      {code: SignerErrorCode.BAD_REQUEST},
+      "Fork info does not match the signer's network and fork"
+    );
   }
 }
 
@@ -654,10 +657,10 @@ function checkedSigningRoot(compute: () => Root, claimed: Root | undefined): Roo
   try {
     signingRoot = compute();
   } catch (e) {
-    throw new SignerError(SignerErrorCode.BAD_REQUEST, "Invalid message", {cause: e});
+    throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid message", {cause: e});
   }
   if (claimed !== undefined && !(isBytes(claimed, 32) && byteArrayEquals(claimed, signingRoot))) {
-    throw new SignerError(SignerErrorCode.BAD_REQUEST, "Signing root does not match");
+    throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Signing root does not match");
   }
   return signingRoot;
 }
@@ -666,25 +669,25 @@ function checkedSigningRoot(compute: () => Root, claimed: Root | undefined): Roo
 async function verifyMeta(store: TimedSlashingStore, genesisValidatorsRoot: Root): Promise<void> {
   const {record} = await store.get(META_KEY);
   if (record === null) {
-    throw new SignerError(SignerErrorCode.INTERNAL, "Store meta is absent; initialize the store first");
+    throw new SignerError({code: SignerErrorCode.INTERNAL}, "Store meta is absent; initialize the store first");
   }
   let meta: ReturnType<typeof decodeMetaRecord>;
   try {
     meta = decodeMetaRecord(record.value);
   } catch (e) {
     if (e instanceof RecordDecodeError) {
-      throw new SignerError(SignerErrorCode.STORE_UNAVAILABLE, `Store meta invalid: ${e.message}`);
+      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, `Store meta invalid: ${e.message}`);
     }
     throw e;
   }
   if (!byteArrayEquals(meta.genesisValidatorsRoot, genesisValidatorsRoot)) {
-    throw new SignerError(SignerErrorCode.INTERNAL, "Store meta is bound to a different genesisValidatorsRoot");
+    throw new SignerError({code: SignerErrorCode.INTERNAL}, "Store meta is bound to a different genesisValidatorsRoot");
   }
 }
 
 /** Non-negative safe integer, else BAD_REQUEST */
 export function assertUint(value: number, what: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
-    throw new SignerError(SignerErrorCode.BAD_REQUEST, `Invalid ${what}`);
+    throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, `Invalid ${what}`);
   }
 }

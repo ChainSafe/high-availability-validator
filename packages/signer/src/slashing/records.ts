@@ -2,6 +2,7 @@ import {Epoch, Root, Slot} from "@lodestar/types";
 import {fromHex, toRootHex} from "@lodestar/utils";
 import {ATTESTATION_WINDOW, BLOCK_WINDOW} from "../constants.js";
 import {PubkeyHex} from "../types.js";
+import {RecordDecodeError} from "../util/errors.js";
 
 // Record formats and JSON codec (03 "Keys and values").
 // Values are UTF-8 JSON; epochs and slots as decimal strings, roots as 0x-hex.
@@ -51,14 +52,6 @@ export interface AttestationRecord {
   lowerBound: AttestationLowerBound | null;
   /** Ascending by targetEpoch, unique targetEpoch, length <= ATTESTATION_WINDOW */
   entries: AttestationEntry[];
-}
-
-/** A stored record that fails to parse or violates its invariants */
-export class RecordDecodeError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "RecordDecodeError";
-  }
 }
 
 const textEncoder = new TextEncoder();

@@ -15,7 +15,7 @@ import {META_KEY, blockKey, encodeMetaRecord} from "../../../src/slashing/record
 import {HistoryStore} from "../../../src/stores/interface.js";
 import {MemoryHistoryStore} from "../../../src/stores/memory.js";
 import {KeyScheme} from "../../../src/types.js";
-import {SignerErrorCode} from "../../../src/util/errors.ts";
+import {SignerErrorCode} from "../../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {
   beaconConfig,

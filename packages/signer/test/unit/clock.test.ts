@@ -2,7 +2,7 @@ import {describe, expect, it, vi} from "vitest";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {SlotTime, StoreClock} from "../../src/clock.js";
 import {TIME_SAMPLE_MAX_AGE_MS} from "../../src/constants.js";
-import {SignerError, SignerErrorCode} from "../../src/util/errors.ts";
+import {SignerError, SignerErrorCode} from "../../src/util/errors.js";
 import {deferred} from "../utils/defer.js";
 
 describe("SlotTime", () => {
@@ -91,7 +91,7 @@ describe("StoreClock", () => {
   });
 
   it("refresh failure keeps a SignerError STORE_UNAVAILABLE as is", async () => {
-    const err = new SignerError(SignerErrorCode.STORE_UNAVAILABLE, "meta mismatch");
+    const err = new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "meta mismatch");
     const clock = new StoreClock({
       refresh: async () => {
         throw err;
