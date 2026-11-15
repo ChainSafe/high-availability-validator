@@ -94,7 +94,6 @@ export class HistoryLog {
     this.flushTimer = setInterval(() => void this.onFlush(), this.flushIntervalMs);
     if (this.retentionEpochs > 0) {
       this.pruneTimer = setInterval(() => void this.onPrune(), this.pruneIntervalMs);
-      unrefTimer(this.pruneTimer);
     }
   }
 
