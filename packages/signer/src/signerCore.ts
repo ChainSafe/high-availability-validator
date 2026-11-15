@@ -74,7 +74,7 @@ interface SignerCoreModules {
   slotTime: SlotTime;
   clock: StoreClock;
   slashing: SlashingProtection;
-  history: HistoryLog | null;
+  historyLog: HistoryLog | null;
   logger: Logger;
 }
 
@@ -87,7 +87,7 @@ export class SignerCore implements Signer {
   private readonly slotTime: SlotTime;
   private readonly clock: StoreClock;
   private readonly slashing: SlashingProtection;
-  private readonly history: HistoryLog | null;
+  private readonly historyLog: HistoryLog | null;
   private readonly logger: Logger;
 
   /** Held only here. Never logged, never serialized, never in errors. */
@@ -101,7 +101,7 @@ export class SignerCore implements Signer {
     this.slotTime = modules.slotTime;
     this.clock = modules.clock;
     this.slashing = modules.slashing;
-    this.history = modules.history;
+    this.historyLog = modules.historyLog;
     this.logger = modules.logger;
   }
 
@@ -147,9 +147,9 @@ export class SignerCore implements Signer {
       logger,
     });
 
-    let history: HistoryLog | null = null;
+    let historyLog: HistoryLog | null = null;
     if (opts.history !== undefined) {
-      history = new HistoryLog({
+      historyLog = new HistoryLog({
         store: opts.history.store,
         retentionDays: opts.history.retentionDays,
         genesisValidatorsRoot: network.genesisValidatorsRoot,
@@ -162,11 +162,11 @@ export class SignerCore implements Signer {
         logger,
         metrics: opts.metrics,
       });
-      history.start();
+      historyLog.start();
     }
 
-    logger.info("Signer initialized", {history: history !== null});
-    return new SignerCore({config, slotTime, clock, slashing, history, logger});
+    logger.info("Signer initialized", {history: historyLog !== null});
+    return new SignerCore({config, slotTime, clock, slashing, historyLog, logger});
   }
 
   /** Reject new calls, wait for in-flight calls, final history flush, stop timers. Does not close the stores. */
@@ -235,7 +235,7 @@ export class SignerCore implements Signer {
       );
       const {wrote} = await this.slashing.checkAndSetBlock(pubkey, slot, root);
       const signature = signRoot(secretKey, root);
-      if (wrote) this.history?.add({type: "block", pubkey, slot, signingRoot: root});
+      if (wrote) this.historyLog?.add({type: "block", pubkey, slot, signingRoot: root});
       return signature;
     });
   }
@@ -263,7 +263,7 @@ export class SignerCore implements Signer {
       );
       const {wrote} = await this.slashing.checkAndSetAttestation(pubkey, sourceEpoch, targetEpoch, root);
       const signature = signRoot(secretKey, root);
-      if (wrote) this.history?.add({type: "attestation", pubkey, sourceEpoch, targetEpoch, signingRoot: root});
+      if (wrote) this.historyLog?.add({type: "attestation", pubkey, sourceEpoch, targetEpoch, signingRoot: root});
       return signature;
     });
   }
@@ -598,7 +598,7 @@ export class SignerCore implements Signer {
   private async doClose(): Promise<void> {
     this.closed = true;
     await Promise.allSettled(Array.from(this.inFlight));
-    await this.history?.close();
+    await this.historyLog?.close();
     this.logger.info("Signer closed");
   }
 }
