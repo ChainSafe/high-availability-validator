@@ -60,8 +60,11 @@ export class HistoryLog {
 
   private buffer: HistoryEntry[] = [];
   private seq = 0;
-  /** Latest timer-started flush and prune, awaited by `close` */
+  /** Latest timer-started flush, awaited by `close`. Never replaced while that flush is running. */
   private flushing: Promise<void> | null = null;
+  /** True while an append is in flight. Only one flush runs at a time. */
+  private activeFlush = false;
+  /** Latest timer-started prune, awaited by `close` */
   private pruning: Promise<void> | null = null;
   private flushTimer: ReturnType<typeof setInterval> | null = null;
   private pruneTimer: ReturnType<typeof setInterval> | null = null;
@@ -101,7 +104,8 @@ export class HistoryLog {
       return;
     }
     this.flushTimer = setInterval(() => {
-      this.flushing = this.flush();
+      // A tick during a flush must not replace the promise `close` waits on
+      if (!this.activeFlush) this.flushing = this.flush();
     }, this.flushIntervalMs);
     if (this.retentionEpochs > 0) {
       this.pruneTimer = setInterval(() => {
@@ -146,19 +150,20 @@ export class HistoryLog {
     this.closed = true;
   }
 
-  /** Append the buffer as one segment. Never rejects. The buffer is taken synchronously, so concurrent calls never write an entry twice. */
+  /** Append the buffer as one segment. Never rejects. Only one flush runs at a time: a call during a flush is skipped. */
   private async flush(): Promise<void> {
-    if (this.buffer.length === 0) return;
+    if (this.activeFlush || this.buffer.length === 0) return;
     const epoch = this.currentEpoch();
     if (epoch === null) {
       this.logger.debug("History flush skipped, no store time yet");
       return;
     }
 
+    this.activeFlush = true;
     const entries = this.buffer;
     this.buffer = [];
-    const name = segmentName(epoch, this.instanceId, this.seq++);
     try {
+      const name = segmentName(epoch, this.instanceId, this.seq++);
       await raceTimeout(
         this.store.append(name, encodeSegment(this.genesisValidatorsRoot, entries)),
         this.storeTimeoutMs
@@ -169,6 +174,8 @@ export class HistoryLog {
       this.buffer = entries.concat(this.buffer);
       this.trim();
       this.logger.warn("History append failed, retrying at next flush", {entries: entries.length}, asError(e));
+    } finally {
+      this.activeFlush = false;
     }
   }
 

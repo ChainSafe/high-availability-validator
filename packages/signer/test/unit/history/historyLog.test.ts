@@ -217,6 +217,36 @@ describe("history / HistoryLog", () => {
     await historyLog["flush"]();
     expect(historyLog.size).toBe(1);
     expect(await segments()).toHaveLength(0);
+    // a skipped flush does not block later ones
+    epoch = 100;
+    await historyLog["flush"]();
+    expect(await segments()).toHaveLength(1);
+  });
+
+  it("a flush during a failing flush is skipped, keeping entries in order", async () => {
+    const gate = deferred<void>();
+    let fail = true;
+    const append = vi.fn(async (name: string, value: Uint8Array) => {
+      if (fail) {
+        await gate.promise;
+        throw Error("down");
+      }
+      await store.append(name, value);
+    });
+    historyLog = makeHistoryLog({store: {...wrap(store), append}});
+    historyLog.add(blockEntry(1));
+    historyLog.add(blockEntry(2));
+    const p1 = historyLog["flush"]();
+    historyLog.add(blockEntry(3));
+    historyLog.add(blockEntry(4));
+    const p2 = historyLog["flush"]();
+    gate.resolve();
+    await Promise.all([p1, p2]);
+    expect(append).toHaveBeenCalledTimes(1);
+    fail = false;
+    await historyLog["flush"]();
+    const segs = await segments();
+    expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual(["1", "2", "3", "4"]);
   });
 
   describe("close", () => {
@@ -258,6 +288,29 @@ describe("history / HistoryLog", () => {
       await closing;
       expect(append).toHaveBeenCalledTimes(2);
       expect(await segments()).toHaveLength(2);
+    });
+
+    it("waits for a flush that outlasted a timer tick", async () => {
+      const gate = deferred<void>();
+      const append = vi.fn(async (name: string, value: Uint8Array) => {
+        await gate.promise;
+        await store.append(name, value);
+      });
+      historyLog = makeHistoryLog({store: {...wrap(store), append}, storeTimeoutMs: 60_000});
+      historyLog.add(blockEntry(1));
+      historyLog.start();
+      // second tick fires while the first flush is still in flight
+      await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS * 2);
+      expect(append).toHaveBeenCalledTimes(1);
+      let closed = false;
+      const closing = historyLog.close().then(() => {
+        closed = true;
+      });
+      await flushMicrotasks();
+      expect(closed).toBe(false);
+      gate.resolve();
+      await closing;
+      expect(await segments()).toHaveLength(1);
     });
 
     it(`final flush is bounded by ${HISTORY_CLOSE_FLUSH_TIMEOUT_MS} ms`, async () => {
