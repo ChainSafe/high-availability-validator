@@ -8,7 +8,7 @@ import {HistoryLog, HistoryLogOptions} from "../../../src/history/historyLog.js"
 import {HistoryEntry, InterchangeV5, segmentName} from "../../../src/history/segment.js";
 import {HistoryStore} from "../../../src/stores/interface.js";
 import {MemoryHistoryStore} from "../../../src/stores/memory.js";
-import {deferred} from "../../utils/defer.js";
+import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {getMockLogger} from "../../utils/logger.js";
 import {PUBKEY_A, PUBKEY_B, fromUtf8, root, utf8} from "../../utils/roots.js";
 
@@ -163,7 +163,7 @@ describe("history / HistoryLog", () => {
     expect(log.size).toBe(3);
     expect(dropped).toHaveBeenCalledTimes(2);
     expect(dropped).toHaveBeenCalledWith(1);
-    await log.onFlush();
+    await log["flush"]();
     const segs = await segments();
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual(["3", "4", "5"]);
   });
@@ -183,19 +183,19 @@ describe("history / HistoryLog", () => {
     log.add(blockEntry(1));
     log.add(blockEntry(2));
     // append is in flight while two more entries arrive
-    const flushing = log.onFlush();
+    const flushing = log["flush"]();
     log.add(blockEntry(3));
     log.add(blockEntry(4));
     await flushing;
     expect(log.size).toBe(3);
     expect(dropped).toHaveBeenCalledWith(1);
     fail = false;
-    await log.onFlush();
+    await log["flush"]();
     const segs = await segments();
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual(["2", "3", "4"]);
   });
 
-  it("concurrent flush calls share one append", async () => {
+  it("concurrent flush calls write each entry once", async () => {
     const gate = deferred<void>();
     const append = vi.fn(async (name: string, value: Uint8Array) => {
       await gate.promise;
@@ -203,8 +203,8 @@ describe("history / HistoryLog", () => {
     });
     log = makeLog({store: {...wrap(store), append}});
     log.add(blockEntry(1));
-    const p1 = log.onFlush();
-    const p2 = log.onFlush();
+    const p1 = log["flush"]();
+    const p2 = log["flush"]();
     gate.resolve();
     await Promise.all([p1, p2]);
     expect(append).toHaveBeenCalledTimes(1);
@@ -214,7 +214,7 @@ describe("history / HistoryLog", () => {
     epoch = null;
     log = makeLog();
     log.add(blockEntry(1));
-    await log.onFlush();
+    await log["flush"]();
     expect(log.size).toBe(1);
     expect(await segments()).toHaveLength(0);
   });
@@ -244,11 +244,18 @@ describe("history / HistoryLog", () => {
       });
       log = makeLog({store: {...wrap(store), append}});
       log.add(blockEntry(1));
-      const flushing = log.onFlush();
+      log.start();
+      await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
+      expect(append).toHaveBeenCalledTimes(1);
       log.add(blockEntry(2));
-      const closing = log.close();
+      let closed = false;
+      const closing = log.close().then(() => {
+        closed = true;
+      });
+      await flushMicrotasks();
+      expect(closed).toBe(false);
       gate.resolve();
-      await Promise.all([flushing, closing]);
+      await closing;
       expect(append).toHaveBeenCalledTimes(2);
       expect(await segments()).toHaveLength(2);
     });
@@ -288,7 +295,7 @@ describe("history / HistoryLog", () => {
       log = makeLog({retentionDays: 0});
       log.start();
       expect(vi.getTimerCount()).toBe(1);
-      await log.onPrune();
+      await log["prune"]();
       expect(await Array.fromAsync(store.list())).toHaveLength(3);
     });
 
@@ -315,7 +322,7 @@ describe("history / HistoryLog", () => {
       // 0.01 day = 864 s = 2.25 epochs → 3 epochs; min epoch 997
       await seed([996, 997]);
       log = makeLog({retentionDays: 0.01});
-      await log.onPrune();
+      await log["prune"]();
       expect(await Array.fromAsync(store.list())).toEqual([segmentName(997, "aaaaaaaaaaaaaaaa", 1)]);
     });
 
@@ -333,7 +340,7 @@ describe("history / HistoryLog", () => {
         },
       };
       log = makeLog({store: listing, retentionDays: 1});
-      await log.onPrune();
+      await log["prune"]();
       expect(seen).toHaveLength(3);
       expect(await Array.fromAsync(store.list())).toHaveLength(2);
     });
@@ -343,7 +350,7 @@ describe("history / HistoryLog", () => {
       await store.append("history/README", utf8("x"));
       await seed([1]);
       log = makeLog({retentionDays: 1});
-      await log.onPrune();
+      await log["prune"]();
       expect(await Array.fromAsync(store.list())).toEqual(["history/README"]);
     });
 
@@ -357,7 +364,7 @@ describe("history / HistoryLog", () => {
       epoch = 1000;
       await seed([1]);
       log = makeLog({store: failing, retentionDays: 1});
-      await expect(log.onPrune()).resolves.toBeUndefined();
+      await expect(log["prune"]()).resolves.toBeUndefined();
       expect(logger.warn).toHaveBeenCalled();
     });
   });

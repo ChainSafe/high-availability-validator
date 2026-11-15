@@ -60,6 +60,7 @@ export class HistoryLog {
 
   private buffer: HistoryEntry[] = [];
   private seq = 0;
+  /** Latest timer-started flush and prune, awaited by `close` */
   private flushing: Promise<void> | null = null;
   private pruning: Promise<void> | null = null;
   private flushTimer: ReturnType<typeof setInterval> | null = null;
@@ -99,9 +100,13 @@ export class HistoryLog {
       this.logger.warn("History start ignored, already started or closed");
       return;
     }
-    this.flushTimer = setInterval(() => void this.onFlush(), this.flushIntervalMs);
+    this.flushTimer = setInterval(() => {
+      this.flushing = this.flush();
+    }, this.flushIntervalMs);
     if (this.retentionEpochs > 0) {
-      this.pruneTimer = setInterval(() => void this.onPrune(), this.pruneIntervalMs);
+      this.pruneTimer = setInterval(() => {
+        this.pruning = this.prune();
+      }, this.pruneIntervalMs);
     }
   }
 
@@ -115,23 +120,6 @@ export class HistoryLog {
     this.trim();
   }
 
-  /** Append the buffer as one segment. Never rejects. Concurrent calls share the in-flight flush. */
-  onFlush(): Promise<void> {
-    this.flushing ??= this.flush().finally(() => {
-      this.flushing = null;
-    });
-    return this.flushing;
-  }
-
-  /** Remove segments older than the retention. Never rejects. */
-  onPrune(): Promise<void> {
-    if (this.retentionEpochs === 0) return Promise.resolve();
-    this.pruning ??= this.prune().finally(() => {
-      this.pruning = null;
-    });
-    return this.pruning;
-  }
-
   /** Stop timers, wait for in-flight work, one final flush. Bounded by the close timeout. Never rejects. */
   async close(): Promise<void> {
     if (this.closed) return;
@@ -143,7 +131,7 @@ export class HistoryLog {
 
     const finalFlush = async (): Promise<void> => {
       await this.flushing;
-      await this.onFlush();
+      await this.flush();
       await this.pruning;
     };
     try {
@@ -158,6 +146,7 @@ export class HistoryLog {
     this.closed = true;
   }
 
+  /** Append the buffer as one segment. Never rejects. The buffer is taken synchronously, so concurrent calls never write an entry twice. */
   private async flush(): Promise<void> {
     if (this.buffer.length === 0) return;
     const epoch = this.currentEpoch();
@@ -183,7 +172,9 @@ export class HistoryLog {
     }
   }
 
+  /** Remove segments older than the retention. Never rejects. */
   private async prune(): Promise<void> {
+    if (this.retentionEpochs === 0) return;
     const epoch = this.currentEpoch();
     if (epoch === null) return;
     const minEpoch = epoch - this.retentionEpochs;
