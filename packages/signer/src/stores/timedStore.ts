@@ -1,5 +1,5 @@
 import {Logger} from "@lodestar/utils";
-import {SignerError, SignerErrorCode} from "../util/errors.js";
+import {SignerError, SignerErrorCode, asError} from "../util/errors.js";
 import {raceTimeout} from "../util/timers.js";
 import {SlashingStore, StoreRead, Version} from "./interface.js";
 
@@ -24,7 +24,7 @@ export class TimedSlashingStore {
     try {
       read = await raceTimeout(this.store.get(key), this.timeoutMs);
     } catch (e) {
-      this.logger.warn("Slashing store get failed", {key}, e instanceof Error ? e : undefined);
+      this.logger.warn("Slashing store get failed", {key}, asError(e));
       throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Slashing store get failed", {cause: e});
     }
     if (typeof read?.serverTimeMs !== "number" || !Number.isFinite(read.serverTimeMs)) {
@@ -41,7 +41,7 @@ export class TimedSlashingStore {
     try {
       return await raceTimeout(this.store.put(key, value, expected), this.timeoutMs);
     } catch (e) {
-      this.logger.warn("Slashing store put failed", {key}, e instanceof Error ? e : undefined);
+      this.logger.warn("Slashing store put failed", {key}, asError(e));
       throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Slashing store put failed", {cause: e});
     }
   }

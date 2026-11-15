@@ -47,7 +47,7 @@ import {AttestedStatus, SlashingProtection} from "./slashing/types.js";
 import {HistoryStore, SlashingStore} from "./stores/interface.js";
 import {TimedSlashingStore} from "./stores/timedStore.js";
 import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, Signer, SignerStatus} from "./types.js";
-import {RecordDecodeError, SignerError, SignerErrorCode} from "./util/errors.js";
+import {RecordDecodeError, SignerError, SignerErrorCode, asError} from "./util/errors.js";
 
 export interface SignerCoreOptions {
   network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
@@ -577,7 +577,7 @@ export class SignerCore implements Signer {
         return await fn();
       } catch (e) {
         if (e instanceof SignerError) throw e;
-        this.logger.error("Unexpected signer error", {}, e instanceof Error ? e : undefined);
+        this.logger.error("Unexpected signer error", {}, asError(e));
         throw new SignerError({code: SignerErrorCode.INTERNAL}, "Internal error", {cause: e});
       }
     })();

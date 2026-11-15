@@ -3,7 +3,7 @@ import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Slot} from "@lodestar/types";
 import {Logger} from "@lodestar/utils";
 import {TIME_SAMPLE_MAX_AGE_MS} from "./constants.js";
-import {SignerError, SignerErrorCode} from "./util/errors.js";
+import {SignerError, SignerErrorCode, asError} from "./util/errors.js";
 
 /** Monotonic milliseconds, e.g. `performance.now()`. Never wall-clock. */
 export type MonotonicNowMs = () => number;
@@ -98,7 +98,7 @@ export class StoreClock {
       });
       await this.refreshing;
     } catch (e) {
-      this.logger.warn("Store time refresh failed", {}, e instanceof Error ? e : undefined);
+      this.logger.warn("Store time refresh failed", {}, asError(e));
       if (e instanceof SignerError && e.code === SignerErrorCode.STORE_UNAVAILABLE) throw e;
       throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store time refresh failed", {cause: e});
     }
