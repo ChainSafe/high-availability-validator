@@ -47,6 +47,8 @@
     "validator",
     "blockchain"
   ],
-  "dependencies": {},
+  "dependencies": {
+    "@lodestar/logger": "catalog:"
+  },
   "devDependencies": {}
 }

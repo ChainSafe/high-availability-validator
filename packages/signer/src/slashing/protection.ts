@@ -34,7 +34,7 @@ export interface StoreSlashingProtectionOptions {
   store: TimedSlashingStore;
   /** Start time of `slot` in unix ms, from the network config */
   slotStartTimeMs: (slot: Slot) => number;
-  logger?: Logger;
+  logger: Logger;
 }
 
 interface RecordCodec<R> {
@@ -65,7 +65,7 @@ const attestationCodec: RecordCodec<AttestationRecord> = {
 export class StoreSlashingProtection implements SlashingProtection {
   private readonly store: TimedSlashingStore;
   private readonly slotStartTimeMs: (slot: Slot) => number;
-  private readonly logger?: Logger;
+  private readonly logger: Logger;
   private readonly lock = new KeyedLock();
   /** Highest slot / target epoch this signer has read or written, per record key */
   private readonly floors = new Map<string, number>();
@@ -123,7 +123,7 @@ export class StoreSlashingProtection implements SlashingProtection {
         const high = codec.high(decoded);
         const floor = this.floors.get(key);
         if (floor !== undefined && (high === null || high < floor)) {
-          this.logger?.error("Slashing store rollback detected", {floor, high});
+          this.logger.error("Slashing store rollback detected", {floor, high});
           throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Slashing store rollback detected");
         }
         if (high !== null) {
@@ -153,7 +153,7 @@ export class StoreSlashingProtection implements SlashingProtection {
           return {wrote: true};
         }
         // Lost the compare-and-swap race: re-read and re-evaluate
-        this.logger?.debug("Slashing store compare-and-swap conflict", {key, attempt});
+        this.logger.debug("Slashing store compare-and-swap conflict", {key, attempt});
       }
       throw new SignerError(
         {code: SignerErrorCode.STORE_UNAVAILABLE},

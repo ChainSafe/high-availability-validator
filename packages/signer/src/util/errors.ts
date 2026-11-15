@@ -32,6 +32,10 @@ export class SignerError<T extends SignerErrorType = SignerErrorType> extends Er
   }
 }
 
+export function asError(e: unknown): Error {
+  return e instanceof Error ? e : new Error(String(e));
+}
+
 export function isSignerError(e: unknown): e is SignerError {
   return e instanceof SignerError;
 }

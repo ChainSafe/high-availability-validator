@@ -122,6 +122,7 @@ export class SignerCore implements Signer {
     // The clock refreshes by reading `meta`; the store reports every read as a time sample.
     let timedStore: TimedSlashingStore | null = null;
     const clock = new StoreClock({
+      logger,
       monotonicNowMs: internal.monotonicNowMs,
       refresh: async () => {
         if (timedStore === null) throw Error("Store not ready");
@@ -135,7 +136,7 @@ export class SignerCore implements Signer {
         }
       },
     });
-    timedStore = new TimedSlashingStore(opts.store, storeTimeoutMs, (t) => clock.recordSample(t));
+    timedStore = new TimedSlashingStore(opts.store, storeTimeoutMs, logger, (t) => clock.recordSample(t));
 
     // First time sample
     await verifyMeta(timedStore, network.genesisValidatorsRoot);

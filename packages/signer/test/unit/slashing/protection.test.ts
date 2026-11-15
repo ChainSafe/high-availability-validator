@@ -14,6 +14,7 @@ import {MemorySlashingStore} from "../../../src/stores/memory.js";
 import {TimedSlashingStore} from "../../../src/stores/timedStore.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
+import {getMockLogger} from "../../utils/logger.js";
 import {PUBKEY_A, PUBKEY_B, root, utf8} from "../../utils/roots.js";
 import {StubSlashingStore} from "../../utils/stubStore.js";
 
@@ -29,7 +30,8 @@ describe("slashing / StoreSlashingProtection", () => {
 
   function makeProtection(store: StubSlashingStore | MemorySlashingStore = stub): StoreSlashingProtection {
     return new StoreSlashingProtection({
-      store: new TimedSlashingStore(store, TIMEOUT_MS),
+      store: new TimedSlashingStore(store, TIMEOUT_MS, getMockLogger()),
+      logger: getMockLogger(),
       slotStartTimeMs: (slot) => slot * SLOT_MS,
     });
   }

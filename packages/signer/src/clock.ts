@@ -1,6 +1,7 @@
 import {ChainConfig} from "@lodestar/config";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Slot} from "@lodestar/types";
+import {Logger} from "@lodestar/utils";
 import {TIME_SAMPLE_MAX_AGE_MS} from "./constants.js";
 import {SignerError, SignerErrorCode} from "./util/errors.js";
 
@@ -42,6 +43,7 @@ export class SlotTime {
 }
 
 export interface StoreClockOptions {
+  logger: Logger;
   /** Reads the store once so that a new time sample is recorded. Rejects on failure. */
   refresh: () => Promise<void>;
   /** Optional, internal test seam. Default `performance.now`. */
@@ -55,6 +57,7 @@ export interface StoreClockOptions {
  * Wall-clock time comes only from store `serverTimeMs`, never from the local clock.
  */
 export class StoreClock {
+  private readonly logger: Logger;
   private readonly refreshFn: () => Promise<void>;
   private readonly monotonicNowMs: MonotonicNowMs;
   private readonly maxSampleAgeMs: number;
@@ -62,6 +65,7 @@ export class StoreClock {
   private refreshing: Promise<void> | null = null;
 
   constructor(opts: StoreClockOptions) {
+    this.logger = opts.logger;
     this.refreshFn = opts.refresh;
     this.monotonicNowMs = opts.monotonicNowMs ?? (() => performance.now());
     this.maxSampleAgeMs = opts.maxSampleAgeMs ?? TIME_SAMPLE_MAX_AGE_MS;
@@ -86,6 +90,7 @@ export class StoreClock {
     const fresh = this.freshEstimate();
     if (fresh !== null) return fresh;
 
+    this.logger.debug("Store time sample stale, refreshing");
     try {
       // Concurrent callers share one refresh
       this.refreshing ??= this.refreshFn().finally(() => {
@@ -93,6 +98,7 @@ export class StoreClock {
       });
       await this.refreshing;
     } catch (e) {
+      this.logger.warn("Store time refresh failed", {}, e instanceof Error ? e : undefined);
       if (e instanceof SignerError && e.code === SignerErrorCode.STORE_UNAVAILABLE) throw e;
       throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store time refresh failed", {cause: e});
     }

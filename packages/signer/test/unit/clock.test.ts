@@ -4,6 +4,7 @@ import {SlotTime, StoreClock} from "../../src/clock.js";
 import {TIME_SAMPLE_MAX_AGE_MS} from "../../src/constants.js";
 import {SignerError, SignerErrorCode} from "../../src/util/errors.js";
 import {deferred} from "../utils/defer.js";
+import {getMockLogger} from "../utils/logger.js";
 
 describe("SlotTime", () => {
   const st = new SlotTime(1000, {SLOT_DURATION_MS: 12_000});
@@ -30,7 +31,7 @@ describe("SlotTime", () => {
 describe("StoreClock", () => {
   function setup(refresh: () => Promise<void> = async () => {}) {
     let mono = 0;
-    const clock = new StoreClock({refresh: vi.fn(refresh), monotonicNowMs: () => mono});
+    const clock = new StoreClock({logger: getMockLogger(), refresh: vi.fn(refresh), monotonicNowMs: () => mono});
     return {
       clock,
       advance: (ms: number) => {
@@ -51,7 +52,7 @@ describe("StoreClock", () => {
   it("uses the sample without refresh up to exactly the max age", async () => {
     const refresh = vi.fn(async () => {});
     let mono = 0;
-    const clock = new StoreClock({refresh, monotonicNowMs: () => mono});
+    const clock = new StoreClock({logger: getMockLogger(), refresh, monotonicNowMs: () => mono});
     clock.recordSample(1000);
     mono = TIME_SAMPLE_MAX_AGE_MS;
     await expect(clock.nowMs()).resolves.toBe(1000 + TIME_SAMPLE_MAX_AGE_MS);
@@ -64,7 +65,7 @@ describe("StoreClock", () => {
     const refresh = vi.fn(async () => {
       clock?.recordSample(99_000);
     });
-    clock = new StoreClock({refresh, monotonicNowMs: () => mono});
+    clock = new StoreClock({logger: getMockLogger(), refresh, monotonicNowMs: () => mono});
     clock.recordSample(1000);
     mono = TIME_SAMPLE_MAX_AGE_MS + 1;
     await expect(clock.nowMs()).resolves.toBe(99_000);
@@ -76,12 +77,13 @@ describe("StoreClock", () => {
     const refresh = vi.fn(async () => {
       clock?.recordSample(7);
     });
-    clock = new StoreClock({refresh, monotonicNowMs: () => 0});
+    clock = new StoreClock({logger: getMockLogger(), refresh, monotonicNowMs: () => 0});
     await expect(clock.nowMs()).resolves.toBe(7);
   });
 
   it("refresh failure → STORE_UNAVAILABLE", async () => {
     const clock = new StoreClock({
+      logger: getMockLogger(),
       refresh: async () => {
         throw Error("down");
       },
@@ -93,6 +95,7 @@ describe("StoreClock", () => {
   it("refresh failure keeps a SignerError STORE_UNAVAILABLE as is", async () => {
     const err = new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "meta mismatch");
     const clock = new StoreClock({
+      logger: getMockLogger(),
       refresh: async () => {
         throw err;
       },
@@ -102,7 +105,7 @@ describe("StoreClock", () => {
   });
 
   it("refresh that records no sample → STORE_UNAVAILABLE", async () => {
-    const clock = new StoreClock({refresh: async () => {}, monotonicNowMs: () => 0});
+    const clock = new StoreClock({logger: getMockLogger(), refresh: async () => {}, monotonicNowMs: () => 0});
     await expect(clock.nowMs()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
   });
 
@@ -113,7 +116,7 @@ describe("StoreClock", () => {
       await gate.promise;
       clock?.recordSample(1);
     });
-    clock = new StoreClock({refresh, monotonicNowMs: () => 0});
+    clock = new StoreClock({logger: getMockLogger(), refresh, monotonicNowMs: () => 0});
     const p1 = clock.nowMs();
     const p2 = clock.nowMs();
     gate.resolve();

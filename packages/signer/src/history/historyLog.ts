@@ -8,6 +8,7 @@ import {
 } from "../constants.js";
 import {SignerMetrics} from "../metrics.js";
 import {HistoryStore} from "../stores/interface.js";
+import {asError} from "../util/errors.js";
 import {raceTimeout} from "../util/timers.js";
 import {HistoryEntry, encodeSegment, parseSegmentEpoch, segmentName} from "./segment.js";
 
@@ -87,18 +88,21 @@ export class HistoryLog {
     this.closeFlushTimeoutMs = opts.closeFlushTimeoutMs ?? HISTORY_CLOSE_FLUSH_TIMEOUT_MS;
   }
 
+  /** Number of buffered entries */
+  get size(): number {
+    return this.buffer.length;
+  }
+
   /** Start the flush timer and, if `retentionDays > 0`, the prune timer */
   start(): void {
-    if (this.closed || this.flushTimer !== null) return;
+    if (this.closed || this.flushTimer !== null) {
+      this.logger.warn("History start ignored, already started or closed");
+      return;
+    }
     this.flushTimer = setInterval(() => void this.onFlush(), this.flushIntervalMs);
     if (this.retentionEpochs > 0) {
       this.pruneTimer = setInterval(() => void this.onPrune(), this.pruneIntervalMs);
     }
-  }
-
-  /** Number of buffered entries */
-  get size(): number {
-    return this.buffer.length;
   }
 
   /** Buffer one entry. Only for `allow, write` results with a successful `put`. */
@@ -131,10 +135,10 @@ export class HistoryLog {
   /** Stop timers, wait for in-flight work, one final flush. Bounded by the close timeout. Never rejects. */
   async close(): Promise<void> {
     if (this.closed) return;
-    this.closed = true;
+
     if (this.flushTimer !== null) clearInterval(this.flushTimer);
-    if (this.pruneTimer !== null) clearInterval(this.pruneTimer);
     this.flushTimer = null;
+    if (this.pruneTimer !== null) clearInterval(this.pruneTimer);
     this.pruneTimer = null;
 
     const finalFlush = async (): Promise<void> => {
@@ -150,6 +154,8 @@ export class HistoryLog {
     if (this.buffer.length > 0) {
       this.logger.warn("History entries not flushed on close", {count: this.buffer.length});
     }
+
+    this.closed = true;
   }
 
   private async flush(): Promise<void> {
@@ -212,8 +218,4 @@ export class HistoryLog {
       this.metrics?.historyDroppedTotal.inc(excess);
     }
   }
-}
-
-function asError(e: unknown): Error {
-  return e instanceof Error ? e : new Error(String(e));
 }
