@@ -1,5 +1,5 @@
-import {SignerError, SignerErrorCode} from "../errors.js";
-import {raceTimeout} from "../util/timeout.js";
+import {SignerError, SignerErrorCode} from "../util/errors.js";
+import {raceTimeout} from "../util/timers.js";
 import {SlashingStore, StoreRead, Version} from "./interface.js";
 
 export type TimeSampleListener = (serverTimeMs: number) => void;

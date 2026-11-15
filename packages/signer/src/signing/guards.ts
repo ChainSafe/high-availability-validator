@@ -2,7 +2,7 @@ import {ChainForkConfig} from "@lodestar/config";
 import {Slot} from "@lodestar/types";
 import {SlotTime} from "../clock.js";
 import {FUTURE_TOLERANCE_MS} from "../constants.js";
-import {SignerError, SignerErrorCode} from "../errors.js";
+import {SignerError, SignerErrorCode} from "../util/errors.js";
 
 export enum SlotGuard {
   /** Refuse if `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS` */

@@ -1,7 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {FUTURE_TOLERANCE_MS, MAX_CAS_ATTEMPTS} from "../../../src/constants.js";
-import {SignerErrorCode} from "../../../src/errors.js";
 import {StoreSlashingProtection} from "../../../src/slashing/protection.js";
 import {
   attestationKey,
@@ -13,6 +12,7 @@ import {
 import {AttestedStatus} from "../../../src/slashing/types.js";
 import {MemorySlashingStore} from "../../../src/stores/memory.js";
 import {TimedSlashingStore} from "../../../src/stores/timedStore.js";
+import {SignerErrorCode} from "../../../src/util/errors.ts";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {PUBKEY_A, PUBKEY_B, root, utf8} from "../../utils/roots.js";
 import {StubSlashingStore} from "../../utils/stubStore.js";

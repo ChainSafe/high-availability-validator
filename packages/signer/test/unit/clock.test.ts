@@ -2,7 +2,7 @@ import {describe, expect, it, vi} from "vitest";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {SlotTime, StoreClock} from "../../src/clock.js";
 import {TIME_SAMPLE_MAX_AGE_MS} from "../../src/constants.js";
-import {SignerError, SignerErrorCode} from "../../src/errors.js";
+import {SignerError, SignerErrorCode} from "../../src/util/errors.ts";
 import {deferred} from "../utils/defer.js";
 
 describe("SlotTime", () => {

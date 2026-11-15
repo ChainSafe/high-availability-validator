@@ -10,12 +10,12 @@ import {
 } from "@lodestar/params";
 import {gloas, phase0, ssz} from "@lodestar/types";
 import {FUTURE_TOLERANCE_MS, TIME_SAMPLE_MAX_AGE_MS} from "../../../src/constants.js";
-import {SignerErrorCode} from "../../../src/errors.js";
 import {InterchangeV5} from "../../../src/history/segment.js";
 import {META_KEY, blockKey, encodeMetaRecord} from "../../../src/slashing/records.js";
 import {HistoryStore} from "../../../src/stores/interface.js";
 import {MemoryHistoryStore} from "../../../src/stores/memory.js";
 import {KeyScheme} from "../../../src/types.js";
+import {SignerErrorCode} from "../../../src/util/errors.ts";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {
   beaconConfig,

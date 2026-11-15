@@ -2,7 +2,7 @@ import {ChainConfig} from "@lodestar/config";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Slot} from "@lodestar/types";
 import {TIME_SAMPLE_MAX_AGE_MS} from "./constants.js";
-import {SignerError, SignerErrorCode} from "./errors.js";
+import {SignerError, SignerErrorCode} from "./util/errors.js";
 
 /** Monotonic milliseconds, e.g. `performance.now()`. Never wall-clock. */
 export type MonotonicNowMs = () => number;

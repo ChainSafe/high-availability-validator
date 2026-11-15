@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {SignerError, SignerErrorCode, isSignerError} from "../../src/errors.js";
+import {SignerError, SignerErrorCode, isSignerError} from "../../src/util/errors.ts";
 
 describe("SignerError", () => {
   it("carries a code and a message", () => {

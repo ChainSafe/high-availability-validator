@@ -56,7 +56,7 @@ describe("history / HistoryLog", () => {
   });
 
   afterEach(async () => {
-    await log?.close();
+    await log?.onClose();
     vi.useRealTimers();
   });
 
@@ -163,7 +163,7 @@ describe("history / HistoryLog", () => {
     expect(log.size).toBe(3);
     expect(dropped).toHaveBeenCalledTimes(2);
     expect(dropped).toHaveBeenCalledWith(1);
-    await log.flush();
+    await log.onFlush();
     const segs = await segments();
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual(["3", "4", "5"]);
   });
@@ -183,14 +183,14 @@ describe("history / HistoryLog", () => {
     log.add(blockEntry(1));
     log.add(blockEntry(2));
     // append is in flight while two more entries arrive
-    const flushing = log.flush();
+    const flushing = log.onFlush();
     log.add(blockEntry(3));
     log.add(blockEntry(4));
     await flushing;
     expect(log.size).toBe(3);
     expect(dropped).toHaveBeenCalledWith(1);
     fail = false;
-    await log.flush();
+    await log.onFlush();
     const segs = await segments();
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual(["2", "3", "4"]);
   });
@@ -203,8 +203,8 @@ describe("history / HistoryLog", () => {
     });
     log = makeLog({store: {...wrap(store), append}});
     log.add(blockEntry(1));
-    const p1 = log.flush();
-    const p2 = log.flush();
+    const p1 = log.onFlush();
+    const p2 = log.onFlush();
     gate.resolve();
     await Promise.all([p1, p2]);
     expect(append).toHaveBeenCalledTimes(1);
@@ -214,7 +214,7 @@ describe("history / HistoryLog", () => {
     epoch = null;
     log = makeLog();
     log.add(blockEntry(1));
-    await log.flush();
+    await log.onFlush();
     expect(log.size).toBe(1);
     expect(await segments()).toHaveLength(0);
   });
@@ -224,7 +224,7 @@ describe("history / HistoryLog", () => {
       log = makeLog();
       log.start();
       log.add(blockEntry(1));
-      await log.close();
+      await log.onClose();
       expect(await segments()).toHaveLength(1);
       expect(vi.getTimerCount()).toBe(0);
       // adds after close are ignored
@@ -244,9 +244,9 @@ describe("history / HistoryLog", () => {
       });
       log = makeLog({store: {...wrap(store), append}});
       log.add(blockEntry(1));
-      const flushing = log.flush();
+      const flushing = log.onFlush();
       log.add(blockEntry(2));
-      const closing = log.close();
+      const closing = log.onClose();
       gate.resolve();
       await Promise.all([flushing, closing]);
       expect(append).toHaveBeenCalledTimes(2);
@@ -258,7 +258,7 @@ describe("history / HistoryLog", () => {
       log = makeLog({store: hanging, storeTimeoutMs: 60_000});
       log.add(blockEntry(1));
       let closed = false;
-      const closing = log.close().then(() => {
+      const closing = log.onClose().then(() => {
         closed = true;
       });
       await vi.advanceTimersByTimeAsync(HISTORY_CLOSE_FLUSH_TIMEOUT_MS - 1);
@@ -272,7 +272,7 @@ describe("history / HistoryLog", () => {
     it("is idempotent", async () => {
       log = makeLog();
       log.add(blockEntry(1));
-      await Promise.all([log.close(), log.close()]);
+      await Promise.all([log.onClose(), log.onClose()]);
       expect(await segments()).toHaveLength(1);
     });
   });
@@ -288,7 +288,7 @@ describe("history / HistoryLog", () => {
       log = makeLog({retentionDays: 0});
       log.start();
       expect(vi.getTimerCount()).toBe(1);
-      await log.prune();
+      await log.onPrune();
       expect(await Array.fromAsync(store.list())).toHaveLength(3);
     });
 
@@ -315,7 +315,7 @@ describe("history / HistoryLog", () => {
       // 0.01 day = 864 s = 2.25 epochs → 3 epochs; min epoch 997
       await seed([996, 997]);
       log = makeLog({retentionDays: 0.01});
-      await log.prune();
+      await log.onPrune();
       expect(await Array.fromAsync(store.list())).toEqual([segmentName(997, "aaaaaaaaaaaaaaaa", 1)]);
     });
 
@@ -333,7 +333,7 @@ describe("history / HistoryLog", () => {
         },
       };
       log = makeLog({store: listing, retentionDays: 1});
-      await log.prune();
+      await log.onPrune();
       expect(seen).toHaveLength(3);
       expect(await Array.fromAsync(store.list())).toHaveLength(2);
     });
@@ -343,7 +343,7 @@ describe("history / HistoryLog", () => {
       await store.append("history/README", utf8("x"));
       await seed([1]);
       log = makeLog({retentionDays: 1});
-      await log.prune();
+      await log.onPrune();
       expect(await Array.fromAsync(store.list())).toEqual(["history/README"]);
     });
 
@@ -357,7 +357,7 @@ describe("history / HistoryLog", () => {
       epoch = 1000;
       await seed([1]);
       log = makeLog({store: failing, retentionDays: 1});
-      await expect(log.prune()).resolves.toBeUndefined();
+      await expect(log.onPrune()).resolves.toBeUndefined();
       expect(logger.warn).toHaveBeenCalled();
     });
   });

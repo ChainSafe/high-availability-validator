@@ -2,9 +2,9 @@ import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {Logger} from "@lodestar/utils";
 import {FUTURE_TOLERANCE_MS, MAX_CAS_ATTEMPTS} from "../constants.js";
-import {SignerError, SignerErrorCode} from "../errors.js";
 import {TimedSlashingStore} from "../stores/timedStore.js";
 import {PubkeyHex} from "../types.js";
+import {SignerError, SignerErrorCode} from "../util/errors.js";
 import {KeyedLock} from "../util/keyedLock.js";
 import {
   AttestationRecord,

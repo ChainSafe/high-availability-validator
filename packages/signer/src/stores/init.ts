@@ -1,7 +1,7 @@
 import {Root} from "@lodestar/types";
 import {byteArrayEquals} from "@lodestar/utils";
-import {SignerError, SignerErrorCode} from "../errors.js";
 import {META_KEY, RecordDecodeError, decodeMetaRecord, encodeMetaRecord} from "../slashing/records.js";
+import {SignerError, SignerErrorCode} from "../util/errors.js";
 import {SlashingStore} from "./interface.js";
 
 /**

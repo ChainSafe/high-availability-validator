@@ -37,7 +37,6 @@ import {
 import {Logger, byteArrayEquals, toPubkeyHex} from "@lodestar/utils";
 import {MonotonicNowMs, SlotTime, StoreClock} from "./clock.js";
 import {DEFAULT_STORE_TIMEOUT_MS} from "./constants.js";
-import {SignerError, SignerErrorCode} from "./errors.js";
 import {HistoryLog} from "./history/historyLog.js";
 import {SignerMetrics} from "./metrics.js";
 import {SlotGuard, assertForkInRange, assertSlotGuard} from "./signing/guards.js";
@@ -48,6 +47,7 @@ import {AttestedStatus, SlashingProtection} from "./slashing/types.js";
 import {HistoryStore, SlashingStore} from "./stores/interface.js";
 import {TimedSlashingStore} from "./stores/timedStore.js";
 import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, Signer, SignerStatus} from "./types.js";
+import {SignerError, SignerErrorCode} from "./util/errors.js";
 
 export interface SignerCoreOptions {
   network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
@@ -597,7 +597,7 @@ export class SignerCore implements Signer {
   private async doClose(): Promise<void> {
     this.closed = true;
     await Promise.allSettled(Array.from(this.inFlight));
-    await this.history?.close();
+    await this.history?.onClose();
     this.logger.info("Signer closed");
   }
 }

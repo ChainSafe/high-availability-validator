@@ -1,5 +1,4 @@
 export * from "./constants.js";
-export * from "./errors.js";
 export type {SignerCounter, SignerMetrics} from "./metrics.js";
 export {SignerCore, type SignerCoreInternalOptions, type SignerCoreOptions} from "./signerCore.js";
 export {StoreSlashingProtection, type StoreSlashingProtectionOptions} from "./slashing/protection.js";
@@ -18,3 +17,4 @@ export type {HistoryStore, SlashingStore, StoreRead, StoreRecord, Version} from 
 export {MemoryHistoryStore, MemorySlashingStore, type MemorySlashingStoreOptions} from "./stores/memory.js";
 export {type TimeSampleListener, TimedSlashingStore} from "./stores/timedStore.js";
 export * from "./types.js";
+export * from "./util/errors.js";

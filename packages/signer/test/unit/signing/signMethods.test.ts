@@ -20,9 +20,9 @@ import {
   SLOTS_PER_EPOCH,
 } from "@lodestar/params";
 import {DomainType, Root, Slot, altair, bellatrix, gloas, heze, phase0, ssz} from "@lodestar/types";
-import {SignerErrorCode} from "../../../src/errors.js";
 import {SignerCore} from "../../../src/signerCore.js";
 import {ForkInfo, KeyScheme, Signature} from "../../../src/types.js";
+import {SignerErrorCode} from "../../../src/util/errors.ts";
 import {
   beaconConfig,
   forkInfoAt,

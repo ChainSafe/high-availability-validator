@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {TimeoutError, raceTimeout} from "../../../src/util/timeout.js";
+import {TimeoutError, raceTimeout} from "../../../src/util/timers.ts";
 import {deferred} from "../../utils/defer.js";
 
 describe("util / raceTimeout", () => {

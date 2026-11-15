@@ -8,7 +8,7 @@ import {
 } from "../constants.js";
 import {SignerMetrics} from "../metrics.js";
 import {HistoryStore} from "../stores/interface.js";
-import {raceTimeout} from "../util/timeout.js";
+import {raceTimeout, unrefTimer} from "../util/timers.js";
 import {HistoryEntry, encodeSegment, parseSegmentEpoch, segmentName} from "./segment.js";
 
 const MS_PER_DAY = 86_400_000;
@@ -91,10 +91,10 @@ export class HistoryLog {
   /** Start the flush timer and, if `retentionDays > 0`, the prune timer */
   start(): void {
     if (this.closed || this.flushTimer !== null) return;
-    this.flushTimer = setInterval(() => void this.flush(), this.flushIntervalMs);
+    this.flushTimer = setInterval(() => void this.onFlush(), this.flushIntervalMs);
     unrefTimer(this.flushTimer);
     if (this.retentionEpochs > 0) {
-      this.pruneTimer = setInterval(() => void this.prune(), this.pruneIntervalMs);
+      this.pruneTimer = setInterval(() => void this.onPrune(), this.pruneIntervalMs);
       unrefTimer(this.pruneTimer);
     }
   }
@@ -115,29 +115,29 @@ export class HistoryLog {
   }
 
   /** Append the buffer as one segment. Never rejects. Concurrent calls share the in-flight flush. */
-  flush(): Promise<void> {
-    this.flushing ??= this.doFlush().finally(() => {
+  onFlush(): Promise<void> {
+    this.flushing ??= this.flush().finally(() => {
       this.flushing = null;
     });
     return this.flushing;
   }
 
   /** Remove segments older than the retention. Never rejects. */
-  prune(): Promise<void> {
+  onPrune(): Promise<void> {
     if (this.retentionEpochs === 0) return Promise.resolve();
-    this.pruning ??= this.doPrune().finally(() => {
+    this.pruning ??= this.prune().finally(() => {
       this.pruning = null;
     });
     return this.pruning;
   }
 
   /** Stop timers, wait for in-flight work, one final flush. Bounded by the close timeout. Never rejects. */
-  close(): Promise<void> {
-    this.closing ??= this.doClose();
+  onClose(): Promise<void> {
+    this.closing ??= this.close();
     return this.closing;
   }
 
-  private async doClose(): Promise<void> {
+  private async close(): Promise<void> {
     this.closed = true;
     if (this.flushTimer !== null) clearInterval(this.flushTimer);
     if (this.pruneTimer !== null) clearInterval(this.pruneTimer);
@@ -146,7 +146,7 @@ export class HistoryLog {
 
     const finalFlush = async (): Promise<void> => {
       await this.flushing;
-      await this.flush();
+      await this.onFlush();
       await this.pruning;
     };
     try {
@@ -159,7 +159,7 @@ export class HistoryLog {
     }
   }
 
-  private async doFlush(): Promise<void> {
+  private async flush(): Promise<void> {
     if (this.buffer.length === 0) return;
     const epoch = this.currentEpoch();
     if (epoch === null) {
@@ -184,7 +184,7 @@ export class HistoryLog {
     }
   }
 
-  private async doPrune(): Promise<void> {
+  private async prune(): Promise<void> {
     const epoch = this.currentEpoch();
     if (epoch === null) return;
     const minEpoch = epoch - this.retentionEpochs;
@@ -223,10 +223,4 @@ export class HistoryLog {
 
 function asError(e: unknown): Error {
   return e instanceof Error ? e : new Error(String(e));
-}
-
-function unrefTimer(timer: ReturnType<typeof setInterval>): void {
-  if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
-    timer.unref();
-  }
 }

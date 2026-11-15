@@ -34,3 +34,9 @@ export function raceTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<
     );
   });
 }
+
+export function unrefTimer(timer: ReturnType<typeof setInterval>): void {
+  if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
+    timer.unref();
+  }
+}
