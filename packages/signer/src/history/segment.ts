@@ -1,3 +1,4 @@
+import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {toRootHex} from "@lodestar/utils";
 import {PubkeyHex} from "../types.js";
@@ -37,10 +38,35 @@ export function parseSegmentEpoch(name: string): Epoch | null {
   return match === null ? null : Number(match[1]);
 }
 
-/** One `data` element per pubkey, in first-seen order; entries in buffer order. */
+/** Epoch an entry belongs to: the epoch of a block's slot, or an attestation's target epoch */
+export function entryEpoch(entry: HistoryEntry): Epoch {
+  return entry.type === "block" ? Math.floor(entry.slot / SLOTS_PER_EPOCH) : entry.targetEpoch;
+}
+
+/** Entries grouped by `entryEpoch`, groups in ascending epoch order. Input order is not assumed. */
+export function groupByEpoch(entries: HistoryEntry[]): [Epoch, HistoryEntry[]][] {
+  const groups = new Map<Epoch, HistoryEntry[]>();
+  for (const entry of entries) {
+    const epoch = entryEpoch(entry);
+    const group = groups.get(epoch);
+    if (group === undefined) groups.set(epoch, [entry]);
+    else group.push(entry);
+  }
+  return Array.from(groups).sort(([a], [b]) => a - b);
+}
+
+/** Order: pubkey; blocks before attestations; slot, or target epoch then source epoch */
+function compareEntries(a: HistoryEntry, b: HistoryEntry): number {
+  if (a.pubkey !== b.pubkey) return a.pubkey < b.pubkey ? -1 : 1;
+  if (a.type === "block") return b.type === "block" ? a.slot - b.slot : -1;
+  if (b.type === "block") return 1;
+  return a.targetEpoch - b.targetEpoch || a.sourceEpoch - b.sourceEpoch;
+}
+
+/** One `data` element per pubkey. Sorted by pubkey, then slot / target epoch, whatever the input order. */
 export function buildInterchange(genesisValidatorsRoot: Root, entries: HistoryEntry[]): InterchangeV5 {
   const byPubkey = new Map<PubkeyHex, InterchangeV5["data"][number]>();
-  for (const entry of entries) {
+  for (const entry of entries.toSorted(compareEntries)) {
     let item = byPubkey.get(entry.pubkey);
     if (item === undefined) {
       item = {pubkey: entry.pubkey, signed_blocks: [], signed_attestations: []};

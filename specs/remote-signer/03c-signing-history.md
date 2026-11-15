@@ -18,11 +18,11 @@ history/<epoch, 10 digits>/<instanceId>-<seq, 10 digits>.json
 
 | Part | Meaning |
 | --- | --- |
-| `epoch` | Current epoch at flush, from store time (03) |
+| `epoch` | Epoch of the entries in the segment: epoch of a block's slot, target epoch of an attestation |
 | `instanceId` | 16 hex chars, random per signer process |
 | `seq` | Per-process counter, starts at 0 |
 
-Names sort by time. Two signers never collide.
+Names sort by epoch. Two signers never collide. A segment holds entries of one epoch only.
 
 Content:
 
@@ -42,7 +42,7 @@ Content:
 }
 ```
 
-One `data` element per pubkey that signed in the segment. `signing_root` always present.
+One `data` element per pubkey that signed in the segment, sorted by pubkey. `signed_blocks` sorted by slot, `signed_attestations` by target epoch then source epoch. `signing_root` always present.
 
 ## Write path
 
@@ -60,8 +60,8 @@ sequenceDiagram
 ```
 
 1. After a rule result `allow, write` and a successful `put`, the entry is appended to an in-memory buffer. `allow, no write` (identical re-sign) adds nothing.
-2. Every `HISTORY_FLUSH_INTERVAL_MS`, a non-empty buffer becomes one segment and is appended.
-3. Append failure: keep the entries, retry at the next flush. Entries are merged into the next segment.
+2. Every `HISTORY_FLUSH_INTERVAL_MS`, a non-empty buffer is grouped by epoch and appended as one segment per epoch, oldest epoch first. Buffer order is not assumed. Only one flush runs at a time.
+3. Append failure: stop, keep the unwritten entries, retry at the next flush. Entries are merged into the next segment of their epoch.
 4. Buffer above `HISTORY_BUFFER_MAX` entries: drop oldest, count in `signer_history_dropped_total`.
 5. `close()`: one final flush, 5 s timeout.
 
@@ -76,7 +76,7 @@ Gap: a crash loses at most the unflushed buffer (one flush interval). Not safety
 ## Expiry
 
 - `retentionDays = 0` → keep forever (default).
-- `retentionDays > 0` → every `HISTORY_PRUNE_INTERVAL_MS` the signer lists segments in name order and removes those with `epoch < currentEpoch - retentionEpochs`. Stops at the first segment inside the retention.
+- `retentionDays > 0` → every `HISTORY_PRUNE_INTERVAL_MS` the signer lists segments in name order and removes those with `epoch < currentEpoch - retentionEpochs` (`currentEpoch` from store time, 03; segment `epoch` is the epoch signed for, not the time of signing). Stops at the first segment inside the retention.
 - `retentionEpochs` = `retentionDays` converted with the bundle chain config.
 - Set by launch flag (06). Flags are untrusted, but this one can only shorten an audit log; it cannot affect signing.
 - Alternative: leave `retentionDays = 0` and use the backend's native expiry (S3 lifecycle rule on `history/`, DynamoDB TTL).
@@ -118,5 +118,5 @@ Reading history needs no running signer and no secret keys.
 
 ## Cost
 
-- 1 object per signer per flush interval, only when something was signed: ≤ 7,200 segments / day / signer.
+- 1 object per signer per flush interval per epoch signed for, only when something was signed. Usually one epoch per flush: ≈ 7,200 segments / day / signer.
 - 1000 keys: ~31 attestation entries per segment ≈ 5 KiB.

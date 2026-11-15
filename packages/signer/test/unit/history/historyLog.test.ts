@@ -1,4 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {
   HISTORY_CLOSE_FLUSH_TIMEOUT_MS,
   HISTORY_FLUSH_INTERVAL_MS,
@@ -17,6 +18,10 @@ const EPOCH_MS = 384_000; // 32 slots * 12 s
 
 function blockEntry(slot: number, pubkey = PUBKEY_A): HistoryEntry {
   return {type: "block", pubkey, slot, signingRoot: root(1)};
+}
+
+function attestationEntry(targetEpoch: number, pubkey = PUBKEY_A): HistoryEntry {
+  return {type: "attestation", pubkey, sourceEpoch: targetEpoch - 1, targetEpoch, signingRoot: root(2)};
 }
 
 describe("history / HistoryLog", () => {
@@ -60,7 +65,7 @@ describe("history / HistoryLog", () => {
     vi.useRealTimers();
   });
 
-  it("flushes the buffer every HISTORY_FLUSH_INTERVAL_MS as one segment", async () => {
+  it("flushes the buffer every HISTORY_FLUSH_INTERVAL_MS, one segment per epoch", async () => {
     historyLog = makeHistoryLog();
     historyLog.start();
     historyLog.add(blockEntry(1));
@@ -70,7 +75,7 @@ describe("history / HistoryLog", () => {
     await vi.advanceTimersByTimeAsync(1);
     const segs = await segments();
     expect(segs).toHaveLength(1);
-    expect(segs[0].name).toBe(segmentName(100, INSTANCE, 0));
+    expect(segs[0].name).toBe(segmentName(0, INSTANCE, 0));
     expect(segs[0].json.metadata).toEqual({
       interchange_format_version: "5",
       genesis_validators_root: "0x" + "09".repeat(32),
@@ -86,17 +91,54 @@ describe("history / HistoryLog", () => {
     expect(await segments()).toHaveLength(0);
   });
 
-  it("names use the current epoch at flush and a per-process sequence", async () => {
+  it("names use the epoch of the entries and a per-process sequence", async () => {
     historyLog = makeHistoryLog();
     historyLog.start();
-    historyLog.add(blockEntry(1));
+    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 7));
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
-    epoch = 101;
-    historyLog.add(blockEntry(2));
+    historyLog.add(attestationEntry(8));
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
+    expect((await segments()).map((s) => s.name)).toEqual([segmentName(7, INSTANCE, 0), segmentName(8, INSTANCE, 1)]);
+  });
+
+  it("splits a buffer that spans epochs, whatever the order entries were added in", async () => {
+    historyLog = makeHistoryLog();
+    // newest first, epochs interleaved
+    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 3 + 5));
+    historyLog.add(attestationEntry(2));
+    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 3 + 1));
+    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 2));
+    await historyLog["flush"]();
+    const segs = await segments();
+    expect(segs.map((s) => s.name)).toEqual([segmentName(2, INSTANCE, 0), segmentName(3, INSTANCE, 1)]);
+    expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual([String(SLOTS_PER_EPOCH * 2)]);
+    expect(segs[0].json.data[0].signed_attestations.map((a) => a.target_epoch)).toEqual(["2"]);
+    expect(segs[1].json.data[0].signed_blocks.map((b) => b.slot)).toEqual([
+      String(SLOTS_PER_EPOCH * 3 + 1),
+      String(SLOTS_PER_EPOCH * 3 + 5),
+    ]);
+  });
+
+  it("stops at the first failed epoch and keeps the unwritten epochs for the next flush", async () => {
+    let failEpoch: number | null = 2;
+    const append = vi.fn(async (name: string, value: Uint8Array) => {
+      if (name.startsWith(`history/${String(failEpoch).padStart(10, "0")}/`)) throw Error("down");
+      await store.append(name, value);
+    });
+    historyLog = makeHistoryLog({store: {...wrap(store), append}});
+    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 3));
+    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 1));
+    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 2));
+    await historyLog["flush"]();
+    // epoch 1 written, epoch 2 failed, epoch 3 not attempted
+    expect(append).toHaveBeenCalledTimes(2);
+    expect(historyLog.size).toBe(2);
+    failEpoch = null;
+    await historyLog["flush"]();
     expect((await segments()).map((s) => s.name)).toEqual([
-      segmentName(100, INSTANCE, 0),
-      segmentName(101, INSTANCE, 1),
+      segmentName(1, INSTANCE, 0),
+      segmentName(2, INSTANCE, 2),
+      segmentName(3, INSTANCE, 3),
     ]);
   });
 
@@ -135,7 +177,7 @@ describe("history / HistoryLog", () => {
     const segs = await segments();
     expect(segs).toHaveLength(1);
     // retried with a new sequence number
-    expect(segs[0].name).toBe(segmentName(100, INSTANCE, 1));
+    expect(segs[0].name).toBe(segmentName(0, INSTANCE, 1));
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual(["1", "2"]);
   });
 
@@ -210,17 +252,13 @@ describe("history / HistoryLog", () => {
     expect(append).toHaveBeenCalledTimes(1);
   });
 
-  it("skips a flush when no store time is known, keeping entries", async () => {
+  it("flushes without a store time: names come from the entries", async () => {
     epoch = null;
     historyLog = makeHistoryLog();
     historyLog.add(blockEntry(1));
     await historyLog["flush"]();
-    expect(historyLog.size).toBe(1);
-    expect(await segments()).toHaveLength(0);
-    // a skipped flush does not block later ones
-    epoch = 100;
-    await historyLog["flush"]();
-    expect(await segments()).toHaveLength(1);
+    expect(historyLog.size).toBe(0);
+    expect((await segments()).map((s) => s.name)).toEqual([segmentName(0, INSTANCE, 0)]);
   });
 
   it("a flush during a failing flush is skipped, keeping entries in order", async () => {

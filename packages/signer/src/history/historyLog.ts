@@ -10,7 +10,7 @@ import {SignerMetrics} from "../metrics.js";
 import {HistoryStore} from "../stores/interface.js";
 import {asError} from "../util/errors.js";
 import {raceTimeout} from "../util/timers.js";
-import {HistoryEntry, encodeSegment, parseSegmentEpoch, segmentName} from "./segment.js";
+import {HistoryEntry, encodeSegment, groupByEpoch, parseSegmentEpoch, segmentName} from "./segment.js";
 
 const MS_PER_DAY = 86_400_000;
 
@@ -19,7 +19,7 @@ export interface HistoryLogOptions {
   /** 0 = keep forever */
   retentionDays: number;
   genesisValidatorsRoot: Root;
-  /** Current epoch from store time (03c). null if no store time is known yet. */
+  /** Current epoch from store time (03c), used by prune only. null if no store time is known yet. */
   currentEpoch: () => Epoch | null;
   /** Duration of one epoch in ms, from the chain config */
   epochDurationMs: number;
@@ -117,10 +117,11 @@ export class HistoryLog {
   /** Buffer one entry. Only for `allow, write` results with a successful `put`. */
   add(entry: HistoryEntry): void {
     if (this.closed) {
-      this.logger.debug("History entry after close ignored");
+      this.logger.debug("History entry after close ignored", {type: entry.type, pubkey: entry.pubkey});
       return;
     }
     this.buffer.push(entry);
+    // TODO(mkeil): perhaps trigger a flush here and have the this.trim in the .then in case flush fails or times out
     this.trim();
   }
 
@@ -135,13 +136,15 @@ export class HistoryLog {
 
     const finalFlush = async (): Promise<void> => {
       await this.flushing;
+      this.logger.debug("Active flush successful, flushing remaining entries");
       await this.flush();
+      this.logger.debug("Final flush complete, waiting for pruning");
       await this.pruning;
     };
     try {
       await raceTimeout(finalFlush(), this.closeFlushTimeoutMs);
     } catch (e) {
-      this.logger.warn("Final history flush timed out", {buffered: this.buffer.length}, asError(e));
+      this.logger.warn("finalFlush error or timeout", {buffered: this.buffer.length}, asError(e));
     }
     if (this.buffer.length > 0) {
       this.logger.warn("History entries not flushed on close", {count: this.buffer.length});
@@ -150,30 +153,37 @@ export class HistoryLog {
     this.closed = true;
   }
 
-  /** Append the buffer as one segment. Never rejects. Only one flush runs at a time: a call during a flush is skipped. */
+  /**
+   * Append the buffer as one segment per epoch (`entryEpoch`), oldest epoch first. Never rejects.
+   * Only one flush runs at a time: a call during a flush is skipped.
+   */
   private async flush(): Promise<void> {
-    if (this.activeFlush || this.buffer.length === 0) return;
-    const epoch = this.currentEpoch();
-    if (epoch === null) {
-      this.logger.debug("History flush skipped, no store time yet");
+    if (this.activeFlush || this.buffer.length === 0) {
+      this.logger.debug("History flush skipped, already flushing or no entries");
       return;
     }
 
     this.activeFlush = true;
-    const entries = this.buffer;
+    // The buffer is not assumed to be in epoch order: group, then write groups in ascending epoch order
+    const groups = groupByEpoch(this.buffer);
     this.buffer = [];
     try {
-      const name = segmentName(epoch, this.instanceId, this.seq++);
-      await raceTimeout(
-        this.store.append(name, encodeSegment(this.genesisValidatorsRoot, entries)),
-        this.storeTimeoutMs
-      );
-      this.logger.debug("History segment appended", {name, entries: entries.length});
+      while (groups.length > 0) {
+        const [epoch, entries] = groups[0];
+        const name = segmentName(epoch, this.instanceId, this.seq++);
+        await raceTimeout(
+          this.store.append(name, encodeSegment(this.genesisValidatorsRoot, entries)),
+          this.storeTimeoutMs
+        );
+        groups.shift();
+        this.logger.debug("History segment appended", {name, entries: entries.length});
+      }
     } catch (e) {
-      // Keep the entries, merged into the next segment
-      this.buffer = entries.concat(this.buffer);
+      // Stop at the first failure. Keep the unwritten entries for the next flush.
+      const unwritten = groups.flatMap(([, entries]) => entries);
+      this.buffer = unwritten.concat(this.buffer);
       this.trim();
-      this.logger.warn("History append failed, retrying at next flush", {entries: entries.length}, asError(e));
+      this.logger.warn("History append failed, retrying at next flush", {entries: unwritten.length}, asError(e));
     } finally {
       this.activeFlush = false;
     }
