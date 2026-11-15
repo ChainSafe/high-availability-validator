@@ -11,9 +11,8 @@ export type SignerErrorMetaData = Record<string, string | number | null>;
 export type SignerErrorType = {code: SignerErrorCode};
 
 /**
- * The only error type rejected by `Signer` methods. Structured like `LodestarError`:
- * `type` holds the code and any metadata; subclasses narrow `T`.
- * Messages and metadata never contain secret keys.
+ * The only error type rejected by `Signer` methods
+ * Messages and metadata never contain secret keys
  */
 export class SignerError<T extends SignerErrorType = SignerErrorType> extends Error {
   readonly type: T;

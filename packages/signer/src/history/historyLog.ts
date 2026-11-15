@@ -8,7 +8,7 @@ import {
 } from "../constants.js";
 import {SignerMetrics} from "../metrics.js";
 import {HistoryStore} from "../stores/interface.js";
-import {raceTimeout, unrefTimer} from "../util/timers.js";
+import {raceTimeout} from "../util/timers.js";
 import {HistoryEntry, encodeSegment, parseSegmentEpoch, segmentName} from "./segment.js";
 
 const MS_PER_DAY = 86_400_000;
@@ -40,7 +40,7 @@ function randomInstanceId(): string {
 }
 
 /**
- * Append-only signing history (03c). Best effort and off the hot path:
+ * Append-only signing history. Best effort and off the hot path.
  * `add` is synchronous and never throws; flushes and prunes never reject.
  */
 export class HistoryLog {
@@ -92,7 +92,6 @@ export class HistoryLog {
   start(): void {
     if (this.closed || this.flushTimer !== null) return;
     this.flushTimer = setInterval(() => void this.onFlush(), this.flushIntervalMs);
-    unrefTimer(this.flushTimer);
     if (this.retentionEpochs > 0) {
       this.pruneTimer = setInterval(() => void this.onPrune(), this.pruneIntervalMs);
       unrefTimer(this.pruneTimer);
