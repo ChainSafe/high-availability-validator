@@ -10,7 +10,7 @@ import {SignerMetrics} from "../metrics.js";
 import {HistoryStore} from "../stores/interface.js";
 import {asError} from "../util/errors.js";
 import {raceTimeout} from "../util/timers.js";
-import {HistoryEntry, encodeSegment, groupByEpoch, parseSegmentEpoch, segmentName} from "./segment.js";
+import {HistoryEntry, encodeSegment, groupByEpoch, parseSegmentEpoch} from "./segment.js";
 
 const MS_PER_DAY = 86_400_000;
 
@@ -59,7 +59,6 @@ export class HistoryLog {
   private readonly closeFlushTimeoutMs: number;
 
   private buffer: HistoryEntry[] = [];
-  private seq = 0;
   /** Latest timer-started flush, awaited by `close`. Never replaced while that flush is running. */
   private flushing: Promise<void> | null = null;
   /** True while an append is in flight. Only one flush runs at a time. */
@@ -170,9 +169,8 @@ export class HistoryLog {
     try {
       while (groups.length > 0) {
         const [epoch, entries] = groups[0];
-        const name = segmentName(epoch, this.instanceId, this.seq++);
-        await raceTimeout(
-          this.store.append(name, encodeSegment(this.genesisValidatorsRoot, entries)),
+        const name = await raceTimeout(
+          this.store.append(epoch, this.instanceId, encodeSegment(this.genesisValidatorsRoot, entries)),
           this.storeTimeoutMs
         );
         groups.shift();

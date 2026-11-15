@@ -1,3 +1,5 @@
+import {Epoch} from "@lodestar/types";
+import {parseSegmentName, segmentName} from "../history/segment.js";
 import {HistoryStore, SlashingStore, StoreRead, Version} from "./interface.js";
 
 export interface MemorySlashingStoreOptions {
@@ -44,13 +46,27 @@ export class MemorySlashingStore implements SlashingStore {
 
 /** In-memory `HistoryStore` (03c `memory` backend). Tests only. */
 export class MemoryHistoryStore implements HistoryStore {
-  private readonly items = new Map<string, Uint8Array>();
+  private readonly items: Map<string, Uint8Array>;
 
-  async append(name: string, value: Uint8Array): Promise<void> {
+  /** `initial`: items already in the store, by name */
+  constructor(initial: Iterable<[string, Uint8Array]> = []) {
+    this.items = new Map(initial);
+  }
+
+  async append(epoch: Epoch, instanceId: string, value: Uint8Array): Promise<string> {
+    let seq = 0;
+    for (const existing of this.items.keys()) {
+      const parsed = parseSegmentName(existing);
+      if (parsed !== null && parsed.epoch === epoch && parsed.instanceId === instanceId) {
+        seq = Math.max(seq, parsed.seq + 1);
+      }
+    }
+    const name = segmentName(epoch, instanceId, seq);
     if (this.items.has(name)) {
       throw new Error(`History item already exists: ${name}`);
     }
     this.items.set(name, value.slice());
+    return name;
   }
 
   async *list(): AsyncIterable<string> {

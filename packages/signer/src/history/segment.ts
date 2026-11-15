@@ -32,10 +32,15 @@ export function segmentName(epoch: Epoch, instanceId: string, seq: number): stri
   return `${HISTORY_PREFIX}${pad10(Math.max(0, epoch))}/${instanceId}-${pad10(seq)}.json`;
 }
 
+/** Parts of a segment name, or null if the name is not a segment name */
+export function parseSegmentName(name: string): {epoch: Epoch; instanceId: string; seq: number} | null {
+  const match = SEGMENT_NAME_REGEX.exec(name);
+  return match === null ? null : {epoch: Number(match[1]), instanceId: match[2], seq: Number(match[3])};
+}
+
 /** Epoch of a segment name, or null if the name is not a segment name */
 export function parseSegmentEpoch(name: string): Epoch | null {
-  const match = SEGMENT_NAME_REGEX.exec(name);
-  return match === null ? null : Number(match[1]);
+  return parseSegmentName(name)?.epoch ?? null;
 }
 
 /** Epoch an entry belongs to: the epoch of a block's slot, or an attestation's target epoch */

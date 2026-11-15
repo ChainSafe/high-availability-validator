@@ -1,3 +1,5 @@
+import {Epoch} from "@lodestar/types";
+
 /** Opaque backend version token (S3 ETag, DynamoDB version attr, SQL version column) */
 export type Version = string;
 
@@ -31,8 +33,13 @@ export interface SlashingStore {
 
 /** Append-only signing history store (03c). Never read when deciding to sign. */
 export interface HistoryStore {
-  /** Create-only. Throws if the name exists. */
-  append(name: string, value: Uint8Array): Promise<void>;
+  /**
+   * Store `value` as the next segment of `(epoch, instanceId)` and return its name (03c).
+   * `seq` = highest existing `seq` of that epoch and instance + 1, or 0 for the first.
+   * Create-only: never overwrites, throws if the name exists.
+   * An `instanceId` has one writer making one call at a time, so choosing `seq` does not race.
+   */
+  append(epoch: Epoch, instanceId: string, value: Uint8Array): Promise<string>;
   /** Names in ascending order */
   list(): AsyncIterable<string>;
   read(name: string): Promise<Uint8Array>;

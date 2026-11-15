@@ -91,14 +91,28 @@ describe("history / HistoryLog", () => {
     expect(await segments()).toHaveLength(0);
   });
 
-  it("names use the epoch of the entries and a per-process sequence", async () => {
+  it("names use the epoch of the entries and a sequence that starts at 0 in every epoch", async () => {
     historyLog = makeHistoryLog();
     historyLog.start();
     historyLog.add(blockEntry(SLOTS_PER_EPOCH * 7));
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
     historyLog.add(attestationEntry(8));
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
-    expect((await segments()).map((s) => s.name)).toEqual([segmentName(7, INSTANCE, 0), segmentName(8, INSTANCE, 1)]);
+    expect((await segments()).map((s) => s.name)).toEqual([segmentName(7, INSTANCE, 0), segmentName(8, INSTANCE, 0)]);
+  });
+
+  it("the sequence counts up within an epoch across flushes", async () => {
+    historyLog = makeHistoryLog();
+    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 4));
+    await historyLog["flush"]();
+    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 5));
+    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 4 + 1));
+    await historyLog["flush"]();
+    expect((await segments()).map((s) => s.name)).toEqual([
+      segmentName(4, INSTANCE, 0),
+      segmentName(4, INSTANCE, 1),
+      segmentName(5, INSTANCE, 0),
+    ]);
   });
 
   it("splits a buffer that spans epochs, whatever the order entries were added in", async () => {
@@ -110,7 +124,7 @@ describe("history / HistoryLog", () => {
     historyLog.add(blockEntry(SLOTS_PER_EPOCH * 2));
     await historyLog["flush"]();
     const segs = await segments();
-    expect(segs.map((s) => s.name)).toEqual([segmentName(2, INSTANCE, 0), segmentName(3, INSTANCE, 1)]);
+    expect(segs.map((s) => s.name)).toEqual([segmentName(2, INSTANCE, 0), segmentName(3, INSTANCE, 0)]);
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual([String(SLOTS_PER_EPOCH * 2)]);
     expect(segs[0].json.data[0].signed_attestations.map((a) => a.target_epoch)).toEqual(["2"]);
     expect(segs[1].json.data[0].signed_blocks.map((b) => b.slot)).toEqual([
@@ -121,9 +135,9 @@ describe("history / HistoryLog", () => {
 
   it("stops at the first failed epoch and keeps the unwritten epochs for the next flush", async () => {
     let failEpoch: number | null = 2;
-    const append = vi.fn(async (name: string, value: Uint8Array) => {
-      if (name.startsWith(`history/${String(failEpoch).padStart(10, "0")}/`)) throw Error("down");
-      await store.append(name, value);
+    const append = vi.fn(async (epoch: number, instanceId: string, value: Uint8Array) => {
+      if (epoch === failEpoch) throw Error("down");
+      return store.append(epoch, instanceId, value);
     });
     historyLog = makeHistoryLog({store: {...wrap(store), append}});
     historyLog.add(blockEntry(SLOTS_PER_EPOCH * 3));
@@ -137,8 +151,8 @@ describe("history / HistoryLog", () => {
     await historyLog["flush"]();
     expect((await segments()).map((s) => s.name)).toEqual([
       segmentName(1, INSTANCE, 0),
-      segmentName(2, INSTANCE, 2),
-      segmentName(3, INSTANCE, 3),
+      segmentName(2, INSTANCE, 0),
+      segmentName(3, INSTANCE, 0),
     ]);
   });
 
@@ -157,9 +171,9 @@ describe("history / HistoryLog", () => {
   it("keeps entries after an append failure and merges them into the next segment", async () => {
     let fail = true;
     const failing: HistoryStore = {
-      append: async (name, value) => {
+      append: async (epoch, instanceId, value) => {
         if (fail) throw Error("down");
-        await store.append(name, value);
+        return store.append(epoch, instanceId, value);
       },
       list: () => store.list(),
       read: (name) => store.read(name),
@@ -176,15 +190,15 @@ describe("history / HistoryLog", () => {
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
     const segs = await segments();
     expect(segs).toHaveLength(1);
-    // retried with a new sequence number
-    expect(segs[0].name).toBe(segmentName(0, INSTANCE, 1));
+    // the failed append used no sequence number
+    expect(segs[0].name).toBe(segmentName(0, INSTANCE, 0));
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual(["1", "2"]);
   });
 
   it("an append that hangs times out and is retried", async () => {
     let hang = true;
     const hanging: HistoryStore = {
-      append: (name, value) => (hang ? new Promise(() => {}) : store.append(name, value)),
+      append: (epoch, instanceId, value) => (hang ? new Promise(() => {}) : store.append(epoch, instanceId, value)),
       list: () => store.list(),
       read: (name) => store.read(name),
       remove: (name) => store.remove(name),
@@ -213,9 +227,9 @@ describe("history / HistoryLog", () => {
   it("drops oldest when retried entries plus new ones exceed the max", async () => {
     let fail = true;
     const failing: HistoryStore = {
-      append: async (name, value) => {
+      append: async (epoch, instanceId, value) => {
         if (fail) throw Error("down");
-        await store.append(name, value);
+        return store.append(epoch, instanceId, value);
       },
       list: () => store.list(),
       read: (name) => store.read(name),
@@ -239,9 +253,9 @@ describe("history / HistoryLog", () => {
 
   it("concurrent flush calls write each entry once", async () => {
     const gate = deferred<void>();
-    const append = vi.fn(async (name: string, value: Uint8Array) => {
+    const append = vi.fn(async (epoch: number, instanceId: string, value: Uint8Array) => {
       await gate.promise;
-      await store.append(name, value);
+      return store.append(epoch, instanceId, value);
     });
     historyLog = makeHistoryLog({store: {...wrap(store), append}});
     historyLog.add(blockEntry(1));
@@ -264,12 +278,12 @@ describe("history / HistoryLog", () => {
   it("a flush during a failing flush is skipped, keeping entries in order", async () => {
     const gate = deferred<void>();
     let fail = true;
-    const append = vi.fn(async (name: string, value: Uint8Array) => {
+    const append = vi.fn(async (epoch: number, instanceId: string, value: Uint8Array) => {
       if (fail) {
         await gate.promise;
         throw Error("down");
       }
-      await store.append(name, value);
+      return store.append(epoch, instanceId, value);
     });
     historyLog = makeHistoryLog({store: {...wrap(store), append}});
     historyLog.add(blockEntry(1));
@@ -303,12 +317,12 @@ describe("history / HistoryLog", () => {
     it("waits for an in-flight flush, then flushes what arrived meanwhile", async () => {
       const gate = deferred<void>();
       let first = true;
-      const append = vi.fn(async (name: string, value: Uint8Array) => {
+      const append = vi.fn(async (epoch: number, instanceId: string, value: Uint8Array) => {
         if (first) {
           first = false;
           await gate.promise;
         }
-        await store.append(name, value);
+        return store.append(epoch, instanceId, value);
       });
       historyLog = makeHistoryLog({store: {...wrap(store), append}});
       historyLog.add(blockEntry(1));
@@ -330,9 +344,9 @@ describe("history / HistoryLog", () => {
 
     it("waits for a flush that outlasted a timer tick", async () => {
       const gate = deferred<void>();
-      const append = vi.fn(async (name: string, value: Uint8Array) => {
+      const append = vi.fn(async (epoch: number, instanceId: string, value: Uint8Array) => {
         await gate.promise;
-        await store.append(name, value);
+        return store.append(epoch, instanceId, value);
       });
       historyLog = makeHistoryLog({store: {...wrap(store), append}, storeTimeoutMs: 60_000});
       historyLog.add(blockEntry(1));
@@ -377,8 +391,7 @@ describe("history / HistoryLog", () => {
 
   describe("retention prune", () => {
     async function seed(epochs: number[]): Promise<void> {
-      let seq = 0;
-      for (const e of epochs) await store.append(segmentName(e, "aaaaaaaaaaaaaaaa", seq++), utf8("{}"));
+      for (const e of epochs) await store.append(e, "aaaaaaaaaaaaaaaa", utf8("{}"));
     }
 
     it("retentionDays = 0 keeps everything and starts no prune timer", async () => {
@@ -402,9 +415,9 @@ describe("history / HistoryLog", () => {
       const remaining = await Array.fromAsync(store.list());
       // min epoch = 1000 - 225 = 775: 700 and 774 removed, 775 kept
       expect(remaining).toEqual([
-        segmentName(775, "aaaaaaaaaaaaaaaa", 2),
-        segmentName(776, "aaaaaaaaaaaaaaaa", 3),
-        segmentName(900, "aaaaaaaaaaaaaaaa", 4),
+        segmentName(775, "aaaaaaaaaaaaaaaa", 0),
+        segmentName(776, "aaaaaaaaaaaaaaaa", 0),
+        segmentName(900, "aaaaaaaaaaaaaaaa", 0),
       ]);
     });
 
@@ -414,7 +427,7 @@ describe("history / HistoryLog", () => {
       await seed([996, 997]);
       historyLog = makeHistoryLog({retentionDays: 0.01});
       await historyLog["prune"]();
-      expect(await Array.fromAsync(store.list())).toEqual([segmentName(997, "aaaaaaaaaaaaaaaa", 1)]);
+      expect(await Array.fromAsync(store.list())).toEqual([segmentName(997, "aaaaaaaaaaaaaaaa", 0)]);
     });
 
     it("stops listing at the first segment inside the retention", async () => {
@@ -438,7 +451,7 @@ describe("history / HistoryLog", () => {
 
     it("never removes names that are not segments", async () => {
       epoch = 1000;
-      await store.append("history/README", utf8("x"));
+      store = new MemoryHistoryStore([["history/README", utf8("x")]]);
       await seed([1]);
       historyLog = makeHistoryLog({retentionDays: 1});
       await historyLog["prune"]();
@@ -463,7 +476,7 @@ describe("history / HistoryLog", () => {
 
 function wrap(store: HistoryStore): HistoryStore {
   return {
-    append: (name, value) => store.append(name, value),
+    append: (epoch, instanceId, value) => store.append(epoch, instanceId, value),
     list: () => store.list(),
     read: (name) => store.read(name),
     remove: (name) => store.remove(name),

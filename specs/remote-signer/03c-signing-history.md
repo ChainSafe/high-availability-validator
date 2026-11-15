@@ -20,7 +20,7 @@ history/<epoch, 10 digits>/<instanceId>-<seq, 10 digits>.json
 | --- | --- |
 | `epoch` | Epoch of the entries in the segment: epoch of a block's slot, target epoch of an attestation |
 | `instanceId` | 16 hex chars, random per signer process |
-| `seq` | Per-process counter, starts at 0 |
+| `seq` | Counter per `(epoch, instanceId)`, starts at 0. Chosen by the store in `append`. |
 
 Names sort by epoch. Two signers never collide. A segment holds entries of one epoch only.
 
@@ -87,8 +87,12 @@ Separate from `SlashingStore`, so the authoritative interface stays `get` / cond
 
 ```ts
 interface HistoryStore {
-  /** Create-only. Throws if the name exists. */
-  append(name: string, value: Uint8Array): Promise<void>;
+  /**
+   * Store `value` as the next segment of `(epoch, instanceId)`; returns its name.
+   * `seq` = highest existing `seq` of that epoch and instance + 1, or 0.
+   * Create-only: never overwrites, throws if the name exists.
+   */
+  append(epoch: Epoch, instanceId: string, value: Uint8Array): Promise<string>;
   /** Names in ascending order */
   list(): AsyncIterable<string>;
   read(name: string): Promise<Uint8Array>;
@@ -96,12 +100,14 @@ interface HistoryStore {
 }
 ```
 
-| Backend | `append` | `list` | `remove` |
-| --- | --- | --- | --- |
-| `memory`, `file` | Map / file | Sorted keys / directory | Delete |
-| `s3` | `PutObject` + `If-None-Match: *` | `ListObjectsV2`, prefix `history/` | `DeleteObject` |
-| `dynamodb` | `PutItem` + `attribute_not_exists` | `Query` on the history partition | `DeleteItem` |
-| `postgres` | `INSERT` into `history(name, value)` | `SELECT name ... ORDER BY name` | `DELETE` |
+| Backend | `append`: find highest `seq` | `append`: create-only write | `list` | `remove` |
+| --- | --- | --- | --- | --- |
+| `memory`, `file` | Scan keys / directory `history/<epoch>/` | Map / file | Sorted keys / directory | Delete |
+| `s3` | `ListObjectsV2`, prefix `history/<epoch>/<instanceId>-` | `PutObject` + `If-None-Match: *` | `ListObjectsV2`, prefix `history/` | `DeleteObject` |
+| `dynamodb` | `Query` on the history partition, name prefix, descending, limit 1 | `PutItem` + `attribute_not_exists` | `Query` on the history partition | `DeleteItem` |
+| `postgres` | `SELECT max(name) ... WHERE name LIKE prefix` | `INSERT` into `history(name, value)` | `SELECT name ... ORDER BY name` | `DELETE` |
+
+`seq` selection does not race: an `instanceId` belongs to one signer process, and that process runs one flush at a time. The create-only write is the backstop: if an append that timed out lands late on the same name, the newer append fails and is retried at the next flush.
 
 `SignerCore` receives a connected `HistoryStore`, or none to disable history (02). The remote signer uses the same store and credentials as `SlashingStore`. Recommended access policy for the signer's credential: delete allowed only under `history/`.
 
@@ -119,4 +125,5 @@ Reading history needs no running signer and no secret keys.
 ## Cost
 
 - 1 object per signer per flush interval per epoch signed for, only when something was signed. Usually one epoch per flush: ≈ 7,200 segments / day / signer.
+- 1 extra read per append to find the highest `seq`.
 - 1000 keys: ~31 attestation entries per segment ≈ 5 KiB.
