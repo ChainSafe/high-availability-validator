@@ -56,7 +56,7 @@ describe("history / HistoryLog", () => {
   });
 
   afterEach(async () => {
-    await log?.onClose();
+    await log?.close();
     vi.useRealTimers();
   });
 
@@ -224,7 +224,7 @@ describe("history / HistoryLog", () => {
       log = makeLog();
       log.start();
       log.add(blockEntry(1));
-      await log.onClose();
+      await log.close();
       expect(await segments()).toHaveLength(1);
       expect(vi.getTimerCount()).toBe(0);
       // adds after close are ignored
@@ -246,7 +246,7 @@ describe("history / HistoryLog", () => {
       log.add(blockEntry(1));
       const flushing = log.onFlush();
       log.add(blockEntry(2));
-      const closing = log.onClose();
+      const closing = log.close();
       gate.resolve();
       await Promise.all([flushing, closing]);
       expect(append).toHaveBeenCalledTimes(2);
@@ -258,7 +258,7 @@ describe("history / HistoryLog", () => {
       log = makeLog({store: hanging, storeTimeoutMs: 60_000});
       log.add(blockEntry(1));
       let closed = false;
-      const closing = log.onClose().then(() => {
+      const closing = log.close().then(() => {
         closed = true;
       });
       await vi.advanceTimersByTimeAsync(HISTORY_CLOSE_FLUSH_TIMEOUT_MS - 1);
@@ -272,7 +272,7 @@ describe("history / HistoryLog", () => {
     it("is idempotent", async () => {
       log = makeLog();
       log.add(blockEntry(1));
-      await Promise.all([log.onClose(), log.onClose()]);
+      await Promise.all([log.close(), log.close()]);
       expect(await segments()).toHaveLength(1);
     });
   });

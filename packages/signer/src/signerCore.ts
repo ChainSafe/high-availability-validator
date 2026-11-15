@@ -597,7 +597,7 @@ export class SignerCore implements Signer {
   private async doClose(): Promise<void> {
     this.closed = true;
     await Promise.allSettled(Array.from(this.inFlight));
-    await this.history?.onClose();
+    await this.history?.close();
     this.logger.info("Signer closed");
   }
 }

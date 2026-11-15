@@ -64,7 +64,6 @@ export class HistoryLog {
   private flushTimer: ReturnType<typeof setInterval> | null = null;
   private pruneTimer: ReturnType<typeof setInterval> | null = null;
   private closed = false;
-  private closing: Promise<void> | null = null;
 
   constructor(opts: HistoryLogOptions) {
     if (!Number.isFinite(opts.retentionDays) || opts.retentionDays < 0) {
@@ -130,12 +129,8 @@ export class HistoryLog {
   }
 
   /** Stop timers, wait for in-flight work, one final flush. Bounded by the close timeout. Never rejects. */
-  onClose(): Promise<void> {
-    this.closing ??= this.close();
-    return this.closing;
-  }
-
-  private async close(): Promise<void> {
+  async close(): Promise<void> {
+    if (this.closed) return;
     this.closed = true;
     if (this.flushTimer !== null) clearInterval(this.flushTimer);
     if (this.pruneTimer !== null) clearInterval(this.pruneTimer);
