@@ -1,6 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {MemorySlashingStore} from "../../../../src/slashingStore/stores/memory.js";
 import {fromUtf8, utf8} from "../../../utils/roots.js";
+import {describeSlashingStore} from "../../../utils/storeSuites.js";
 
 describe("slashingStore / stores / MemorySlashingStore", () => {
   it("get of an absent key returns null with server time", async () => {
@@ -40,3 +41,5 @@ describe("slashingStore / stores / MemorySlashingStore", () => {
     expect(fromUtf8(read.record?.value ?? new Uint8Array())).toBe("a");
   });
 });
+
+describeSlashingStore("memory", () => new MemorySlashingStore(), {validatesKeys: false});

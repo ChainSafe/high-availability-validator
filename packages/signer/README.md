@@ -39,3 +39,15 @@ await signer.close(); // the application closes the stores afterwards
 | `slashingStore/`      | `ISlashingStore` interface, `initSlashingStore`, timeout wrapper; backends in `slashingStore/stores/`                                              |
 
 All errors are `SignerError` with a `SignerErrorCode`.
+
+## Store backends
+
+One entry point per backend and store, so an application loads only what it uses. The application builds the client or connection and owns its lifetime.
+
+| Backend    | `@lodestar/signer/slashingStore/stores/<backend>`    | `@lodestar/signer/historyStore/stores/<backend>`   | Takes                                                              |
+| ---------- | ---------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------ |
+| `memory`   | `MemorySlashingStore` (from `@lodestar/signer`)      | `MemoryHistoryStore` (from `@lodestar/signer`)     | — (tests only)                                                     |
+| `file`     | `FileSlashingStore`                                  | `FileHistoryStore`                                 | `dir` (dev, single signer)                                         |
+| `s3`       | `S3SlashingStore`                                    | `S3HistoryStore`                                   | `S3Client`, `bucket`, optional `prefix`                            |
+| `dynamodb` | `DynamoDbSlashingStore`, `DYNAMODB_TABLE_SCHEMA`     | `DynamoDbHistoryStore`, `DYNAMODB_TABLE_SCHEMA`    | `DynamoDBClient`, `tableName`                                      |
+| `postgres` | `PostgresSlashingStore`, `postgresSlashingSchemaSql` | `PostgresHistoryStore`, `postgresHistorySchemaSql` | any `{query(text, values)}` (e.g. a `pg` `Pool`), optional `table` |

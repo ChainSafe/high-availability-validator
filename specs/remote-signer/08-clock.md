@@ -253,7 +253,7 @@ Suggested path: keep store time for the Slashable time bound (free, already ther
 | # | Finding | Where |
 | --- | --- | --- |
 | F1 | `Date`-header backends give 1 s resolution, in an unspecified direction, against `FUTURE_TOLERANCE_MS` = 2000. About 1 s of the tolerance is spent on resolution; the rest covers the round trip and early requests. | 03 |
-| F2 | `postgres` `now()` is the transaction start. Correct only if the read is the first statement of its transaction; `clock_timestamp()` has no such condition. | 03 |
+| F2 | Resolved: the `postgres` backend reads `clock_timestamp()` (03). `now()` is the transaction start, correct only if the read is the first statement of its transaction. | 03 |
 | F3 | The elapsed counter is trusted on every platform today. Not valid on TDX with `kvmclock`, nor on SNP without Secure TSC. | 02, `clock.ts` |
 | F4 | `--tee none` and embedded use pay for store time (extra read, store coupling) with no trust gain. | 02 |
 | F5 | 03b lists the Nitro clock as unverified. Now: mechanism verified, parent-independence still undocumented (O1). | 03b |
