@@ -7,10 +7,10 @@ import {
   HISTORY_PRUNE_INTERVAL_MS,
 } from "../constants.js";
 import {SignerMetrics} from "../metrics.js";
-import {IHistoryStore} from "../slashingStore/interface.js";
 import {asError} from "../util/errors.js";
 import {randomInstanceId} from "../util/instanceId.js";
 import {raceTimeout} from "../util/timers.js";
+import {IHistoryStore} from "./interface.js";
 import {HistoryEntry, encodeSegment, groupByEpoch, parseSegmentEpoch} from "./segment.js";
 
 const MS_PER_DAY = 86_400_000;

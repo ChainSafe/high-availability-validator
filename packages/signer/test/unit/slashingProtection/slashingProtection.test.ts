@@ -10,8 +10,8 @@ import {
 } from "../../../src/slashingProtection/records.js";
 import {SlashingProtection} from "../../../src/slashingProtection/slashingProtection.js";
 import {AttestedStatus} from "../../../src/slashingProtection/types.js";
-import {MemorySlashingStore} from "../../../src/slashingStore/memory.js";
 import {SlashingStore} from "../../../src/slashingStore/slashingStore.js";
+import {MemorySlashingStore} from "../../../src/slashingStore/stores/memory.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {getMockLogger} from "../../utils/logger.js";

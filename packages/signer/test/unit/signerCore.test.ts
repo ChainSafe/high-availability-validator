@@ -1,11 +1,12 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {SecretKey} from "@chainsafe/blst";
 import {toHex} from "@lodestar/utils";
+import {MemoryHistoryStore} from "../../src/history/stores/memory.js";
 import {SignerCore, SignerCoreOptions} from "../../src/signerCore.js";
 import {META_KEY, attestationKey, encodeAttestationRecord} from "../../src/slashingProtection/records.js";
 import {AttestedStatus} from "../../src/slashingProtection/types.js";
 import {initSlashingStore} from "../../src/slashingStore/init.js";
-import {MemoryHistoryStore, MemorySlashingStore} from "../../src/slashingStore/memory.js";
+import {MemorySlashingStore} from "../../src/slashingStore/stores/memory.js";
 import {KeyScheme} from "../../src/types.js";
 import {SignerErrorCode} from "../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../utils/defer.js";

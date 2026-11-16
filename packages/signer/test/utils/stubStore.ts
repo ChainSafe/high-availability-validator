@@ -1,5 +1,5 @@
 import {ISlashingStore, StoreRead, Version} from "../../src/slashingStore/interface.js";
-import {MemorySlashingStore} from "../../src/slashingStore/memory.js";
+import {MemorySlashingStore} from "../../src/slashingStore/stores/memory.js";
 
 export type GetHook = (key: string, next: () => Promise<StoreRead>) => Promise<StoreRead>;
 export type PutHook = (

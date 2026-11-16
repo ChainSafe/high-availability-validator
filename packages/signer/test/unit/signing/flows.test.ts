@@ -10,10 +10,10 @@ import {
 } from "@lodestar/params";
 import {gloas, phase0, ssz} from "@lodestar/types";
 import {FUTURE_TOLERANCE_MS, TIME_SAMPLE_MAX_AGE_MS} from "../../../src/constants.js";
+import {IHistoryStore} from "../../../src/history/interface.js";
 import {InterchangeV5} from "../../../src/history/segment.js";
+import {MemoryHistoryStore} from "../../../src/history/stores/memory.js";
 import {META_KEY, blockKey, encodeMetaRecord} from "../../../src/slashingProtection/records.js";
-import {IHistoryStore} from "../../../src/slashingStore/interface.js";
-import {MemoryHistoryStore} from "../../../src/slashingStore/memory.js";
 import {KeyScheme} from "../../../src/types.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";

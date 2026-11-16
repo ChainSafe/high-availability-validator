@@ -6,9 +6,9 @@ import {
   HISTORY_PRUNE_INTERVAL_MS,
 } from "../../../src/constants.js";
 import {HistoryLog, HistoryLogOptions} from "../../../src/history/historyLog.js";
+import {IHistoryStore} from "../../../src/history/interface.js";
 import {HistoryEntry, InterchangeV5, segmentName} from "../../../src/history/segment.js";
-import {IHistoryStore} from "../../../src/slashingStore/interface.js";
-import {MemoryHistoryStore} from "../../../src/slashingStore/memory.js";
+import {MemoryHistoryStore} from "../../../src/history/stores/memory.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {getMockLogger} from "../../utils/logger.js";
 import {PUBKEY_A, PUBKEY_B, fromUtf8, root, utf8} from "../../utils/roots.js";

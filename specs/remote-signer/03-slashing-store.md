@@ -63,17 +63,20 @@ Backend requirements:
 
 v1 order: `memory`, `file`, then one cloud backend (TBD), then the rest.
 
-Packaging: same package as `SignerCore`, one entry point per backend, so an application loads only the backend (and its SDK) it uses.
+Packaging: same package as `SignerCore`. Each backend implementation is its own file and its own entry point, so an application loads only the backend (and its SDK) it uses.
+
+| Source folder | Holds |
+| --- | --- |
+| `slashingStore/` | `ISlashingStore` interface, `SlashingStore` wrapper (timeouts, error mapping), `initSlashingStore` |
+| `slashingStore/stores/` | One `ISlashingStore` implementation per backend |
+| `history/` | `IHistoryStore` interface (03c), `HistoryLog` |
+| `history/stores/` | One `IHistoryStore` implementation per backend |
 
 | Entry point | Exports |
 | --- | --- |
-| `@lodestar/signer` | `SignerCore`, interfaces, `memory` backend |
-| `@lodestar/signer/stores/file` | `file` backend |
-| `@lodestar/signer/stores/s3` | `s3` backend |
-| `@lodestar/signer/stores/dynamodb` | `dynamodb` backend |
-| `@lodestar/signer/stores/postgres` | `postgres` backend |
-
-Each entry point exports both the `ISlashingStore` and the `IHistoryStore` (03c) for that backend.
+| `@lodestar/signer` | `SignerCore`, interfaces, `memory` backends |
+| `@lodestar/signer/slashingStore/stores/<backend>` | `ISlashingStore` for `file`, `s3`, `dynamodb`, `postgres` |
+| `@lodestar/signer/history/stores/<backend>` | `IHistoryStore` for `file`, `s3`, `dynamodb`, `postgres` |
 
 ## Keys and values
 
