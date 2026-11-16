@@ -17,16 +17,10 @@ import {
   decodeBlockRecord,
   encodeAttestationRecord,
   encodeBlockRecord,
+  updateAttestationRecord,
+  updateBlockRecord,
 } from "./records.js";
-import {
-  RuleDecision,
-  RuleResult,
-  attestedInEpoch,
-  checkAttestationRules,
-  checkBlockRules,
-  insertAttestationEntry,
-  insertBlockEntry,
-} from "./rules.js";
+import {RuleDecision, RuleResult, attestedInEpoch, checkAttestationRules, checkBlockRules} from "./rules.js";
 import {AttestedStatus, CheckAndSetResult, SlashingProtection} from "./types.js";
 
 export interface StoreSlashingProtectionOptions {
@@ -82,7 +76,7 @@ export class StoreSlashingProtection implements SlashingProtection {
       blockCodec,
       slot,
       (record) => checkBlockRules(record, slot, signingRoot),
-      (record) => insertBlockEntry(record, {slot, signingRoot})
+      (record) => updateBlockRecord(record, {slot, signingRoot})
     );
   }
 
@@ -97,7 +91,7 @@ export class StoreSlashingProtection implements SlashingProtection {
       attestationCodec,
       target * SLOTS_PER_EPOCH,
       (record) => checkAttestationRules(record, source, target, signingRoot),
-      (record) => insertAttestationEntry(record, {sourceEpoch: source, targetEpoch: target, signingRoot})
+      (record) => updateAttestationRecord(record, {sourceEpoch: source, targetEpoch: target, signingRoot})
     );
   }
 

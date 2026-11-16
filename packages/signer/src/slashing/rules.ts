@@ -1,7 +1,6 @@
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {byteArrayEquals} from "@lodestar/utils";
-import {ATTESTATION_WINDOW, BLOCK_WINDOW} from "../constants.js";
-import {AttestationEntry, AttestationRecord, BlockEntry, BlockRecord} from "./records.js";
+import {AttestationRecord, BlockRecord} from "./records.js";
 import {AttestedStatus} from "./types.js";
 
 export enum RuleResult {
@@ -85,38 +84,6 @@ export function checkAttestationRules(
     return refuse("surrounded by a previous attestation");
   }
   return ALLOW_WRITE;
-}
-
-export function insertBlockEntry(record: BlockRecord | null, entry: BlockEntry, window = BLOCK_WINDOW): BlockRecord {
-  const entries = [...(record?.entries ?? []), entry].sort((a, b) => a.slot - b.slot);
-  let lowerBound = record?.lowerBound ?? null;
-  while (entries.length > window) {
-    const pruned = entries.shift();
-    if (pruned === undefined) break;
-    lowerBound = lowerBound === null ? pruned.slot : Math.max(lowerBound, pruned.slot);
-  }
-  return {lowerBound, entries};
-}
-
-export function insertAttestationEntry(
-  record: AttestationRecord | null,
-  entry: AttestationEntry,
-  window = ATTESTATION_WINDOW
-): AttestationRecord {
-  const entries = [...(record?.entries ?? []), entry].sort((a, b) => a.targetEpoch - b.targetEpoch);
-  let lowerBound = record?.lowerBound ?? null;
-  while (entries.length > window) {
-    const pruned = entries.shift();
-    if (pruned === undefined) break;
-    lowerBound =
-      lowerBound === null
-        ? {sourceEpoch: pruned.sourceEpoch, targetEpoch: pruned.targetEpoch}
-        : {
-            sourceEpoch: Math.max(lowerBound.sourceEpoch, pruned.sourceEpoch),
-            targetEpoch: Math.max(lowerBound.targetEpoch, pruned.targetEpoch),
-          };
-  }
-  return {lowerBound, entries};
 }
 
 export function attestedInEpoch(record: AttestationRecord | null, epoch: Epoch): AttestedStatus {
