@@ -13,7 +13,7 @@ History is stored as segments. Every segment is a complete, valid EIP-3076 inter
 Name:
 
 ```
-history/<epoch, 10 digits>/<instanceId>-<seq, 10 digits>.json
+history/<epoch, 10 digits>/<instanceId>-<seq, 4 digits>.json
 ```
 
 | Part | Meaning |

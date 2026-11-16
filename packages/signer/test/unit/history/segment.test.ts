@@ -11,9 +11,9 @@ import {
 import {PUBKEY_A, PUBKEY_B, fromUtf8, root} from "../../utils/roots.js";
 
 describe("history / segment", () => {
-  it("names segments with 10 digit epoch and seq", () => {
-    expect(segmentName(3007, "0123456789abcdef", 0)).toBe("history/0000003007/0123456789abcdef-0000000000.json");
-    expect(segmentName(12, "0123456789abcdef", 42)).toBe("history/0000000012/0123456789abcdef-0000000042.json");
+  it("names segments with a 10 digit epoch and a 4 digit seq", () => {
+    expect(segmentName(3007, "0123456789abcdef", 0)).toBe("history/0000003007/0123456789abcdef-0000.json");
+    expect(segmentName(12, "0123456789abcdef", 42)).toBe("history/0000000012/0123456789abcdef-0042.json");
   });
 
   it("names sort by epoch, then seq", () => {

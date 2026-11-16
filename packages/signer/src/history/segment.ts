@@ -21,15 +21,19 @@ export interface InterchangeV5 {
   }[];
 }
 
-const SEGMENT_NAME_REGEX = /^history\/(\d{10})\/([0-9a-f]{16})-(\d{10})\.json$/;
+const SEGMENT_NAME_REGEX = /^history\/(\d{10})\/([0-9a-f]{16})-(\d{4})\.json$/;
 
-function pad10(n: number): string {
-  return String(n).padStart(10, "0");
+const EPOCH_DIGITS = 10;
+/** `seq` restarts at 0 in every epoch, so it stays small */
+const SEQ_DIGITS = 4;
+
+function pad(n: number, digits: number): string {
+  return String(n).padStart(digits, "0");
 }
 
-/** `history/<epoch, 10 digits>/<instanceId>-<seq, 10 digits>.json` */
+/** `history/<epoch, 10 digits>/<instanceId>-<seq, 4 digits>.json` */
 export function segmentName(epoch: Epoch, instanceId: string, seq: number): string {
-  return `${HISTORY_PREFIX}${pad10(Math.max(0, epoch))}/${instanceId}-${pad10(seq)}.json`;
+  return `${HISTORY_PREFIX}${pad(Math.max(0, epoch), EPOCH_DIGITS)}/${instanceId}-${pad(seq, SEQ_DIGITS)}.json`;
 }
 
 /** Parts of a segment name, or null if the name is not a segment name */
