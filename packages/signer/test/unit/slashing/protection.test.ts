@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {FUTURE_TOLERANCE_MS, MAX_CAS_ATTEMPTS} from "../../../src/constants.js";
-import {StoreSlashingProtection} from "../../../src/slashing/protection.js";
+import {SlashingProtection} from "../../../src/slashing/protection.js";
 import {
   attestationKey,
   blockKey,
@@ -11,7 +11,7 @@ import {
 } from "../../../src/slashing/records.js";
 import {AttestedStatus} from "../../../src/slashing/types.js";
 import {MemorySlashingStore} from "../../../src/stores/memory.js";
-import {TimedSlashingStore} from "../../../src/stores/timedStore.js";
+import {SlashingStore} from "../../../src/stores/timedStore.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {getMockLogger} from "../../utils/logger.js";
@@ -23,14 +23,14 @@ const TIMEOUT_MS = 2000;
 const R1 = root(1);
 const R2 = root(2);
 
-describe("slashing / StoreSlashingProtection", () => {
+describe("slashing / SlashingProtection", () => {
   let nowMs: number;
   let memory: MemorySlashingStore;
   let stub: StubSlashingStore;
 
-  function makeProtection(store: StubSlashingStore | MemorySlashingStore = stub): StoreSlashingProtection {
-    return new StoreSlashingProtection({
-      store: new TimedSlashingStore(store, TIMEOUT_MS, getMockLogger()),
+  function makeProtection(store: StubSlashingStore | MemorySlashingStore = stub): SlashingProtection {
+    return new SlashingProtection({
+      store: new SlashingStore(store, TIMEOUT_MS, getMockLogger()),
       logger: getMockLogger(),
       slotStartTimeMs: (slot) => slot * SLOT_MS,
     });

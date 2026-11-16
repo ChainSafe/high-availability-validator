@@ -41,21 +41,21 @@ import {HistoryLog} from "./history/historyLog.js";
 import {SignerMetrics} from "./metrics.js";
 import {SlotGuard, assertForkInRange, assertFutureOnly, assertNotFuture} from "./signing/guards.js";
 import {ZERO_HASH, computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
-import {StoreSlashingProtection} from "./slashing/protection.js";
+import {SlashingProtection} from "./slashing/protection.js";
 import {META_KEY} from "./slashing/records.js";
-import {AttestedStatus, SlashingProtection} from "./slashing/types.js";
+import {AttestedStatus, ISlashingProtection} from "./slashing/types.js";
 import {assertMetaMatches} from "./stores/init.js";
-import {HistoryStore, SlashingStore} from "./stores/interface.js";
-import {TimedSlashingStore} from "./stores/timedStore.js";
+import {IHistoryStore, ISlashingStore} from "./stores/interface.js";
+import {SlashingStore} from "./stores/timedStore.js";
 import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, Signer, SignerStatus} from "./types.js";
 import {SignerError, SignerErrorCode, asError} from "./util/errors.js";
 
 export interface SignerCoreOptions {
   network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
   /** Connected and ready (03). Owned by the application. */
-  store: SlashingStore;
+  store: ISlashingStore;
   /** Optional (03c). Connected and ready. Owned by the application. */
-  history?: {store: HistoryStore; retentionDays: number};
+  history?: {store: IHistoryStore; retentionDays: number};
   /** Per store call. Default 2000. */
   storeTimeoutMs?: number;
   logger: Logger;
@@ -74,7 +74,7 @@ interface SignerCoreModules {
   config: BeaconConfig;
   slotTime: SlotTime;
   clock: StoreClock;
-  slashing: SlashingProtection;
+  slashing: ISlashingProtection;
   historyLog: HistoryLog | null;
   logger: Logger;
 }
@@ -87,7 +87,7 @@ export class SignerCore implements Signer {
   private readonly config: BeaconConfig;
   private readonly slotTime: SlotTime;
   private readonly clock: StoreClock;
-  private readonly slashing: SlashingProtection;
+  private readonly slashing: ISlashingProtection;
   private readonly historyLog: HistoryLog | null;
   private readonly logger: Logger;
 
@@ -121,7 +121,7 @@ export class SignerCore implements Signer {
     const slotTime = new SlotTime(network.genesisTime, config);
 
     // The clock refreshes by reading `meta`; the store reports every read as a time sample.
-    let timedStore: TimedSlashingStore | null = null;
+    let timedStore: SlashingStore | null = null;
     const clock = new StoreClock({
       logger,
       monotonicNowMs: internal.monotonicNowMs,
@@ -137,12 +137,12 @@ export class SignerCore implements Signer {
         }
       },
     });
-    timedStore = new TimedSlashingStore(opts.store, storeTimeoutMs, logger, (t) => clock.recordSample(t));
+    timedStore = new SlashingStore(opts.store, storeTimeoutMs, logger, (t) => clock.recordSample(t));
 
     // First time sample
     await verifyMeta(timedStore, network.genesisValidatorsRoot);
 
-    const slashing = new StoreSlashingProtection({
+    const slashing = new SlashingProtection({
       store: timedStore,
       slotStartTimeMs: (slot) => slotTime.slotStartTimeMs(slot),
       logger,
@@ -668,7 +668,7 @@ function checkedSigningRoot(compute: () => Root, claimed: Root | undefined): Roo
 }
 
 /** Read `meta` and check it binds the store to `genesisValidatorsRoot` */
-async function verifyMeta(store: TimedSlashingStore, genesisValidatorsRoot: Root): Promise<void> {
+async function verifyMeta(store: SlashingStore, genesisValidatorsRoot: Root): Promise<void> {
   const {record} = await store.get(META_KEY);
   if (record === null) {
     throw new SignerError({code: SignerErrorCode.INTERNAL}, "Store meta is absent; initialize the store first");

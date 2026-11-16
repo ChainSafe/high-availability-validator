@@ -2,7 +2,7 @@
 
 Ethereum consensus signer library with slashing protection.
 
-`SignerCore` signs every validator message type and enforces slashing protection against a `SlashingStore` it is given. It performs no I/O except through the injected stores. Obtaining secrets, connecting stores, TEEs and high availability are application concerns.
+`SignerCore` signs every validator message type and enforces slashing protection against an `ISlashingStore` it is given. It performs no I/O except through the injected stores. Obtaining secrets, connecting stores, TEEs and high availability are application concerns.
 
 Spec: `specs/remote-signer/02-signer.md`, `03-slashing-store.md`, `03c-signing-history.md`.
 
@@ -29,13 +29,13 @@ await signer.close(); // the application closes the stores afterwards
 
 ## Components
 
-| Module          | Content                                                                                            |
-| --------------- | -------------------------------------------------------------------------------------------------- |
-| `signerCore.ts` | `SignerCore`: lifecycle, keys, the five signing flows, `attested`                                  |
-| `slashing/`     | Record codec, block / attestation rules, compare-and-swap `StoreSlashingProtection`                |
-| `history/`      | Buffered EIP-3076 signing history, segment naming, retention prune                                 |
-| `clock.ts`      | Slot timing and the store-time clock used by slot guards                                           |
-| `signing/`      | Slot guards, fork range, domain / signing root helpers                                             |
-| `stores/`       | `SlashingStore` / `HistoryStore` interfaces, memory backends, `initSlashingStore`, timeout wrapper |
+| Module          | Content                                                                                              |
+| --------------- | ---------------------------------------------------------------------------------------------------- |
+| `signerCore.ts` | `SignerCore`: lifecycle, keys, the five signing flows, `attested`                                    |
+| `slashing/`     | Record codec, block / attestation rules, compare-and-swap `SlashingProtection`                       |
+| `history/`      | Buffered EIP-3076 signing history, segment naming, retention prune                                   |
+| `clock.ts`      | Slot timing and the store-time clock used by slot guards                                             |
+| `signing/`      | Slot guards, fork range, domain / signing root helpers                                               |
+| `stores/`       | `ISlashingStore` / `IHistoryStore` interfaces, memory backends, `initSlashingStore`, timeout wrapper |
 
 All errors are `SignerError` with a `SignerErrorCode`.

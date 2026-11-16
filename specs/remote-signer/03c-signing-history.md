@@ -83,10 +83,10 @@ Gap: a crash loses at most the unflushed buffer (one flush interval). Not safety
 
 ## Interface
 
-Separate from `SlashingStore`, so the authoritative interface stays `get` / conditional `put` with no delete.
+Separate from `ISlashingStore`, so the authoritative interface stays `get` / conditional `put` with no delete.
 
 ```ts
-interface HistoryStore {
+interface IHistoryStore {
   /**
    * Store `value` as the next segment of `(epoch, instanceId)`; returns its name.
    * `seq` = highest existing `seq` of that epoch and instance + 1, or 0.
@@ -109,7 +109,7 @@ interface HistoryStore {
 
 `seq` selection does not race: an `instanceId` belongs to one signer process, and that process runs one flush at a time. The create-only write is the backstop: if an append that timed out lands late on the same name, the newer append fails and is retried at the next flush.
 
-`SignerCore` receives a connected `HistoryStore`, or none to disable history (02). The remote signer uses the same store and credentials as `SlashingStore`. Recommended access policy for the signer's credential: delete allowed only under `history/`.
+`SignerCore` receives a connected `IHistoryStore`, or none to disable history (02). The remote signer uses the same store and credentials as `ISlashingStore`. Recommended access policy for the signer's credential: delete allowed only under `history/`.
 
 ## Reading and export
 

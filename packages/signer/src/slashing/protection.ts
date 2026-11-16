@@ -2,7 +2,7 @@ import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {Logger} from "@lodestar/utils";
 import {FUTURE_TOLERANCE_MS, MAX_CAS_ATTEMPTS} from "../constants.js";
-import {TimedSlashingStore} from "../stores/timedStore.js";
+import {SlashingStore} from "../stores/timedStore.js";
 import {PubkeyHex} from "../types.js";
 import {RecordDecodeError, SignerError, SignerErrorCode} from "../util/errors.js";
 import {KeyedLock} from "../util/keyedLock.js";
@@ -21,11 +21,11 @@ import {
   updateBlockRecord,
 } from "./records.js";
 import {RuleDecision, RuleResult, attestedInEpoch, checkAttestationRules, checkBlockRules} from "./rules.js";
-import {AttestedStatus, CheckAndSetResult, SlashingProtection} from "./types.js";
+import {AttestedStatus, CheckAndSetResult, ISlashingProtection} from "./types.js";
 
-export interface StoreSlashingProtectionOptions {
+export interface SlashingProtectionOptions {
   /** Store wrapper with timeouts and error mapping */
-  store: TimedSlashingStore;
+  store: SlashingStore;
   /** Start time of `slot` in unix ms, from the network config */
   slotStartTimeMs: (slot: Slot) => number;
   logger: Logger;
@@ -51,20 +51,20 @@ const attestationCodec: RecordCodec<AttestationRecord> = {
 };
 
 /**
- * `SlashingProtection` over a `SlashingStore` (03 "Algorithm").
+ * `ISlashingProtection` over a `SlashingStore` (03 "Algorithm").
  *
  * Per record key: one in-process lock, an in-memory floor for rollback detection,
  * and a compare-and-swap loop of at most `MAX_CAS_ATTEMPTS` attempts.
  */
-export class StoreSlashingProtection implements SlashingProtection {
-  private readonly store: TimedSlashingStore;
+export class SlashingProtection implements ISlashingProtection {
+  private readonly store: SlashingStore;
   private readonly slotStartTimeMs: (slot: Slot) => number;
   private readonly logger: Logger;
   private readonly lock = new KeyedLock();
   /** Highest slot / target epoch this signer has read or written, per record key */
   private readonly floors = new Map<string, number>();
 
-  constructor(opts: StoreSlashingProtectionOptions) {
+  constructor(opts: SlashingProtectionOptions) {
     this.store = opts.store;
     this.slotStartTimeMs = opts.slotStartTimeMs;
     this.logger = opts.logger;

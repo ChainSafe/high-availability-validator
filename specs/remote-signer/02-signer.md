@@ -130,9 +130,9 @@ There is no generic `sign(type, data)`. Mapping the Web3Signer `type` field to a
 interface SignerCoreOptions {
   network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
   /** Connected and ready (03). Owned by the application. */
-  store: SlashingStore;
+  store: ISlashingStore;
   /** Optional (03c). Connected and ready. Owned by the application. */
-  history?: {store: HistoryStore; retentionDays: number};
+  history?: {store: IHistoryStore; retentionDays: number};
   /** Per store call. Default 2000. */
   storeTimeoutMs?: number;
   logger: Logger;
@@ -146,7 +146,7 @@ class SignerCore implements Signer {
 }
 ```
 
-- Which store, where it runs, who else writes to it, and its credentials are application concerns. `SignerCore` sees only the `SlashingStore` interface.
+- Which store, where it runs, who else writes to it, and its credentials are application concerns. `SignerCore` sees only the `ISlashingStore` interface.
 - The application creates, connects and closes the stores.
 - `SignerCore` holds no configuration about TEEs, high availability or deployment.
 

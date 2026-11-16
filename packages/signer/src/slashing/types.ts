@@ -14,7 +14,7 @@ export enum AttestedStatus {
   unknown = 2,
 }
 
-export interface SlashingProtection {
+export interface ISlashingProtection {
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult>;
   checkAndSetAttestation(
     pubkey: PubkeyHex,

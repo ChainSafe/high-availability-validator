@@ -7,11 +7,11 @@ Two layers:
 | Layer | Location | Content |
 | --- | --- | --- |
 | `SlashingProtection` | Signer, one implementation | Rules, time bound, pruning, retry, in-memory floor |
-| `SlashingStore` | Signer, one implementation per backend | Dumb versioned key-value with compare-and-swap |
+| `ISlashingStore` | Signer, one implementation per backend | Dumb versioned key-value with compare-and-swap |
 
 Backends hold no slashing logic. Adding a backend = implementing 2 methods.
 
-`SignerCore` receives a connected `SlashingStore` (02). It does not choose, create, connect or close it.
+`SignerCore` receives a connected `ISlashingStore` (02). It does not choose, create, connect or close it.
 
 ## Backend interface
 
@@ -31,7 +31,7 @@ interface StoreRead {
   serverTimeMs: number;
 }
 
-interface SlashingStore {
+interface ISlashingStore {
   /** Strongly consistent read */
   get(key: string): Promise<StoreRead>;
   /**
@@ -73,7 +73,7 @@ Packaging: same package as `SignerCore`, one entry point per backend, so an appl
 | `@lodestar/signer/stores/dynamodb` | `dynamodb` backend |
 | `@lodestar/signer/stores/postgres` | `postgres` backend |
 
-Each entry point exports both the `SlashingStore` and the `HistoryStore` (03c) for that backend.
+Each entry point exports both the `ISlashingStore` and the `IHistoryStore` (03c) for that backend.
 
 ## Keys and values
 
@@ -176,7 +176,7 @@ Safety of pruning: recorded history is surround-free, so every pruned entry has 
 ## Algorithm
 
 ```ts
-interface SlashingProtection {
+interface ISlashingProtection {
   /** Throws SLASHING_REFUSED | STORE_UNAVAILABLE */
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult>;
   checkAndSetAttestation(pubkey: PubkeyHex, source: Epoch, target: Epoch, signingRoot: Root): Promise<CheckAndSetResult>;
@@ -248,7 +248,7 @@ Own class, not part of `SignerCore`. The application owns the store, so the appl
 
 ```ts
 class SlashingInterchange {
-  constructor(opts: {store: SlashingStore; genesisValidatorsRoot: Root});
+  constructor(opts: {store: ISlashingStore; genesisValidatorsRoot: Root});
   /** Rejects if the file's genesis_validators_root differs. Writes with compare-and-swap, same retry as the sign path. */
   import(interchange: Interchange): Promise<void>;
   /** One `data` element per pubkey; keys without records are included with empty lists */

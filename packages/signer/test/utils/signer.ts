@@ -2,7 +2,7 @@ import {SecretKey} from "@chainsafe/blst";
 import {ChainConfig, createChainConfig} from "@lodestar/config";
 import {SignerCore, SignerCoreOptions} from "../../src/signerCore.js";
 import {initSlashingStore} from "../../src/stores/init.js";
-import {HistoryStore, SlashingStore} from "../../src/stores/interface.js";
+import {IHistoryStore, ISlashingStore} from "../../src/stores/interface.js";
 import {MemorySlashingStore} from "../../src/stores/memory.js";
 import {getMockLogger} from "./logger.js";
 import {root} from "./roots.js";
@@ -44,9 +44,9 @@ export interface TestSignerOptions {
   chainConfig?: ChainConfig;
   /** Initial store time in slots since genesis (fractional allowed). Default 1000. */
   atSlot?: number;
-  history?: {store: HistoryStore; retentionDays: number};
+  history?: {store: IHistoryStore; retentionDays: number};
   storeTimeoutMs?: number;
-  wrapStore?: (store: StubSlashingStore) => SlashingStore;
+  wrapStore?: (store: StubSlashingStore) => ISlashingStore;
 }
 
 export async function createTestSigner(opts: TestSignerOptions = {}): Promise<TestSignerContext> {

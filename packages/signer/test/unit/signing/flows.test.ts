@@ -12,7 +12,7 @@ import {gloas, phase0, ssz} from "@lodestar/types";
 import {FUTURE_TOLERANCE_MS, TIME_SAMPLE_MAX_AGE_MS} from "../../../src/constants.js";
 import {InterchangeV5} from "../../../src/history/segment.js";
 import {META_KEY, blockKey, encodeMetaRecord} from "../../../src/slashing/records.js";
-import {HistoryStore} from "../../../src/stores/interface.js";
+import {IHistoryStore} from "../../../src/stores/interface.js";
 import {MemoryHistoryStore} from "../../../src/stores/memory.js";
 import {KeyScheme} from "../../../src/types.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
@@ -52,7 +52,7 @@ async function setup(opts: TestSignerOptions = {}) {
   return {...ctx, pubkey};
 }
 
-async function readSegments(store: HistoryStore): Promise<InterchangeV5[]> {
+async function readSegments(store: IHistoryStore): Promise<InterchangeV5[]> {
   const out: InterchangeV5[] = [];
   for await (const name of store.list()) out.push(JSON.parse(fromUtf8(await store.read(name))));
   return out;
@@ -245,7 +245,7 @@ describe("SignerCore / flows", () => {
 
     it("a failing or hanging history store never fails or delays a sign call", async () => {
       vi.useFakeTimers();
-      const broken: HistoryStore = {
+      const broken: IHistoryStore = {
         append: () => new Promise(() => {}),
         list: async function* () {},
         read: async () => {

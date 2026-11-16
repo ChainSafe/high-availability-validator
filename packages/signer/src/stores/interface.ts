@@ -16,10 +16,9 @@ export interface StoreRead {
 }
 
 /**
- * Authoritative slashing protection store (03). Dumb versioned key-value with compare-and-swap.
- * Construction, connection, credentials and shutdown belong to the application.
+ * Authoritative slashing protection store. Versioned key-value with compare-and-swap.
  */
-export interface SlashingStore {
+export interface ISlashingStore {
   /** Strongly consistent read */
   get(key: string): Promise<StoreRead>;
   /**
@@ -32,7 +31,7 @@ export interface SlashingStore {
 }
 
 /** Append-only signing history store (03c). Never read when deciding to sign. */
-export interface HistoryStore {
+export interface IHistoryStore {
   /**
    * Store `value` as the next segment of `(epoch, instanceId)` and return its name (03c).
    * `seq` = highest existing `seq` of that epoch and instance + 1, or 0 for the first.

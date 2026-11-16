@@ -1,6 +1,6 @@
 import {Epoch} from "@lodestar/types";
 import {parseSegmentName, segmentName} from "../history/segment.js";
-import {HistoryStore, SlashingStore, StoreRead, Version} from "./interface.js";
+import {IHistoryStore, ISlashingStore, StoreRead, Version} from "./interface.js";
 
 export interface MemorySlashingStoreOptions {
   /** Source of `serverTimeMs`. Default: local clock (`Date.now`), as the spec allows for `memory` (tests only). */
@@ -8,10 +8,10 @@ export interface MemorySlashingStoreOptions {
 }
 
 /**
- * In-memory `SlashingStore` (03 `memory` backend). Tests only.
+ * In-memory `ISlashingStore` (03 `memory` backend). Tests only.
  * Values are copied on `put` and `get`.
  */
-export class MemorySlashingStore implements SlashingStore {
+export class MemorySlashingStore implements ISlashingStore {
   private readonly records = new Map<string, {value: Uint8Array; version: Version}>();
   private readonly nowMs: () => number;
   private versionCounter = 0;
@@ -44,8 +44,8 @@ export class MemorySlashingStore implements SlashingStore {
   }
 }
 
-/** In-memory `HistoryStore` (03c `memory` backend). Tests only. */
-export class MemoryHistoryStore implements HistoryStore {
+/** In-memory `IHistoryStore` (03c `memory` backend). Tests only. */
+export class MemoryHistoryStore implements IHistoryStore {
   private readonly items: Map<string, Uint8Array>;
 
   /** `initial`: items already in the store, by name */

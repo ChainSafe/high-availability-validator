@@ -1,4 +1,4 @@
-import {SlashingStore, StoreRead, Version} from "../../src/stores/interface.js";
+import {ISlashingStore, StoreRead, Version} from "../../src/stores/interface.js";
 import {MemorySlashingStore} from "../../src/stores/memory.js";
 
 export type GetHook = (key: string, next: () => Promise<StoreRead>) => Promise<StoreRead>;
@@ -10,15 +10,15 @@ export type PutHook = (
 ) => Promise<Version | null>;
 
 /**
- * `SlashingStore` backed by a `MemorySlashingStore`, with optional hooks to inject failures,
+ * `ISlashingStore` backed by a `MemorySlashingStore`, with optional hooks to inject failures,
  * delays and races. Records every call.
  */
-export class StubSlashingStore implements SlashingStore {
+export class StubSlashingStore implements ISlashingStore {
   readonly calls: {op: "get" | "put"; key: string}[] = [];
   getHook: GetHook | null = null;
   putHook: PutHook | null = null;
 
-  constructor(readonly inner: SlashingStore = new MemorySlashingStore()) {}
+  constructor(readonly inner: ISlashingStore = new MemorySlashingStore()) {}
 
   get(key: string): Promise<StoreRead> {
     this.calls.push({op: "get", key});

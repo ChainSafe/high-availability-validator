@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {META_KEY, decodeMetaRecord} from "../../../src/slashing/records.js";
 import {initSlashingStore} from "../../../src/stores/init.js";
-import {SlashingStore} from "../../../src/stores/interface.js";
+import {ISlashingStore} from "../../../src/stores/interface.js";
 import {MemorySlashingStore} from "../../../src/stores/memory.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 import {root, utf8} from "../../utils/roots.js";
@@ -34,7 +34,7 @@ describe("stores / initSlashingStore", () => {
   });
 
   it("maps store errors to STORE_UNAVAILABLE", async () => {
-    const store: SlashingStore = {
+    const store: ISlashingStore = {
       get: async () => {
         throw Error("down");
       },

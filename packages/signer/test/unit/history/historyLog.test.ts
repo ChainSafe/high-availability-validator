@@ -7,7 +7,7 @@ import {
 } from "../../../src/constants.js";
 import {HistoryLog, HistoryLogOptions} from "../../../src/history/historyLog.js";
 import {HistoryEntry, InterchangeV5, segmentName} from "../../../src/history/segment.js";
-import {HistoryStore} from "../../../src/stores/interface.js";
+import {IHistoryStore} from "../../../src/stores/interface.js";
 import {MemoryHistoryStore} from "../../../src/stores/memory.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {getMockLogger} from "../../utils/logger.js";
@@ -46,7 +46,7 @@ describe("history / HistoryLog", () => {
     });
   }
 
-  async function segments(s: HistoryStore = store): Promise<{name: string; json: InterchangeV5}[]> {
+  async function segments(s: IHistoryStore = store): Promise<{name: string; json: InterchangeV5}[]> {
     const out: {name: string; json: InterchangeV5}[] = [];
     for await (const name of s.list()) out.push({name, json: JSON.parse(fromUtf8(await s.read(name)))});
     return out;
@@ -170,7 +170,7 @@ describe("history / HistoryLog", () => {
 
   it("keeps entries after an append failure and merges them into the next segment", async () => {
     let fail = true;
-    const failing: HistoryStore = {
+    const failing: IHistoryStore = {
       append: async (epoch, instanceId, value) => {
         if (fail) throw Error("down");
         return store.append(epoch, instanceId, value);
@@ -197,7 +197,7 @@ describe("history / HistoryLog", () => {
 
   it("an append that hangs times out and is retried", async () => {
     let hang = true;
-    const hanging: HistoryStore = {
+    const hanging: IHistoryStore = {
       append: (epoch, instanceId, value) => (hang ? new Promise(() => {}) : store.append(epoch, instanceId, value)),
       list: () => store.list(),
       read: (name) => store.read(name),
@@ -226,7 +226,7 @@ describe("history / HistoryLog", () => {
 
   it("drops oldest when retried entries plus new ones exceed the max", async () => {
     let fail = true;
-    const failing: HistoryStore = {
+    const failing: IHistoryStore = {
       append: async (epoch, instanceId, value) => {
         if (fail) throw Error("down");
         return store.append(epoch, instanceId, value);
@@ -366,7 +366,7 @@ describe("history / HistoryLog", () => {
     });
 
     it(`final flush is bounded by ${HISTORY_CLOSE_FLUSH_TIMEOUT_MS} ms`, async () => {
-      const hanging: HistoryStore = {...wrap(store), append: () => new Promise(() => {})};
+      const hanging: IHistoryStore = {...wrap(store), append: () => new Promise(() => {})};
       historyLog = makeHistoryLog({store: hanging, storeTimeoutMs: 60_000});
       historyLog.add(blockEntry(1));
       let closed = false;
@@ -434,7 +434,7 @@ describe("history / HistoryLog", () => {
       epoch = 1000;
       await seed([1, 2, 999, 1000]);
       const seen: string[] = [];
-      const listing: HistoryStore = {
+      const listing: IHistoryStore = {
         ...wrap(store),
         list: async function* () {
           for await (const name of store.list()) {
@@ -459,7 +459,7 @@ describe("history / HistoryLog", () => {
     });
 
     it("a prune failure is logged and does not reject", async () => {
-      const failing: HistoryStore = {
+      const failing: IHistoryStore = {
         ...wrap(store),
         remove: async () => {
           throw Error("denied");
@@ -474,7 +474,7 @@ describe("history / HistoryLog", () => {
   });
 });
 
-function wrap(store: HistoryStore): HistoryStore {
+function wrap(store: IHistoryStore): IHistoryStore {
   return {
     append: (epoch, instanceId, value) => store.append(epoch, instanceId, value),
     list: () => store.list(),

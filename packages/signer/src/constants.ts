@@ -19,3 +19,9 @@ export const HISTORY_BUFFER_MAX = 100_000;
 export const HISTORY_PRUNE_INTERVAL_MS = 3_600_000;
 /** Timeout of the final history flush on `close()` (03c) */
 export const HISTORY_CLOSE_FLUSH_TIMEOUT_MS = 5000;
+
+export const HISTORY_PREFIX = "history/";
+export const INTERCHANGE_FORMAT_VERSION = "5";
+export const EPOCH_DIGITS = 10;
+/** `seq` restarts at 0 in every epoch, so it stays small */
+export const SEQ_DIGITS = 4;

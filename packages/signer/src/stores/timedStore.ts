@@ -1,19 +1,19 @@
 import {Logger} from "@lodestar/utils";
 import {SignerError, SignerErrorCode, asError} from "../util/errors.js";
 import {raceTimeout} from "../util/timers.js";
-import {SlashingStore, StoreRead, Version} from "./interface.js";
+import {ISlashingStore, StoreRead, Version} from "./interface.js";
 
 export type TimeSampleListener = (serverTimeMs: number) => void;
 
 /**
- * Wraps a `SlashingStore` for use by the signer:
+ * Wraps an `ISlashingStore` for use by the signer:
  * - every call is raced against `timeoutMs` (the call itself is not aborted; a late result is ignored)
  * - every error or timeout becomes `STORE_UNAVAILABLE` (03: never sign on uncertainty)
  * - every successful `get` reports its `serverTimeMs` as a time sample (02)
  */
-export class TimedSlashingStore {
+export class SlashingStore {
   constructor(
-    private readonly store: SlashingStore,
+    private readonly store: ISlashingStore,
     private readonly timeoutMs: number,
     private readonly logger: Logger,
     private readonly onTimeSample?: TimeSampleListener

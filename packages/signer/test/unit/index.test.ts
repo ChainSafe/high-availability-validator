@@ -7,7 +7,7 @@ describe("@lodestar/signer entry point", () => {
     expect(typeof signer.MemorySlashingStore).toBe("function");
     expect(typeof signer.MemoryHistoryStore).toBe("function");
     expect(typeof signer.initSlashingStore).toBe("function");
-    expect(typeof signer.StoreSlashingProtection).toBe("function");
+    expect(typeof signer.SlashingProtection).toBe("function");
     expect(signer.SignerErrorCode.SLASHING_REFUSED).toBe("SLASHING_REFUSED");
     expect(signer.AttestedStatus.unknown).toBe(2);
     expect(signer.KeyScheme.bls12381).toBe("bls12381");

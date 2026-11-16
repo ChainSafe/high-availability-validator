@@ -59,7 +59,7 @@ graph LR
 | --- | --- |
 | [01-architecture.md](./01-architecture.md) | Components, trust boundary, threat model, HA, flows |
 | [02-signer.md](./02-signer.md) | `SignerCore` library: interface, construction, key management, sign pipeline |
-| [03-slashing-store.md](./03-slashing-store.md) | Slashing rules, `SlashingStore` backend interface, backends |
+| [03-slashing-store.md](./03-slashing-store.md) | Slashing rules, `ISlashingStore` backend interface, backends |
 | [03b-slashing-store-research.md](./03b-slashing-store-research.md) | Survey of other clients, options, decision record |
 | [03c-signing-history.md](./03c-signing-history.md) | Append-only EIP-3076 history log, expiry, export |
 | [03d-storage-considerations.md](./03d-storage-considerations.md) | Storage threat model, HA guarantees, backend options, rollback protection |

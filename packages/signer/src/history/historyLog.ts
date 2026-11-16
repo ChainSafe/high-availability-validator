@@ -7,7 +7,7 @@ import {
   HISTORY_PRUNE_INTERVAL_MS,
 } from "../constants.js";
 import {SignerMetrics} from "../metrics.js";
-import {HistoryStore} from "../stores/interface.js";
+import {IHistoryStore} from "../stores/interface.js";
 import {asError} from "../util/errors.js";
 import {randomInstanceId} from "../util/instanceId.js";
 import {raceTimeout} from "../util/timers.js";
@@ -16,7 +16,7 @@ import {HistoryEntry, encodeSegment, groupByEpoch, parseSegmentEpoch} from "./se
 const MS_PER_DAY = 86_400_000;
 
 export interface HistoryLogOptions {
-  store: HistoryStore;
+  store: IHistoryStore;
   /** 0 = keep forever */
   retentionDays: number;
   genesisValidatorsRoot: Root;
@@ -43,7 +43,7 @@ export interface HistoryLogOptions {
  */
 export class HistoryLog {
   readonly instanceId: string;
-  private readonly store: HistoryStore;
+  private readonly store: IHistoryStore;
   private readonly retentionEpochs: number;
   private readonly genesisValidatorsRoot: Root;
   private readonly currentEpoch: () => Epoch | null;
