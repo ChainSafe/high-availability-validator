@@ -1,12 +1,12 @@
 import {describe, expect, it} from "vitest";
-import {META_KEY, decodeMetaRecord} from "../../../src/slashing/records.js";
-import {initSlashingStore} from "../../../src/stores/init.js";
-import {ISlashingStore} from "../../../src/stores/interface.js";
-import {MemorySlashingStore} from "../../../src/stores/memory.js";
+import {META_KEY, decodeMetaRecord} from "../../../src/slashingProtection/records.js";
+import {initSlashingStore} from "../../../src/slashingStore/init.js";
+import {ISlashingStore} from "../../../src/slashingStore/interface.js";
+import {MemorySlashingStore} from "../../../src/slashingStore/memory.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 import {root, utf8} from "../../utils/roots.js";
 
-describe("stores / initSlashingStore", () => {
+describe("slashingStore / initSlashingStore", () => {
   it("creates meta on an empty store", async () => {
     const store = new MemorySlashingStore();
     await initSlashingStore(store, root(1));

@@ -41,12 +41,12 @@ import {HistoryLog} from "./history/historyLog.js";
 import {SignerMetrics} from "./metrics.js";
 import {SlotGuard, assertForkInRange, assertFutureOnly, assertNotFuture} from "./signing/guards.js";
 import {ZERO_HASH, computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
-import {SlashingProtection} from "./slashing/protection.js";
-import {META_KEY} from "./slashing/records.js";
-import {AttestedStatus, ISlashingProtection} from "./slashing/types.js";
-import {assertMetaMatches} from "./stores/init.js";
-import {IHistoryStore, ISlashingStore} from "./stores/interface.js";
-import {SlashingStore} from "./stores/timedStore.js";
+import {META_KEY} from "./slashingProtection/records.js";
+import {SlashingProtection} from "./slashingProtection/slashingProtection.js";
+import {AttestedStatus, ISlashingProtection} from "./slashingProtection/types.js";
+import {assertMetaMatches} from "./slashingStore/init.js";
+import {IHistoryStore, ISlashingStore} from "./slashingStore/interface.js";
+import {SlashingStore} from "./slashingStore/slashingStore.js";
 import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, Signer, SignerStatus} from "./types.js";
 import {SignerError, SignerErrorCode, asError} from "./util/errors.js";
 

@@ -1,12 +1,12 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {MemorySlashingStore} from "../../../src/stores/memory.js";
-import {SlashingStore} from "../../../src/stores/timedStore.js";
+import {MemorySlashingStore} from "../../../src/slashingStore/memory.js";
+import {SlashingStore} from "../../../src/slashingStore/slashingStore.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 import {getMockLogger} from "../../utils/logger.js";
 import {utf8} from "../../utils/roots.js";
 import {StubSlashingStore} from "../../utils/stubStore.js";
 
-describe("stores / SlashingStore", () => {
+describe("slashingStore / SlashingStore", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });

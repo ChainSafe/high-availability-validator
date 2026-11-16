@@ -1,5 +1,5 @@
 import {AggregateAndProof, Epoch, Root, Slot, Version, altair, bellatrix, gloas, heze, phase0} from "@lodestar/types";
-import {AttestedStatus} from "./slashing/types.js";
+import {AttestedStatus} from "./slashingProtection/types.js";
 
 /** 0x-prefixed, lowercase */
 export type PubkeyHex = string;

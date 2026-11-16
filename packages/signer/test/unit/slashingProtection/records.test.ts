@@ -15,8 +15,8 @@ import {
   encodeMetaRecord,
   updateAttestationRecord,
   updateBlockRecord,
-} from "../../../src/slashing/records.js";
-import {RuleResult, checkAttestationRules} from "../../../src/slashing/rules.js";
+} from "../../../src/slashingProtection/records.js";
+import {RuleResult, checkAttestationRules} from "../../../src/slashingProtection/rules.js";
 import {RecordDecodeError} from "../../../src/util/errors.js";
 import {PUBKEY_A, fromUtf8, root, utf8} from "../../utils/roots.js";
 
@@ -24,7 +24,7 @@ const ROOT_1_HEX = "0x" + "01".repeat(32);
 const R1 = root(1);
 const R2 = root(2);
 
-describe("slashing / records", () => {
+describe("slashingProtection / records", () => {
   it("keys", () => {
     expect(blockKey(PUBKEY_A)).toBe(`block/${PUBKEY_A}`);
     expect(attestationKey(PUBKEY_A)).toBe(`attestation/${PUBKEY_A}`);

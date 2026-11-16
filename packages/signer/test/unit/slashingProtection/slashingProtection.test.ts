@@ -1,17 +1,17 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {FUTURE_TOLERANCE_MS, MAX_CAS_ATTEMPTS} from "../../../src/constants.js";
-import {SlashingProtection} from "../../../src/slashing/protection.js";
 import {
   attestationKey,
   blockKey,
   decodeAttestationRecord,
   decodeBlockRecord,
   encodeBlockRecord,
-} from "../../../src/slashing/records.js";
-import {AttestedStatus} from "../../../src/slashing/types.js";
-import {MemorySlashingStore} from "../../../src/stores/memory.js";
-import {SlashingStore} from "../../../src/stores/timedStore.js";
+} from "../../../src/slashingProtection/records.js";
+import {SlashingProtection} from "../../../src/slashingProtection/slashingProtection.js";
+import {AttestedStatus} from "../../../src/slashingProtection/types.js";
+import {MemorySlashingStore} from "../../../src/slashingStore/memory.js";
+import {SlashingStore} from "../../../src/slashingStore/slashingStore.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {getMockLogger} from "../../utils/logger.js";
@@ -23,7 +23,7 @@ const TIMEOUT_MS = 2000;
 const R1 = root(1);
 const R2 = root(2);
 
-describe("slashing / SlashingProtection", () => {
+describe("slashingProtection / SlashingProtection", () => {
   let nowMs: number;
   let memory: MemorySlashingStore;
   let stub: StubSlashingStore;

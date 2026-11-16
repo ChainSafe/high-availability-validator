@@ -1,9 +1,9 @@
 import {describe, expect, it} from "vitest";
 import {segmentName} from "../../../src/history/segment.js";
-import {MemoryHistoryStore, MemorySlashingStore} from "../../../src/stores/memory.js";
+import {MemoryHistoryStore, MemorySlashingStore} from "../../../src/slashingStore/memory.js";
 import {fromUtf8, utf8} from "../../utils/roots.js";
 
-describe("stores / MemorySlashingStore", () => {
+describe("slashingStore / MemorySlashingStore", () => {
   it("get of an absent key returns null with server time", async () => {
     const store = new MemorySlashingStore({nowMs: () => 1234});
     await expect(store.get("k")).resolves.toEqual({record: null, serverTimeMs: 1234});
@@ -42,7 +42,7 @@ describe("stores / MemorySlashingStore", () => {
   });
 });
 
-describe("stores / MemoryHistoryStore", () => {
+describe("slashingStore / MemoryHistoryStore", () => {
   const A = "aaaaaaaaaaaaaaaa";
   const B = "bbbbbbbbbbbbbbbb";
 

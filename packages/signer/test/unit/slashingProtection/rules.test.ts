@@ -1,13 +1,18 @@
 import {describe, expect, it} from "vitest";
-import {AttestationRecord, BlockRecord} from "../../../src/slashing/records.js";
-import {RuleResult, attestedInEpoch, checkAttestationRules, checkBlockRules} from "../../../src/slashing/rules.js";
-import {AttestedStatus} from "../../../src/slashing/types.js";
+import {AttestationRecord, BlockRecord} from "../../../src/slashingProtection/records.js";
+import {
+  RuleResult,
+  attestedInEpoch,
+  checkAttestationRules,
+  checkBlockRules,
+} from "../../../src/slashingProtection/rules.js";
+import {AttestedStatus} from "../../../src/slashingProtection/types.js";
 import {ZERO_ROOT, root} from "../../utils/roots.js";
 
 const R1 = root(1);
 const R2 = root(2);
 
-describe("slashing / rules", () => {
+describe("slashingProtection / rules", () => {
   describe("block rules", () => {
     const record: BlockRecord = {
       lowerBound: 10,

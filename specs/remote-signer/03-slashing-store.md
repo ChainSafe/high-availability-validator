@@ -127,6 +127,18 @@ interface AttestationRecord {
 
 `meta` binds a store to one network. `SignerCore.init()` rejects if `meta` is absent or differs from `network.genesisValidatorsRoot` (creation: Q3).
 
+`meta` errors, in `initSlashingStore` (create) and `SignerCore.init()` (verify):
+
+| Case | Code |
+| --- | --- |
+| Store `get` / `put` fails or times out | `STORE_UNAVAILABLE` |
+| `meta` exists but cannot be parsed | `STORE_UNAVAILABLE` |
+| `meta` is absent at `SignerCore.init()` | `INTERNAL` |
+| `meta` is for a different `genesisValidatorsRoot` | `INTERNAL` |
+| Create-only `put` reports that `meta` exists, but `get` finds none | `INTERNAL` |
+
+The last three are not transient: retrying cannot fix a wrong, missing or contradictory `meta`.
+
 ## Rules
 
 Evaluated top to bottom; first match wins. Inside the window: exact protocol rules (as Lighthouse / Lodestar). Below it: lower bound (EIP-3076 minimal).

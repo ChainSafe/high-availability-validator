@@ -1,9 +1,9 @@
 import {SecretKey} from "@chainsafe/blst";
 import {ChainConfig, createChainConfig} from "@lodestar/config";
 import {SignerCore, SignerCoreOptions} from "../../src/signerCore.js";
-import {initSlashingStore} from "../../src/stores/init.js";
-import {IHistoryStore, ISlashingStore} from "../../src/stores/interface.js";
-import {MemorySlashingStore} from "../../src/stores/memory.js";
+import {initSlashingStore} from "../../src/slashingStore/init.js";
+import {IHistoryStore, ISlashingStore} from "../../src/slashingStore/interface.js";
+import {MemorySlashingStore} from "../../src/slashingStore/memory.js";
 import {getMockLogger} from "./logger.js";
 import {root} from "./roots.js";
 import {StubSlashingStore} from "./stubStore.js";
