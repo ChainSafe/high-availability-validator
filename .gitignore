@@ -36,3 +36,4 @@ test-logs/
 
 # docker-compose .env file
 .env
+.worktrees/
