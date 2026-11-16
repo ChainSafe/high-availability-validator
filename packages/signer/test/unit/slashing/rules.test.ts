@@ -1,12 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {AttestationRecord, BlockRecord} from "../../../src/slashing/records.js";
-import {
-  RuleResult,
-  attestedInEpoch,
-  checkAttestationRules,
-  checkBlockRules,
-  isEqualNonZeroRoot,
-} from "../../../src/slashing/rules.js";
+import {RuleResult, attestedInEpoch, checkAttestationRules, checkBlockRules} from "../../../src/slashing/rules.js";
 import {AttestedStatus} from "../../../src/slashing/types.js";
 import {ZERO_ROOT, root} from "../../utils/roots.js";
 
@@ -14,12 +8,6 @@ const R1 = root(1);
 const R2 = root(2);
 
 describe("slashing / rules", () => {
-  it("isEqualNonZeroRoot", () => {
-    expect(isEqualNonZeroRoot(R1, root(1))).toBe(true);
-    expect(isEqualNonZeroRoot(R1, R2)).toBe(false);
-    expect(isEqualNonZeroRoot(ZERO_ROOT, ZERO_ROOT)).toBe(false);
-  });
-
   describe("block rules", () => {
     const record: BlockRecord = {
       lowerBound: 10,

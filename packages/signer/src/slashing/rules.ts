@@ -1,5 +1,5 @@
 import {Epoch, Root, Slot} from "@lodestar/types";
-import {byteArrayEquals} from "@lodestar/utils";
+import {isEqualNonZeroRoot} from "../util/roots.js";
 import {AttestationRecord, BlockRecord} from "./records.js";
 import {AttestedStatus} from "./types.js";
 
@@ -18,15 +18,6 @@ const ALLOW_WRITE: RuleDecision = {result: RuleResult.allowWrite};
 
 function refuse(reason: string): RuleDecision {
   return {result: RuleResult.refuse, reason};
-}
-
-function isZeroRoot(root: Root): boolean {
-  return root.every((b) => b === 0);
-}
-
-/** Equal and non-zero. A zero root means "signed something unknown" and never matches. */
-export function isEqualNonZeroRoot(a: Root, b: Root): boolean {
-  return !isZeroRoot(a) && byteArrayEquals(a, b);
 }
 
 export function checkBlockRules(record: BlockRecord | null, slot: Slot, signingRoot: Root): RuleDecision {
