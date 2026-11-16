@@ -1,5 +1,5 @@
 import {Epoch, Root} from "@lodestar/types";
-import {Logger, toHex} from "@lodestar/utils";
+import {Logger} from "@lodestar/utils";
 import {
   HISTORY_BUFFER_MAX,
   HISTORY_CLOSE_FLUSH_TIMEOUT_MS,
@@ -9,6 +9,7 @@ import {
 import {SignerMetrics} from "../metrics.js";
 import {HistoryStore} from "../stores/interface.js";
 import {asError} from "../util/errors.js";
+import {randomInstanceId} from "../util/instanceId.js";
 import {raceTimeout} from "../util/timers.js";
 import {HistoryEntry, encodeSegment, groupByEpoch, parseSegmentEpoch} from "./segment.js";
 
@@ -34,10 +35,6 @@ export interface HistoryLogOptions {
   pruneIntervalMs?: number;
   bufferMax?: number;
   closeFlushTimeoutMs?: number;
-}
-
-function randomInstanceId(): string {
-  return toHex(crypto.getRandomValues(new Uint8Array(8))).slice(2);
 }
 
 /**
