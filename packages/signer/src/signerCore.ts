@@ -39,7 +39,7 @@ import {MonotonicNowMs, SlotTime, StoreClock} from "./clock.js";
 import {DEFAULT_STORE_TIMEOUT_MS} from "./constants.js";
 import {HistoryLog} from "./history/historyLog.js";
 import {SignerMetrics} from "./metrics.js";
-import {SlotGuard, assertForkInRange, assertSlotGuard} from "./signing/guards.js";
+import {SlotGuard, assertForkInRange, assertFutureOnly, assertNotFuture} from "./signing/guards.js";
 import {ZERO_HASH, computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
 import {StoreSlashingProtection} from "./slashing/protection.js";
 import {META_KEY, decodeMetaRecord} from "./slashing/records.js";
@@ -276,7 +276,7 @@ export class SignerCore implements Signer {
     forkInfo: ForkInfo,
     signingRoot?: Root
   ): Promise<Signature> {
-    return this.signGuarded(pubkey, SlotGuard.notFuture, {
+    return this.signGuarded(pubkey, assertNotFuture, {
       signingSlot: envelope.payload.slotNumber,
       domainType: DOMAIN_BEACON_BUILDER,
       forkInfo,
@@ -291,7 +291,7 @@ export class SignerCore implements Signer {
     forkInfo: ForkInfo,
     signingRoot?: Root
   ): Promise<Signature> {
-    return this.signGuarded(pubkey, SlotGuard.notFuture, {
+    return this.signGuarded(pubkey, assertNotFuture, {
       signingSlot: data.slot,
       domainType: DOMAIN_PTC_ATTESTER,
       forkInfo,
@@ -306,7 +306,7 @@ export class SignerCore implements Signer {
     forkInfo: ForkInfo,
     signingRoot?: Root
   ): Promise<Signature> {
-    return this.signGuarded(pubkey, SlotGuard.futureOnly, {
+    return this.signGuarded(pubkey, assertFutureOnly, {
       signingSlot: preferences.proposalSlot,
       domainType: DOMAIN_PROPOSER_PREFERENCES,
       forkInfo,
@@ -490,13 +490,13 @@ export class SignerCore implements Signer {
   // ---- internals ----
 
   /** Flow: Guarded (02) */
-  private signGuarded(pubkey: PubkeyHex, guard: SlotGuard, args: SlotMessage): Promise<Signature> {
+  private signGuarded(pubkey: PubkeyHex, assertSlot: SlotGuard, args: SlotMessage): Promise<Signature> {
     return this.track(async () => {
       const secretKey = this.getSecretKey(pubkey);
       // Slot guards need a time sample no older than the max age (02)
       const nowMs = await this.clock.nowMs();
       const signingRoot = this.prepare(args, nowMs);
-      assertSlotGuard(guard, args.signingSlot, nowMs, this.slotTime);
+      assertSlot(args.signingSlot, nowMs, this.slotTime);
       return signRoot(secretKey, signingRoot);
     });
   }

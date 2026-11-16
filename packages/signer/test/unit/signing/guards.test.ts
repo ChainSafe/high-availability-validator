@@ -3,7 +3,7 @@ import {createChainForkConfig} from "@lodestar/config";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {SlotTime} from "../../../src/clock.js";
 import {FUTURE_TOLERANCE_MS} from "../../../src/constants.js";
-import {SlotGuard, assertForkInRange, assertSlotGuard} from "../../../src/signing/guards.js";
+import {assertForkInRange, assertFutureOnly, assertNotFuture} from "../../../src/signing/guards.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 
 describe("signing / guards", () => {
@@ -13,44 +13,44 @@ describe("signing / guards", () => {
   describe("not future", () => {
     it("allows a slot starting at exactly now + tolerance", () => {
       const now = slotMs(100) - FUTURE_TOLERANCE_MS;
-      expect(() => assertSlotGuard(SlotGuard.notFuture, 100, now, slotTime)).not.toThrow();
+      expect(() => assertNotFuture(100, now, slotTime)).not.toThrow();
     });
 
     it("refuses a slot starting 1 ms after now + tolerance", () => {
       const now = slotMs(100) - FUTURE_TOLERANCE_MS - 1;
-      expect(() => assertSlotGuard(SlotGuard.notFuture, 100, now, slotTime)).toThrow(
+      expect(() => assertNotFuture(100, now, slotTime)).toThrow(
         expect.objectContaining({code: SignerErrorCode.BAD_REQUEST})
       );
     });
 
     it("allows past and current slots", () => {
-      expect(() => assertSlotGuard(SlotGuard.notFuture, 1, slotMs(100), slotTime)).not.toThrow();
-      expect(() => assertSlotGuard(SlotGuard.notFuture, 100, slotMs(100) + 5, slotTime)).not.toThrow();
+      expect(() => assertNotFuture(1, slotMs(100), slotTime)).not.toThrow();
+      expect(() => assertNotFuture(100, slotMs(100) + 5, slotTime)).not.toThrow();
     });
   });
 
   describe("future only", () => {
     it("refuses the current slot, even at its last millisecond", () => {
-      expect(() => assertSlotGuard(SlotGuard.futureOnly, 100, slotMs(100), slotTime)).toThrow(
+      expect(() => assertFutureOnly(100, slotMs(100), slotTime)).toThrow(
         expect.objectContaining({code: SignerErrorCode.BAD_REQUEST})
       );
-      expect(() => assertSlotGuard(SlotGuard.futureOnly, 100, slotMs(101) - 1, slotTime)).toThrow(
+      expect(() => assertFutureOnly(100, slotMs(101) - 1, slotTime)).toThrow(
         expect.objectContaining({code: SignerErrorCode.BAD_REQUEST})
       );
     });
 
     it("refuses past slots", () => {
-      expect(() => assertSlotGuard(SlotGuard.futureOnly, 99, slotMs(100), slotTime)).toThrow(
+      expect(() => assertFutureOnly(99, slotMs(100), slotTime)).toThrow(
         expect.objectContaining({code: SignerErrorCode.BAD_REQUEST})
       );
     });
 
     it("allows the next slot, even 1 ms before it starts", () => {
-      expect(() => assertSlotGuard(SlotGuard.futureOnly, 101, slotMs(101) - 1, slotTime)).not.toThrow();
+      expect(() => assertFutureOnly(101, slotMs(101) - 1, slotTime)).not.toThrow();
     });
 
     it("has no tolerance: the next slot is refused once it starts", () => {
-      expect(() => assertSlotGuard(SlotGuard.futureOnly, 101, slotMs(101), slotTime)).toThrow(
+      expect(() => assertFutureOnly(101, slotMs(101), slotTime)).toThrow(
         expect.objectContaining({code: SignerErrorCode.BAD_REQUEST})
       );
     });

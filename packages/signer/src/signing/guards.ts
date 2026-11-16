@@ -4,26 +4,20 @@ import {SlotTime} from "../clock.js";
 import {FUTURE_TOLERANCE_MS} from "../constants.js";
 import {SignerError, SignerErrorCode} from "../util/errors.js";
 
-export enum SlotGuard {
-  /** Refuse if `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS` */
-  notFuture = "notFuture",
-  /** Refuse if `slot <= currentSlot`. No tolerance. */
-  futureOnly = "futureOnly",
+/** A slot guard (02 "Shared definitions"). Throws BAD_REQUEST. */
+export type SlotGuard = (slot: Slot, nowMs: number, slotTime: SlotTime) => void;
+
+/** Not-future guard: refuse if `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS`. Throws BAD_REQUEST. */
+export function assertNotFuture(slot: Slot, nowMs: number, slotTime: SlotTime): void {
+  if (slotTime.slotStartTimeMs(slot) > nowMs + FUTURE_TOLERANCE_MS) {
+    throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Slot is in the future");
+  }
 }
 
-/** Slot guards (02 "Shared definitions"). Throws BAD_REQUEST. */
-export function assertSlotGuard(guard: SlotGuard, slot: Slot, nowMs: number, slotTime: SlotTime): void {
-  switch (guard) {
-    case SlotGuard.notFuture:
-      if (slotTime.slotStartTimeMs(slot) > nowMs + FUTURE_TOLERANCE_MS) {
-        throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Slot is in the future");
-      }
-      return;
-    case SlotGuard.futureOnly:
-      if (slot <= slotTime.slotAtTimeMs(nowMs)) {
-        throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Slot is not in the future");
-      }
-      return;
+/** Future-only guard: refuse if `slot <= currentSlot`. No tolerance. Throws BAD_REQUEST. */
+export function assertFutureOnly(slot: Slot, nowMs: number, slotTime: SlotTime): void {
+  if (slot <= slotTime.slotAtTimeMs(nowMs)) {
+    throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Slot is not in the future");
   }
 }
 
