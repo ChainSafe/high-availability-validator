@@ -13,7 +13,6 @@ export function computeForkDataRoot(currentVersion: Version, genesisValidatorsRo
   return ssz.phase0.ForkData.hashTreeRoot(forkData);
 }
 
-/** Domain for `domainType` and `forkVersion` */
 export function computeDomain(domainType: DomainType, forkVersion: Version, genesisValidatorsRoot: Root): Uint8Array {
   const forkDataRoot = computeForkDataRoot(forkVersion, genesisValidatorsRoot);
   const domain = new Uint8Array(32);
@@ -22,7 +21,6 @@ export function computeDomain(domainType: DomainType, forkVersion: Version, gene
   return domain;
 }
 
-/** Root of the object-domain tree */
 export function computeSigningRoot<T>(type: Type<T>, sszObject: T, domain: Uint8Array): Uint8Array {
   const domainWrappedObject: phase0.SigningData = {objectRoot: type.hashTreeRoot(sszObject), domain};
   return ssz.phase0.SigningData.hashTreeRoot(domainWrappedObject);
