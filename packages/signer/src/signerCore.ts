@@ -42,12 +42,13 @@ import {SignerMetrics} from "./metrics.js";
 import {SlotGuard, assertForkInRange, assertFutureOnly, assertNotFuture} from "./signing/guards.js";
 import {ZERO_HASH, computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
 import {StoreSlashingProtection} from "./slashing/protection.js";
-import {META_KEY, decodeMetaRecord} from "./slashing/records.js";
+import {META_KEY} from "./slashing/records.js";
 import {AttestedStatus, SlashingProtection} from "./slashing/types.js";
+import {assertMetaMatches} from "./stores/init.js";
 import {HistoryStore, SlashingStore} from "./stores/interface.js";
 import {TimedSlashingStore} from "./stores/timedStore.js";
 import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, Signer, SignerStatus} from "./types.js";
-import {RecordDecodeError, SignerError, SignerErrorCode, asError} from "./util/errors.js";
+import {SignerError, SignerErrorCode, asError} from "./util/errors.js";
 
 export interface SignerCoreOptions {
   network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
@@ -672,18 +673,7 @@ async function verifyMeta(store: TimedSlashingStore, genesisValidatorsRoot: Root
   if (record === null) {
     throw new SignerError({code: SignerErrorCode.INTERNAL}, "Store meta is absent; initialize the store first");
   }
-  let meta: ReturnType<typeof decodeMetaRecord>;
-  try {
-    meta = decodeMetaRecord(record.value);
-  } catch (e) {
-    if (e instanceof RecordDecodeError) {
-      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, `Store meta invalid: ${e.message}`);
-    }
-    throw e;
-  }
-  if (!byteArrayEquals(meta.genesisValidatorsRoot, genesisValidatorsRoot)) {
-    throw new SignerError({code: SignerErrorCode.INTERNAL}, "Store meta is bound to a different genesisValidatorsRoot");
-  }
+  assertMetaMatches(record.value, genesisValidatorsRoot);
 }
 
 /** Non-negative safe integer, else BAD_REQUEST */

@@ -1,47 +1,54 @@
 import {Root} from "@lodestar/types";
 import {byteArrayEquals} from "@lodestar/utils";
-import {META_KEY, decodeMetaRecord, encodeMetaRecord} from "../slashing/records.js";
+import {META_KEY, MetaRecord, decodeMetaRecord, encodeMetaRecord} from "../slashing/records.js";
 import {RecordDecodeError, SignerError, SignerErrorCode} from "../util/errors.js";
 import {SlashingStore} from "./interface.js";
 
 /**
- * Bind an empty store to one network by creating its `meta` record with a create-only `put`.
- * Succeeds if an identical `meta` already exists. Rejects if a different or unreadable `meta` exists.
+ * Bind a store to one network by creating its `meta` record.
  *
- * `meta` creation is an application concern (open question Q3); `SignerCore.init` only verifies it.
+ * Put first, read second: the create-only `put` is the atomic "create if absent", so signers that start
+ * at the same time cannot both create it. Only when the record already exists is it read back, to check
+ * it is for the same network. Rejects if a different or unreadable `meta` exists.
  */
 export async function initSlashingStore(store: SlashingStore, genesisValidatorsRoot: Root): Promise<void> {
   const value = encodeMetaRecord({version: 1, genesisValidatorsRoot});
-  let version: string | null;
+  let created: boolean;
   try {
-    version = await store.put(META_KEY, value, null);
+    created = (await store.put(META_KEY, value, null)) !== null;
   } catch (e) {
     throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store put of meta failed", {cause: e});
   }
-  if (version !== null) return;
+  if (created) return;
 
-  let read: Awaited<ReturnType<SlashingStore["get"]>>;
+  let existing: Uint8Array | undefined;
   try {
-    read = await store.get(META_KEY);
+    existing = (await store.get(META_KEY)).record?.value;
   } catch (e) {
     throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store get of meta failed", {cause: e});
   }
-  if (read.record === null) {
+  if (existing === undefined) {
     // put said the key exists, get says it does not
     throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store meta inconsistent");
   }
+  assertMetaMatches(existing, genesisValidatorsRoot);
+}
+
+/**
+ * Check a stored `meta` value binds the store to `genesisValidatorsRoot`.
+ * Unreadable → STORE_UNAVAILABLE. Other network → INTERNAL.
+ */
+export function assertMetaMatches(value: Uint8Array, genesisValidatorsRoot: Root): void {
+  let meta: MetaRecord;
   try {
-    const meta = decodeMetaRecord(read.record.value);
-    if (!byteArrayEquals(meta.genesisValidatorsRoot, genesisValidatorsRoot)) {
-      throw new SignerError(
-        {code: SignerErrorCode.INTERNAL},
-        "Store meta is bound to a different genesisValidatorsRoot"
-      );
-    }
+    meta = decodeMetaRecord(value);
   } catch (e) {
     if (e instanceof RecordDecodeError) {
       throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, `Store meta invalid: ${e.message}`);
     }
     throw e;
+  }
+  if (!byteArrayEquals(meta.genesisValidatorsRoot, genesisValidatorsRoot)) {
+    throw new SignerError({code: SignerErrorCode.INTERNAL}, "Store meta is bound to a different genesisValidatorsRoot");
   }
 }
