@@ -1,8 +1,9 @@
 import {Epoch, Root, Slot} from "@lodestar/types";
-import {fromHex, toRootHex} from "@lodestar/utils";
+import {toRootHex} from "@lodestar/utils";
 import {ATTESTATION_WINDOW, BLOCK_WINDOW} from "../constants.js";
 import {PubkeyHex} from "../types.js";
 import {RecordDecodeError} from "../util/errors.js";
+import {asArray, asObject, asRoot, asUint, encodeJson, parseJson} from "../util/json.js";
 
 // Values are UTF-8 JSON; epochs and slots as decimal strings, roots as 0x-hex.
 
@@ -85,17 +86,7 @@ export function updateAttestationRecord(
   return {lowerBound, entries};
 }
 
-const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder("utf-8", {fatal: true});
-
-const DECIMAL_REGEX = /^(0|[1-9][0-9]*)$/;
-const ROOT_REGEX = /^0x[0-9a-fA-F]{64}$/;
-
 // ---- encode ----
-
-function encodeJson(value: unknown): Uint8Array {
-  return textEncoder.encode(JSON.stringify(value));
-}
 
 export function encodeMetaRecord(meta: MetaRecord): Uint8Array {
   return encodeJson({version: meta.version, genesisValidatorsRoot: toRootHex(meta.genesisValidatorsRoot)});
@@ -123,61 +114,6 @@ export function encodeAttestationRecord(record: AttestationRecord): Uint8Array {
 }
 
 // ---- decode ----
-
-function parseJson(bytes: Uint8Array): unknown {
-  let text: string;
-  try {
-    text = textDecoder.decode(bytes);
-  } catch {
-    throw new RecordDecodeError("Invalid UTF-8");
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new RecordDecodeError("Invalid JSON");
-  }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Require an object with exactly `keys` */
-function asObject(value: unknown, keys: string[], what: string): Record<string, unknown> {
-  if (!isPlainObject(value)) {
-    throw new RecordDecodeError(`${what}: not an object`);
-  }
-  const actual = Object.keys(value);
-  if (actual.length !== keys.length || !keys.every((k) => Object.hasOwn(value, k))) {
-    throw new RecordDecodeError(`${what}: expected fields ${keys.join(",")}`);
-  }
-  return value;
-}
-
-function asUint(value: unknown, what: string): number {
-  if (typeof value !== "string" || !DECIMAL_REGEX.test(value)) {
-    throw new RecordDecodeError(`${what}: not a decimal string`);
-  }
-  const n = Number(value);
-  if (!Number.isSafeInteger(n)) {
-    throw new RecordDecodeError(`${what}: out of range`);
-  }
-  return n;
-}
-
-function asRoot(value: unknown, what: string): Root {
-  if (typeof value !== "string" || !ROOT_REGEX.test(value)) {
-    throw new RecordDecodeError(`${what}: not a 32 byte 0x-hex root`);
-  }
-  return fromHex(value);
-}
-
-function asArray(value: unknown, what: string): unknown[] {
-  if (!Array.isArray(value)) {
-    throw new RecordDecodeError(`${what}: not an array`);
-  }
-  return value;
-}
 
 export function decodeMetaRecord(bytes: Uint8Array): MetaRecord {
   const obj = asObject(parseJson(bytes), ["version", "genesisValidatorsRoot"], "meta");
