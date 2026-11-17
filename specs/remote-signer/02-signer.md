@@ -109,8 +109,13 @@ class Signer {
 enum SignerErrorCode {
   BAD_REQUEST = "BAD_REQUEST", // invalid data, fork info or signing root mismatch, slot guard
   KEY_NOT_FOUND = "KEY_NOT_FOUND",
-  SLASHING_REFUSED = "SLASHING_REFUSED",
+  /** A slashing rule refused the message */
+  SIGNING_REFUSED = "SIGNING_REFUSED",
+  /** Slashable message whose slot / target epoch has not started (03 time bound) */
+  EARLY_SIGNING_ATTEMPT = "EARLY_SIGNING_ATTEMPT",
   STORE_UNAVAILABLE = "STORE_UNAVAILABLE",
+  /** Store rollback detected (03 in-memory floor) */
+  STORE_CORRUPTED = "STORE_CORRUPTED",
   INTERNAL = "INTERNAL",
 }
 
@@ -180,7 +185,7 @@ Methods: `signBlock`, `signAttestation`.
 2. Compute the domain: `config.getDomain(signingSlot, domainType)`.
 3. Check `forkInfo` against the domain (below). Mismatch → `BAD_REQUEST`.
 4. Compute the signing root from the message + domain. `signingRoot` present and different → `BAD_REQUEST`.
-5. `{wrote} = slashing.checkAndSet(...)` (03): time bound, slashing rules, store write. Refused → `SLASHING_REFUSED`. Store error → `STORE_UNAVAILABLE`.
+5. `{wrote} = slashing.checkAndSet(...)` (03): time bound, slashing rules, store write. Time bound fails → `EARLY_SIGNING_ATTEMPT`. Rule refuses → `SIGNING_REFUSED`. Store error → `STORE_UNAVAILABLE`. Rollback detected → `STORE_CORRUPTED`.
 6. Sign the signing root.
 7. If `wrote`: append the entry to the history buffer (03c). Never awaited; a history failure never fails the request.
 8. Return the signature.

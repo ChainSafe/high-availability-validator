@@ -128,8 +128,8 @@ Sign response mapping:
 | `BAD_REQUEST` | `400` | |
 | `KEY_NOT_FOUND` | `404` | |
 | Role not allowed for this `type` | `403` | |
-| `SLASHING_REFUSED` | `412` | |
-| `STORE_UNAVAILABLE`, `INTERNAL` | `500` | |
+| `SIGNING_REFUSED`, `EARLY_SIGNING_ATTEMPT` | `412` | |
+| `STORE_UNAVAILABLE`, `STORE_CORRUPTED`, `INTERNAL` | `500` | |
 
 Request handling: body ≤ 1 MiB, JSON parse, pick the `Signer` method for `type` (02, Methods table; unknown `type` → `400`), convert the payload to that method's typed arguments with lodestar `fromJson` (failure → `400`), pass `fork_info` and `signingRoot` as the method's arguments, call the method. `fork_info` missing for a type that requires it → `400`. JSON field names and `version` wrappers per type mirror Lodestar's `externalSignerClient.ts`.
 

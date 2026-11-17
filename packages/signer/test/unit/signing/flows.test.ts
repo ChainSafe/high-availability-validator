@@ -80,7 +80,7 @@ describe("Signer / flows", () => {
       const sign = vi.spyOn(SecretKey.prototype, "sign");
       try {
         await expect(signer.signBlock(pubkey, header(SLOT, 2), fi)).rejects.toMatchObject({
-          code: SignerErrorCode.SLASHING_REFUSED,
+          code: SignerErrorCode.SIGNING_REFUSED,
         });
         stub.putHook = async () => {
           throw Error("down");
@@ -99,33 +99,33 @@ describe("Signer / flows", () => {
       }
     });
 
-    it("double proposal → SLASHING_REFUSED", async () => {
+    it("double proposal → SIGNING_REFUSED", async () => {
       const {signer, pubkey} = await setup();
       const fi = forkInfoAt(config, SLOT);
       await signer.signBlock(pubkey, header(SLOT, 1), fi);
       await expect(signer.signBlock(pubkey, header(SLOT, 9), fi)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.SIGNING_REFUSED,
       });
     });
 
-    it("double vote and surround → SLASHING_REFUSED", async () => {
+    it("double vote and surround → SIGNING_REFUSED", async () => {
       const {signer, pubkey} = await setup();
       const fi = forkInfoAt(config, SLOT);
       await signer.signAttestation(pubkey, attData(10, 12), fi);
       await expect(signer.signAttestation(pubkey, attData(10, 12, 9), fi)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.SIGNING_REFUSED,
       });
       await expect(signer.signAttestation(pubkey, attData(9, 13), fi)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.SIGNING_REFUSED,
       });
       await expect(signer.signAttestation(pubkey, attData(12, 13), fi)).resolves.toHaveLength(96);
     });
 
-    it("future block beyond the time bound → SLASHING_REFUSED", async () => {
+    it("future block beyond the time bound → EARLY_SIGNING_ATTEMPT", async () => {
       const {signer, pubkey} = await setup();
       const far = SLOT + 10;
       await expect(signer.signBlock(pubkey, header(far), forkInfoAt(config, far))).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.EARLY_SIGNING_ATTEMPT,
       });
     });
 

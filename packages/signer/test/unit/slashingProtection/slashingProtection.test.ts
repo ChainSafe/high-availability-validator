@@ -55,7 +55,7 @@ describe("slashingProtection / SlashingProtection", () => {
       expect(await readBlock()).toEqual({lowerBound: null, entries: [{slot: 100, signingRoot: R1}]});
       await expect(sp.checkAndSetBlock(PUBKEY_A, 100, R1)).resolves.toEqual({wrote: false});
       await expect(sp.checkAndSetBlock(PUBKEY_A, 100, R2)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.SIGNING_REFUSED,
       });
       expect(stub.count("put")).toBe(1);
     });
@@ -65,7 +65,7 @@ describe("slashingProtection / SlashingProtection", () => {
       await expect(sp.checkAndSetAttestation(PUBKEY_A, 5, 6, R1)).resolves.toEqual({wrote: true});
       await expect(sp.checkAndSetAttestation(PUBKEY_A, 5, 6, R1)).resolves.toEqual({wrote: false});
       await expect(sp.checkAndSetAttestation(PUBKEY_A, 4, 7, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.SIGNING_REFUSED,
       });
       const {record} = await memory.get(attestationKey(PUBKEY_A));
       expect(decodeAttestationRecord(record?.value ?? new Uint8Array()).entries).toHaveLength(1);
@@ -101,7 +101,7 @@ describe("slashingProtection / SlashingProtection", () => {
       expect(stub.count("put")).toBe(1);
     });
 
-    it("lost race, re-read finds a conflicting entry → SLASHING_REFUSED", async () => {
+    it("lost race, re-read finds a conflicting entry → SIGNING_REFUSED", async () => {
       const a = makeProtection();
       const b = makeProtection(memory);
       let raced = false;
@@ -113,7 +113,7 @@ describe("slashingProtection / SlashingProtection", () => {
         return next();
       };
       await expect(a.checkAndSetAttestation(PUBKEY_A, 5, 6, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.SIGNING_REFUSED,
       });
     });
 
@@ -237,23 +237,23 @@ describe("slashingProtection / SlashingProtection", () => {
   });
 
   describe("rollback detection (floor)", () => {
-    it("record disappears after a write → STORE_UNAVAILABLE", async () => {
+    it("record disappears after a write → STORE_CORRUPTED", async () => {
       const sp = makeProtection();
       await sp.checkAndSetBlock(PUBKEY_A, 100, R1);
       stub.getHook = async () => ({record: null, serverTimeMs: nowMs});
       await expect(sp.checkAndSetBlock(PUBKEY_A, 101, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.STORE_UNAVAILABLE,
+        code: SignerErrorCode.STORE_CORRUPTED,
       });
       expect(stub.count("put")).toBe(1);
     });
 
-    it("record with a lower high than written → STORE_UNAVAILABLE", async () => {
+    it("record with a lower high than written → STORE_CORRUPTED", async () => {
       const sp = makeProtection();
       await sp.checkAndSetBlock(PUBKEY_A, 100, R1);
       const old = encodeBlockRecord({lowerBound: null, entries: [{slot: 50, signingRoot: R1}]});
       stub.getHook = async () => ({record: {value: old, version: "old"}, serverTimeMs: nowMs});
       await expect(sp.checkAndSetBlock(PUBKEY_A, 60, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.STORE_UNAVAILABLE,
+        code: SignerErrorCode.STORE_CORRUPTED,
       });
     });
 
@@ -263,11 +263,11 @@ describe("slashingProtection / SlashingProtection", () => {
       await other.checkAndSetAttestation(PUBKEY_A, 10, 20, R1);
       // sp reads target 20 and refuses (double vote), but raises its floor to 20
       await expect(sp.checkAndSetAttestation(PUBKEY_A, 10, 20, R2)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.SIGNING_REFUSED,
       });
       stub.getHook = async () => ({record: null, serverTimeMs: nowMs});
       await expect(sp.checkAndSetAttestation(PUBKEY_A, 30, 31, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.STORE_UNAVAILABLE,
+        code: SignerErrorCode.STORE_CORRUPTED,
       });
     });
 
@@ -278,7 +278,7 @@ describe("slashingProtection / SlashingProtection", () => {
       const rolledBack = encodeBlockRecord({lowerBound: 500, entries: []});
       stub.getHook = async () => ({record: {value: rolledBack, version: "x"}, serverTimeMs: nowMs});
       await expect(sp.checkAndSetBlock(PUBKEY_A, 700, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.STORE_UNAVAILABLE,
+        code: SignerErrorCode.STORE_CORRUPTED,
       });
     });
 
@@ -335,7 +335,7 @@ describe("slashingProtection / SlashingProtection", () => {
       nowMs -= 1;
       const slot = 10_000 + toleranceSlots;
       await expect(makeProtection().checkAndSetBlock(PUBKEY_A, slot, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.EARLY_SIGNING_ATTEMPT,
       });
       expect(stub.count("put")).toBe(0);
     });
@@ -347,7 +347,7 @@ describe("slashingProtection / SlashingProtection", () => {
       await expect(makeProtection().checkAndSetAttestation(PUBKEY_A, 49, target, R1)).resolves.toEqual({wrote: true});
       nowMs = firstSlotMs - FUTURE_TOLERANCE_MS - 1;
       await expect(makeProtection().checkAndSetAttestation(PUBKEY_B, 49, target, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.EARLY_SIGNING_ATTEMPT,
       });
     });
 
@@ -364,7 +364,7 @@ describe("slashingProtection / SlashingProtection", () => {
       };
       const slot = 10_000 + toleranceSlots;
       await expect(makeProtection().checkAndSetBlock(PUBKEY_A, slot, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.EARLY_SIGNING_ATTEMPT,
       });
       expect(stub.count("get")).toBe(2);
     });
@@ -428,7 +428,7 @@ describe("slashingProtection / SlashingProtection", () => {
       const sp = makeProtection();
       await sp.checkAndSetBlock(PUBKEY_A, 100, R1);
       await expect(sp.checkAndSetBlock(PUBKEY_A, 100, R2)).rejects.toMatchObject({
-        code: SignerErrorCode.SLASHING_REFUSED,
+        code: SignerErrorCode.SIGNING_REFUSED,
       });
       await expect(sp.checkAndSetBlock(PUBKEY_A, 101, R1)).resolves.toEqual({wrote: true});
     });

@@ -8,7 +8,9 @@ describe("@lodestar/signer entry point", () => {
     expect(typeof signer.MemoryHistoryStore).toBe("function");
     expect(typeof signer.initSlashingStore).toBe("function");
     expect(typeof signer.SlashingProtection).toBe("function");
-    expect(signer.SignerErrorCode.SLASHING_REFUSED).toBe("SLASHING_REFUSED");
+    expect(signer.SignerErrorCode.SIGNING_REFUSED).toBe("SIGNING_REFUSED");
+    expect(signer.SignerErrorCode.EARLY_SIGNING_ATTEMPT).toBe("EARLY_SIGNING_ATTEMPT");
+    expect(signer.SignerErrorCode.STORE_CORRUPTED).toBe("STORE_CORRUPTED");
     expect(signer.AttestedStatus.unknown).toBe(2);
     expect(signer.KeyScheme.bls12381).toBe("bls12381");
   });

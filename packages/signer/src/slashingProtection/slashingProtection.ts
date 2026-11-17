@@ -105,7 +105,7 @@ export class SlashingProtection {
   private checkAndSet<R>(
     key: string,
     codec: RecordCodec<R>,
-    /** Not signed before this slot starts: the block slot, or the first slot of the attestation target epoch */
+    /** Cannot be signed before this slot starts: the block slot, or the first slot of the attestation target epoch */
     notBeforeSlot: Slot,
     decide: (record: R | null) => RuleDecision,
     insert: (record: R | null) => R
@@ -120,20 +120,22 @@ export class SlashingProtection {
         const floor = this.floors.get(key);
         if (floor !== undefined && (high === null || high < floor)) {
           this.logger.error("Slashing store rollback detected", {floor, high});
-          throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Slashing store rollback detected");
+          throw new SignerError({code: SignerErrorCode.STORE_CORRUPTED}, "Slashing store rollback detected");
         }
         if (high !== null) {
           this.floors.set(key, high);
         }
 
-        // Time bound, `now` from this attempt's read
         if (this.slotStartTimeMs(notBeforeSlot) > serverTimeMs + FUTURE_TOLERANCE_MS) {
-          throw new SignerError({code: SignerErrorCode.SLASHING_REFUSED}, "Refused: message is in the future");
+          throw new SignerError(
+            {code: SignerErrorCode.EARLY_SIGNING_ATTEMPT},
+            "Refused: message cannot be signed early"
+          );
         }
 
         const decision = decide(decoded);
         if (decision.result === RuleResult.refuse) {
-          throw new SignerError({code: SignerErrorCode.SLASHING_REFUSED}, `Refused: ${decision.reason}`);
+          throw new SignerError({code: SignerErrorCode.SIGNING_REFUSED}, `Refused: ${decision.reason}`);
         }
         if (decision.result === RuleResult.allowNoWrite) {
           return {wrote: false};
@@ -142,6 +144,7 @@ export class SlashingProtection {
         const next = insert(decoded);
         const version = await this.store.put(key, codec.encode(next), record?.version ?? null);
         if (version !== null) {
+          // just check that the put succeeded
           const nextHigh = codec.high(next);
           if (nextHigh !== null) {
             this.floors.set(key, Math.max(nextHigh, this.floors.get(key) ?? nextHigh));

@@ -192,7 +192,7 @@ Safety of pruning: recorded history is surround-free, so every pruned entry has 
 
 ```ts
 class SlashingProtection {
-  /** Throws SLASHING_REFUSED | STORE_UNAVAILABLE */
+  /** Throws SIGNING_REFUSED | EARLY_SIGNING_ATTEMPT | STORE_UNAVAILABLE | STORE_CORRUPTED */
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult>;
   checkAndSetAttestation(pubkey: PubkeyHex, source: Epoch, target: Epoch, signingRoot: Root): Promise<CheckAndSetResult>;
   /** Read-only. Throws STORE_UNAVAILABLE. */
@@ -227,11 +227,11 @@ Sign path:
 floor[key] = highest (slot | targetEpoch), entries and lowerBound included, this signer has read or written
 loop (max 3 attempts):
   {record, serverTimeMs} = store.get(key)
-  if high(record) < floor[key]: throw STORE_UNAVAILABLE      # rollback detected
+  if high(record) < floor[key]: throw STORE_CORRUPTED        # rollback detected
   floor[key] = high(record)
-  if time bound fails: throw SLASHING_REFUSED
+  if time bound fails: throw EARLY_SIGNING_ATTEMPT
   decision = rule(request, record)
-  refuse         → throw SLASHING_REFUSED
+  refuse         → throw SIGNING_REFUSED
   allow/no-write → return {wrote: false}
   allow/write    → v = store.put(key, prune(insert(record, request)), record?.version ?? null)
                    v != null → floor[key] = high(new record); return {wrote: true}
