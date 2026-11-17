@@ -5,15 +5,15 @@ import {
   HISTORY_CLOSE_FLUSH_TIMEOUT_MS,
   HISTORY_FLUSH_INTERVAL_MS,
   HISTORY_PRUNE_INTERVAL_MS,
+  INSTANCE_ID_BYTES,
+  MS_PER_DAY,
 } from "../constants.js";
 import {SignerMetrics} from "../metrics.js";
 import {asError} from "../util/errors.js";
-import {randomInstanceId} from "../util/instanceId.js";
+import {INSTANCE_ID_REGEX, randomInstanceId} from "../util/instanceId.js";
 import {raceTimeout} from "../util/timers.js";
 import {IHistoryStore} from "./interface.js";
 import {HistoryEntry, encodeSegment, groupByEpoch, parseSegmentEpoch} from "./segment.js";
-
-const MS_PER_DAY = 86_400_000;
 
 export interface HistoryStoreOptions {
   store: IHistoryStore;
@@ -71,8 +71,8 @@ export class HistoryStore {
       throw Error("retentionDays must be a finite number >= 0");
     }
     this.instanceId = opts.instanceId ?? randomInstanceId();
-    if (!/^[0-9a-f]{16}$/.test(this.instanceId)) {
-      throw Error("instanceId must be 16 lowercase hex chars");
+    if (!INSTANCE_ID_REGEX.test(this.instanceId)) {
+      throw Error(`instanceId must be ${INSTANCE_ID_BYTES * 2} lowercase hex chars`);
     }
     this.store = opts.store;
     this.retentionEpochs =

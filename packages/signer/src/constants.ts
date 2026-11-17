@@ -1,3 +1,12 @@
+/** Length of a root, a signing root and a domain, in bytes */
+export const ROOT_BYTES = 32;
+/** Length of a fork version, in bytes */
+export const FORK_VERSION_BYTES = 4;
+export const ZERO_HASH = new Uint8Array(ROOT_BYTES);
+export const MS_PER_DAY = 86_400_000;
+
+/** Store key of the record that binds a store to one network (03) */
+export const META_KEY = "meta";
 /** Max block entries kept per key (03) */
 export const BLOCK_WINDOW = 8;
 /** Max attestation entries kept per key (03) */
@@ -20,8 +29,13 @@ export const HISTORY_PRUNE_INTERVAL_MS = 3_600_000;
 /** Timeout of the final history flush on `close()` (03c) */
 export const HISTORY_CLOSE_FLUSH_TIMEOUT_MS = 5000;
 
+/** Every history segment name starts with this (03c) */
 export const HISTORY_PREFIX = "history/";
+/** EIP-3076 interchange format version of a history segment */
 export const INTERCHANGE_FORMAT_VERSION = "5";
+/** Random bytes in a signer instance id; the id is their lowercase hex (03c) */
+export const INSTANCE_ID_BYTES = 8;
+/** Digits of the zero-padded epoch in a segment name */
 export const EPOCH_DIGITS = 10;
-/** `seq` restarts at 0 in every epoch, so it stays small */
+/** Digits of the zero-padded `seq` in a segment name. `seq` restarts at 0 in every epoch, so it stays small. */
 export const SEQ_DIGITS = 4;

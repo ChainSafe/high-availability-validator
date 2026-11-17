@@ -1,6 +1,7 @@
 import {Root} from "@lodestar/types";
 import {byteArrayEquals} from "@lodestar/utils";
-import {META_KEY, MetaRecord, decodeMetaRecord, encodeMetaRecord} from "../slashingProtection/records.js";
+import {META_KEY} from "../constants.js";
+import {MetaRecord, decodeMetaRecord, encodeMetaRecord} from "../slashingProtection/records.js";
 import {RecordDecodeError, SignerError, SignerErrorCode} from "../util/errors.js";
 import {ISlashingStore} from "./interface.js";
 

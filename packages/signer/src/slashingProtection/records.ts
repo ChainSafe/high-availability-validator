@@ -7,8 +7,6 @@ import {asArray, asObject, asRoot, asUint, encodeJson, parseJson} from "../util/
 
 // Values are UTF-8 JSON; epochs and slots as decimal strings, roots as 0x-hex.
 
-export const META_KEY = "meta";
-
 export function blockKey(pubkey: PubkeyHex): string {
   return `block/${pubkey}`;
 }

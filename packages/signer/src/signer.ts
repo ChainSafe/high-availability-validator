@@ -36,13 +36,12 @@ import {
 } from "@lodestar/types";
 import {Logger, byteArrayEquals, toPubkeyHex} from "@lodestar/utils";
 import {MonotonicNowMs, SlotTime, StoreClock} from "./clock.js";
-import {DEFAULT_STORE_TIMEOUT_MS} from "./constants.js";
+import {DEFAULT_STORE_TIMEOUT_MS, FORK_VERSION_BYTES, META_KEY, ROOT_BYTES, ZERO_HASH} from "./constants.js";
 import {HistoryStore} from "./historyStore/historyStore.js";
 import {IHistoryStore} from "./historyStore/interface.js";
 import {SignerMetrics} from "./metrics.js";
 import {SlotGuard, assertForkInRange, assertFutureOnly, assertNotFuture} from "./signing/guards.js";
-import {ZERO_HASH, computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
-import {META_KEY} from "./slashingProtection/records.js";
+import {computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
 import {SlashingProtection} from "./slashingProtection/slashingProtection.js";
 import {AttestedStatus} from "./slashingProtection/types.js";
 import {assertMetaMatches} from "./slashingStore/init.js";
@@ -114,7 +113,7 @@ export class Signer {
     if (!Number.isFinite(storeTimeoutMs) || storeTimeoutMs <= 0) {
       throw new SignerError({code: SignerErrorCode.INTERNAL}, "storeTimeoutMs must be a positive number");
     }
-    if (network.genesisValidatorsRoot.length !== 32) {
+    if (network.genesisValidatorsRoot.length !== ROOT_BYTES) {
       throw new SignerError({code: SignerErrorCode.INTERNAL}, "genesisValidatorsRoot must be 32 bytes");
     }
 
@@ -525,7 +524,7 @@ export class Signer {
     return this.track(async () => {
       const secretKey = this.getSecretKey(pubkey);
       args.validate?.();
-      if (!isBytes(args.forkVersion, 4)) {
+      if (!isBytes(args.forkVersion, FORK_VERSION_BYTES)) {
         throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid fork version");
       }
       const domain = computeDomain(args.domainType, args.forkVersion, ZERO_HASH);
@@ -652,7 +651,7 @@ function signRoot(secretKey: SecretKey, signingRoot: Root): Signature {
 function assertForkInfo(forkInfo: ForkInfo | undefined, domainType: DomainType, domain: Uint8Array): void {
   const currentVersion = forkInfo?.fork?.currentVersion;
   const genesisValidatorsRoot = forkInfo?.genesisValidatorsRoot;
-  if (!isBytes(currentVersion, 4) || !isBytes(genesisValidatorsRoot, 32)) {
+  if (!isBytes(currentVersion, FORK_VERSION_BYTES) || !isBytes(genesisValidatorsRoot, ROOT_BYTES)) {
     throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid fork info");
   }
   if (!byteArrayEquals(computeDomain(domainType, currentVersion, genesisValidatorsRoot), domain)) {
@@ -671,7 +670,7 @@ function checkedSigningRoot(compute: () => Root, claimed: Root | undefined): Roo
   } catch (e) {
     throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid message", {cause: e});
   }
-  if (claimed !== undefined && !(isBytes(claimed, 32) && byteArrayEquals(claimed, signingRoot))) {
+  if (claimed !== undefined && !(isBytes(claimed, ROOT_BYTES) && byteArrayEquals(claimed, signingRoot))) {
     throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Signing root does not match");
   }
   return signingRoot;

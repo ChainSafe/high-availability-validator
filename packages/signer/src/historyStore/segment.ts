@@ -1,7 +1,7 @@
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {toRootHex} from "@lodestar/utils";
-import {EPOCH_DIGITS, HISTORY_PREFIX, INTERCHANGE_FORMAT_VERSION, SEQ_DIGITS} from "../constants.js";
+import {EPOCH_DIGITS, HISTORY_PREFIX, INSTANCE_ID_BYTES, INTERCHANGE_FORMAT_VERSION, SEQ_DIGITS} from "../constants.js";
 import {PubkeyHex} from "../types.js";
 
 // Every history segment is a complete EIP-3076 interchange file, format version 5.
@@ -19,7 +19,10 @@ export interface InterchangeV5 {
   }[];
 }
 
-const SEGMENT_NAME_REGEX = /^history\/(\d{10})\/([0-9a-f]{16})-(\d{4})\.json$/;
+/** `history/<epoch>/<instanceId>-<seq>.json`, widths from the constants */
+const SEGMENT_NAME_REGEX = new RegExp(
+  `^${HISTORY_PREFIX}(\\d{${EPOCH_DIGITS}})/([0-9a-f]{${INSTANCE_ID_BYTES * 2}})-(\\d{${SEQ_DIGITS}})\\.json$`
+);
 
 function pad(n: number, digits: number): string {
   return String(n).padStart(digits, "0");

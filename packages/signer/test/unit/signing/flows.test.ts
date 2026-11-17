@@ -9,11 +9,11 @@ import {
   SLOTS_PER_EPOCH,
 } from "@lodestar/params";
 import {gloas, phase0, ssz} from "@lodestar/types";
-import {FUTURE_TOLERANCE_MS, TIME_SAMPLE_MAX_AGE_MS} from "../../../src/constants.js";
+import {FUTURE_TOLERANCE_MS, META_KEY, TIME_SAMPLE_MAX_AGE_MS} from "../../../src/constants.js";
 import {IHistoryStore} from "../../../src/historyStore/interface.js";
 import {InterchangeV5} from "../../../src/historyStore/segment.js";
 import {MemoryHistoryStore} from "../../../src/historyStore/stores/memory.js";
-import {META_KEY, blockKey, encodeMetaRecord} from "../../../src/slashingProtection/records.js";
+import {blockKey, encodeMetaRecord} from "../../../src/slashingProtection/records.js";
 import {KeyScheme} from "../../../src/types.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";

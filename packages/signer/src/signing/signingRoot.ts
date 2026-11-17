@@ -6,8 +6,6 @@ import {DomainType, Root, Version, phase0, ssz} from "@lodestar/types";
 // (its published manifest contains an unresolved `catalog:` dependency).
 // SPEC: 02 says signing roots reuse `@lodestar/state-transition`; swap to it when ported into the monorepo.
 
-export const ZERO_HASH = new Uint8Array(32);
-
 export function computeForkDataRoot(currentVersion: Version, genesisValidatorsRoot: Root): Uint8Array {
   const forkData: phase0.ForkData = {currentVersion, genesisValidatorsRoot};
   return ssz.phase0.ForkData.hashTreeRoot(forkData);

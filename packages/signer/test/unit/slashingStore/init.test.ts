@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest";
-import {META_KEY, decodeMetaRecord} from "../../../src/slashingProtection/records.js";
+import {META_KEY} from "../../../src/constants.js";
+import {decodeMetaRecord} from "../../../src/slashingProtection/records.js";
 import {initSlashingStore} from "../../../src/slashingStore/init.js";
 import {ISlashingStore} from "../../../src/slashingStore/interface.js";
 import {MemorySlashingStore} from "../../../src/slashingStore/stores/memory.js";

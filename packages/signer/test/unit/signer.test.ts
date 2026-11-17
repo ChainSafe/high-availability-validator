@@ -1,9 +1,10 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {SecretKey} from "@chainsafe/blst";
 import {toHex} from "@lodestar/utils";
+import {META_KEY} from "../../src/constants.js";
 import {MemoryHistoryStore} from "../../src/historyStore/stores/memory.js";
 import {Signer, SignerOptions} from "../../src/signer.js";
-import {META_KEY, attestationKey, encodeAttestationRecord} from "../../src/slashingProtection/records.js";
+import {attestationKey, encodeAttestationRecord} from "../../src/slashingProtection/records.js";
 import {AttestedStatus} from "../../src/slashingProtection/types.js";
 import {initSlashingStore} from "../../src/slashingStore/init.js";
 import {MemorySlashingStore} from "../../src/slashingStore/stores/memory.js";
