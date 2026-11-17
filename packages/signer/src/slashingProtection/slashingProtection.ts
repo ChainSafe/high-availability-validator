@@ -105,7 +105,7 @@ export class SlashingProtection {
   private checkAndSet<R>(
     key: string,
     codec: RecordCodec<R>,
-    timeBoundSlot: Slot,
+    messageSlot: Slot,
     decide: (record: R | null) => RuleDecision,
     insert: (record: R | null) => R
   ): Promise<CheckAndSetResult> {
@@ -126,7 +126,7 @@ export class SlashingProtection {
         }
 
         // Time bound, `now` from this attempt's read
-        if (this.slotStartTimeMs(timeBoundSlot) > serverTimeMs + FUTURE_TOLERANCE_MS) {
+        if (this.slotStartTimeMs(messageSlot) > serverTimeMs + FUTURE_TOLERANCE_MS) {
           throw new SignerError({code: SignerErrorCode.SLASHING_REFUSED}, "Refused: message is in the future");
         }
 
