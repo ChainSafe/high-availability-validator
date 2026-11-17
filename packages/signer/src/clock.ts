@@ -1,9 +1,12 @@
 import {ChainConfig} from "@lodestar/config";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
-import {Epoch, Slot} from "@lodestar/types";
+import {Epoch, Root, Slot} from "@lodestar/types";
 import {Logger} from "@lodestar/utils";
-import {TIME_SAMPLE_MAX_AGE_MS} from "./constants.js";
-import {SignerError, SignerErrorCode, asError} from "./util/errors.js";
+import {DEFAULT_STORE_TIMEOUT_MS, TIME_SAMPLE_MAX_AGE_MS} from "./constants.js";
+import {verifyMeta} from "./slashingStore/init.js";
+import {ISlashingStore} from "./slashingStore/interface.js";
+import {SlashingStore} from "./slashingStore/slashingStore.js";
+import {SignerError, SignerErrorCode} from "./util/errors.js";
 
 /** Monotonic milliseconds, e.g. `performance.now()`. Never wall-clock. */
 export type MonotonicNowMs = () => number;
@@ -42,10 +45,52 @@ export class SlotTime {
   }
 }
 
+/**
+ * Where `Signer` gets time (08). The application selects the implementation per platform.
+ * The Slashable time bound does not use it: it takes the `serverTimeMs` of its own store read (03).
+ */
+export interface Clock {
+  /**
+   * Unix ms, for slot guards (02). May refresh its source.
+   * Rejects if no trustworthy time is available; reject with a `SignerError`, anything else becomes `INTERNAL`.
+   */
+  nowMs(): Promise<number>;
+  /**
+   * Best estimate without I/O, whatever its age. null if there is none yet.
+   * Not a safety input: fork range check (02) and history retention (03c) only.
+   */
+  estimateNowMs(): number | null;
+  /** `Signer` reports the `serverTimeMs` of every slashing store read. Optional. */
+  onStoreTime?(serverTimeMs: number): void;
+}
+
+/**
+ * System clock (08: `none`, embedded, `mock`). Trusts the machine and its operator's NTP.
+ * Not for a TEE: there the system clock is set by the host.
+ */
+export class SystemClock implements Clock {
+  async nowMs(): Promise<number> {
+    return Date.now();
+  }
+
+  estimateNowMs(): number {
+    return Date.now();
+  }
+}
+
 export interface StoreClockOptions {
+  /** The slashing store given to `Signer`. Read (`meta`) only to refresh the time sample. */
+  store: ISlashingStore;
+  /** The `meta` read by a refresh is checked against it, as in `Signer.init` */
+  genesisValidatorsRoot: Root;
+  /** Per store call. Default 2000. */
+  storeTimeoutMs?: number;
   logger: Logger;
-  /** Reads the store once so that a new time sample is recorded. Rejects on failure. */
-  refresh: () => Promise<void>;
+  /**
+   * Whether the platform's elapsed counter is trusted (08 "Design"). Default true.
+   * false (SEV-SNP without Secure TSC): no elapsed term; `nowMs()` reads the store on every call.
+   */
+  trustElapsed?: boolean;
   /** Optional, internal test seam. Default `performance.now`. */
   monotonicNowMs?: MonotonicNowMs;
   /** Default `TIME_SAMPLE_MAX_AGE_MS` */
@@ -53,12 +98,15 @@ export interface StoreClockOptions {
 }
 
 /**
- * `now` for slot guards (02): latest store time sample + monotonic time elapsed since it.
+ * Store time (08): latest store time sample + monotonic time elapsed since it.
  * Wall-clock time comes only from store `serverTimeMs`, never from the local clock.
+ * Beyond the resolution of the store's time the result can be behind, never ahead.
  */
-export class StoreClock {
+export class StoreClock implements Clock {
+  private readonly store: SlashingStore;
+  private readonly genesisValidatorsRoot: Root;
   private readonly logger: Logger;
-  private readonly refreshFn: () => Promise<void>;
+  private readonly trustElapsed: boolean;
   private readonly monotonicNowMs: MonotonicNowMs;
   private readonly maxSampleAgeMs: number;
   private sample: {serverTimeMs: number; monotonicMs: number} | null = null;
@@ -66,54 +114,65 @@ export class StoreClock {
 
   constructor(opts: StoreClockOptions) {
     this.logger = opts.logger;
-    this.refreshFn = opts.refresh;
+    this.genesisValidatorsRoot = opts.genesisValidatorsRoot;
+    this.trustElapsed = opts.trustElapsed ?? true;
     this.monotonicNowMs = opts.monotonicNowMs ?? (() => performance.now());
     this.maxSampleAgeMs = opts.maxSampleAgeMs ?? TIME_SAMPLE_MAX_AGE_MS;
+    // Timeout, error mapping to STORE_UNAVAILABLE and server time validation come from the wrapper
+    this.store = new SlashingStore(opts.store, opts.storeTimeoutMs ?? DEFAULT_STORE_TIMEOUT_MS, opts.logger, (t) =>
+      this.onStoreTime(t)
+    );
   }
 
   /** Record a store time sample, taken when the store response arrived */
-  recordSample(serverTimeMs: number): void {
+  onStoreTime(serverTimeMs: number): void {
     this.sample = {serverTimeMs, monotonicMs: this.monotonicNowMs()};
   }
 
-  /** Estimate from the latest sample regardless of its age. null before the first sample. */
+  /** From the latest sample regardless of its age. null before the first sample. */
   estimateNowMs(): number | null {
     if (this.sample === null) return null;
+    if (!this.trustElapsed) return this.sample.serverTimeMs;
     return this.sample.serverTimeMs + (this.monotonicNowMs() - this.sample.monotonicMs);
   }
 
   /**
-   * Current time estimate from a sample no older than the max age.
-   * Refreshes the sample through the store if needed; refresh failure → STORE_UNAVAILABLE,
-   * or STORE_CORRUPTED if the refresh found an unparseable record.
+   * Elapsed trusted: estimate from a sample no older than the max age, refreshed through the store if needed.
+   * Elapsed not trusted: the raw sample of a store read made for this call
+   * (or of a read already in flight, which can only be earlier: the direction that refuses).
+   * Refresh failure → STORE_UNAVAILABLE, or STORE_CORRUPTED if `meta` is unparseable.
    */
   async nowMs(): Promise<number> {
-    const fresh = this.freshEstimate();
-    if (fresh !== null) return fresh;
-
-    this.logger.debug("Store time sample stale, refreshing");
-    try {
-      // Concurrent callers share one refresh
-      this.refreshing ??= this.refreshFn().finally(() => {
-        this.refreshing = null;
-      });
-      await this.refreshing;
-    } catch (e) {
-      this.logger.warn("Store time refresh failed", {}, asError(e));
-      if (
-        e instanceof SignerError &&
-        (e.code === SignerErrorCode.STORE_UNAVAILABLE || e.code === SignerErrorCode.STORE_CORRUPTED)
-      ) {
-        throw e;
-      }
-      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store time refresh failed", {cause: e});
+    if (this.trustElapsed) {
+      const fresh = this.freshEstimate();
+      if (fresh !== null) return fresh;
+      this.logger.debug("Store time sample stale, refreshing");
     }
 
-    const refreshed = this.freshEstimate();
+    // Concurrent callers share one refresh
+    this.refreshing ??= this.refresh().finally(() => {
+      this.refreshing = null;
+    });
+    await this.refreshing;
+
+    const refreshed = this.trustElapsed ? this.freshEstimate() : (this.sample?.serverTimeMs ?? null);
     if (refreshed === null) {
       throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store time refresh gave no sample");
     }
     return refreshed;
+  }
+
+  /** Read `meta`: the read gives the sample, and the store is checked to still be the one for this network */
+  private async refresh(): Promise<void> {
+    try {
+      await verifyMeta(this.store, this.genesisValidatorsRoot);
+    } catch (e) {
+      // Absent or mismatching `meta` (INTERNAL at init) is a store failure once the signer is running
+      if (e instanceof SignerError && e.code === SignerErrorCode.INTERNAL) {
+        throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, e.message);
+      }
+      throw e;
+    }
   }
 
   private freshEstimate(): number | null {

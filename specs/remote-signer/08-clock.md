@@ -2,7 +2,7 @@
 
 Where the signer gets time on each platform, what can make it wrong, and what the design must do about it.
 
-Status: research + proposed design. 02 and 03 still describe the current behaviour (store time everywhere). Every factual claim cites a source (S-numbers, bottom). Anything not backed by a primary source is listed under Open items and is not relied on.
+Status: research + design. The injected `Clock`, `SystemClock` and `StoreClock` are built (02). Not built: boot checks, quorum clock. Every factual claim cites a source (S-numbers, bottom). Anything not backed by a primary source is listed under Open items and is not relied on.
 
 ## What uses time
 
@@ -118,16 +118,27 @@ Store server time per backend:
 - Drift over a sample's life is negligible: 60 s (`TIME_SAMPLE_MAX_AGE_MS`) at 1 s/day ≈ 0.7 ms.
 - A one-time sample at startup is not enough: at 1 s/day the 2 s tolerance is used up in two days.
 
-## Design (proposed)
+## Design
 
 `Signer` takes time through an injected clock and does not know its source. The application selects per platform.
 
 ```ts
 interface Clock {
-  /** Unix ms. May refresh its source. Rejects if no trustworthy time is available. */
+  /** Unix ms, for slot guards. May refresh its source. Rejects if no trustworthy time is available. */
   nowMs(): Promise<number>;
+  /** Best estimate without I/O, any age. null if none yet. Not a safety input: fork range (02), history retention (03c). */
+  estimateNowMs(): number | null;
+  /** `Signer` reports the `serverTimeMs` of every slashing store read. Optional. */
+  onStoreTime?(serverTimeMs: number): void;
 }
 ```
+
+| Implementation | Options | Platform rows below |
+| --- | --- | --- |
+| `SystemClock` | — | System clock |
+| `StoreClock` | `store`, `genesisValidatorsRoot`, `storeTimeoutMs`, `trustElapsed` (default true) | Store time; `trustElapsed: false` where Elapsed = None |
+
+Boot checks (Conditions column) belong to the application's platform code (05). Not built.
 
 | Platform | Wall time | Elapsed | Conditions |
 | --- | --- | --- | --- |

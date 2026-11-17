@@ -140,6 +140,8 @@ interface SignerOptions {
   history?: {store: IHistoryStore; retentionDays: number};
   /** Per store call. Default 2000. */
   storeTimeoutMs?: number;
+  /** Time for slot guards and the fork range check (08). Default: `StoreClock` over `store`. */
+  clock?: Clock;
   logger: Logger;
   metrics?: SignerMetrics;
 }
@@ -154,6 +156,7 @@ class Signer {
 - Which store, where it runs, who else writes to it, and its credentials are application concerns. `Signer` sees only the `ISlashingStore` interface.
 - The application creates, connects and closes the stores.
 - `Signer` holds no configuration about TEEs, high availability or deployment.
+- `Signer` does not know where time comes from. The application selects the `Clock` per platform (08).
 
 ## Lifecycle
 
@@ -267,7 +270,7 @@ Methods: `signValidatorRegistration`, `signBuilderRequestAuth`, `signDeposit`.
 
 `signingRoot` (all flows): optional, as in the Web3Signer API. Present → must equal the computed signing root.
 
-Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`. Current fork = the fork active at the store time estimate (latest sample, any age); this check never reads the store.
+Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`. Current fork = the fork active at `clock.estimateNowMs()` (any age, no I/O); this check never reads the store. No estimate → `INTERNAL`.
 
 Slot guards (Guarded):
 
@@ -276,7 +279,13 @@ Slot guards (Guarded):
 | Not future | `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS` |
 | Future only | `slot <= currentSlot`, where `currentSlot` = the slot containing `now`. No tolerance: the current slot is always refused, as in Lodestar (`proposalSlot <= currentSlot`). |
 
-`now` for slot guards: latest store time sample + monotonic time elapsed since it. Every store read gives a sample (03); `init()` gives the first. Sample older than `TIME_SAMPLE_MAX_AGE_MS` (60000) → read `meta` to refresh; failure → `STORE_UNAVAILABLE` (`meta` unparseable → `STORE_CORRUPTED`). The Slashable flow always uses a fresh sample (03).
+`now` for slot guards: `clock.nowMs()` (08). A rejection that is a `SignerError` is passed on; anything else → `INTERNAL`. The Slashable flow does not use the clock: it always uses the `serverTimeMs` of its own read (03).
+
+| Clock | `nowMs()` | `estimateNowMs()` |
+| --- | --- | --- |
+| `SystemClock` | `Date.now()` | `Date.now()` |
+| `StoreClock` (default) | Latest store time sample + monotonic time elapsed since it. Every store read gives a sample (03); `init()` gives the first. Sample older than `TIME_SAMPLE_MAX_AGE_MS` (60000) → read and verify `meta` to refresh; failure → `STORE_UNAVAILABLE` (`meta` unparseable → `STORE_CORRUPTED`). | Latest sample + elapsed, any age |
+| `StoreClock`, `trustElapsed: false` | Reads and verifies `meta` on every call; raw `serverTimeMs`, no elapsed term | Latest raw sample |
 
 ### Notes
 

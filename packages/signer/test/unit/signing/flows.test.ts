@@ -15,7 +15,7 @@ import {InterchangeV5} from "../../../src/historyStore/segment.js";
 import {MemoryHistoryStore} from "../../../src/historyStore/stores/memory.js";
 import {blockKey, encodeMetaRecord} from "../../../src/slashingProtection/records.js";
 import {KeyScheme} from "../../../src/types.js";
-import {SignerErrorCode} from "../../../src/util/errors.js";
+import {SignerError, SignerErrorCode} from "../../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {
   beaconConfig,
@@ -44,6 +44,10 @@ function attData(source: number, target: number, n = 1): phase0.AttestationData 
     source: {epoch: source, root: root(5)},
     target: {epoch: target, root: root(6)},
   };
+}
+
+function payloadAtt(slot: number): gloas.PayloadAttestationData {
+  return {...ssz.gloas.PayloadAttestationData.defaultValue(), slot};
 }
 
 async function setup(opts: TestSignerOptions = {}) {
@@ -270,9 +274,6 @@ describe("Signer / flows", () => {
   describe("slot guards", () => {
     const tolerance = FUTURE_TOLERANCE_MS / SLOT_MS;
 
-    function payloadAtt(slot: number): gloas.PayloadAttestationData {
-      return {...ssz.gloas.PayloadAttestationData.defaultValue(), slot};
-    }
     function prefs(slot: number): gloas.ProposerPreferences {
       return {...ssz.gloas.ProposerPreferences.defaultValue(), proposalSlot: slot};
     }
@@ -412,6 +413,97 @@ describe("Signer / flows", () => {
       await signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), forkInfoAt(config, SLOT));
       expect(stub.calls.slice(before)).toEqual([]);
       expect(stub.calls.some((c) => c.key === blockKey(pubkey))).toBe(true);
+    });
+  });
+
+  describe("injected clock (08)", () => {
+    function fixedClock(ms: () => number) {
+      return {nowMs: vi.fn(async () => ms()), estimateNowMs: vi.fn(() => ms())};
+    }
+
+    it("Guarded and Standard flows take time from the clock and never read the store", async () => {
+      let nowMs = 0;
+      const clock = fixedClock(() => nowMs);
+      const {signer, pubkey, stub, slotStartMs, setStoreTimeMs} = await setup({clock});
+      nowMs = slotStartMs(SLOT);
+      // Store time far behind: not used by these flows
+      setStoreTimeMs(slotStartMs(1));
+      const before = stub.calls.length;
+      const fi = forkInfoAt(config, SLOT);
+      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).resolves.toHaveLength(96);
+      await expect(signer.signAggregationSlot(pubkey, SLOT, fi)).resolves.toHaveLength(96);
+      expect(stub.calls.slice(before)).toEqual([]);
+      expect(clock.nowMs).toHaveBeenCalledTimes(1);
+
+      // Not future guard follows the clock
+      nowMs = slotStartMs(SLOT) - FUTURE_TOLERANCE_MS - 1;
+      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).rejects.toMatchObject({
+        code: SignerErrorCode.BAD_REQUEST,
+      });
+    });
+
+    it("Slashable time bound uses the store time of its own read, not the clock", async () => {
+      let nowMs = 0;
+      const clock = fixedClock(() => nowMs);
+      const {signer, pubkey, slotStartMs, setStoreTimeMs} = await setup({clock});
+      const fi = forkInfoAt(config, SLOT);
+
+      // Clock ahead, store time before the slot → refused
+      nowMs = slotStartMs(SLOT + 10);
+      setStoreTimeMs(slotStartMs(SLOT) - FUTURE_TOLERANCE_MS - 1);
+      await expect(signer.signBlock(pubkey, header(SLOT), fi)).rejects.toMatchObject({
+        code: SignerErrorCode.EARLY_SIGNING_ATTEMPT,
+      });
+
+      // Clock behind, store time at the slot → signed
+      nowMs = slotStartMs(SLOT - 10);
+      setStoreTimeMs(slotStartMs(SLOT));
+      await expect(signer.signBlock(pubkey, header(SLOT), fi)).resolves.toHaveLength(96);
+      expect(clock.nowMs).not.toHaveBeenCalled();
+    });
+
+    it("clock rejection: SignerError is passed on, anything else → INTERNAL", async () => {
+      const clock = fixedClock(() => 0);
+      const {signer, pubkey, slotStartMs} = await setup({clock});
+      clock.estimateNowMs.mockReturnValue(slotStartMs(SLOT));
+      const fi = forkInfoAt(config, SLOT);
+
+      clock.nowMs.mockRejectedValueOnce(new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "no time"));
+      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).rejects.toMatchObject({
+        code: SignerErrorCode.STORE_UNAVAILABLE,
+      });
+      clock.nowMs.mockRejectedValueOnce(Error("no quorum"));
+      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).rejects.toMatchObject({
+        code: SignerErrorCode.INTERNAL,
+      });
+    });
+
+    it("no estimate → INTERNAL", async () => {
+      const clock = {nowMs: async () => 0, estimateNowMs: () => null};
+      const {signer, pubkey} = await setup({clock});
+      await expect(signer.signAggregationSlot(pubkey, SLOT, forkInfoAt(config, SLOT))).rejects.toMatchObject({
+        code: SignerErrorCode.INTERNAL,
+      });
+    });
+
+    it("StoreClock without a trusted elapsed counter reads meta for every Guarded request", async () => {
+      const {signer, pubkey, stub, advanceMonotonic, setStoreTimeMs, slotStartMs} = await setup({trustElapsed: false});
+      const fi = forkInfoAt(config, SLOT);
+      const before = stub.calls.length;
+      await signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi);
+      await signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi);
+      expect(stub.calls.slice(before)).toEqual([
+        {op: "get", key: META_KEY},
+        {op: "get", key: META_KEY},
+      ]);
+
+      // Elapsed time is ignored: only a new store time moves `now`
+      advanceMonotonic(10 * SLOT_MS);
+      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT + 5), fi)).rejects.toMatchObject({
+        code: SignerErrorCode.BAD_REQUEST,
+      });
+      setStoreTimeMs(slotStartMs(SLOT + 5));
+      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT + 5), fi)).resolves.toHaveLength(96);
     });
   });
 

@@ -35,8 +35,8 @@ import {
   ssz,
 } from "@lodestar/types";
 import {Logger, byteArrayEquals, toPubkeyHex} from "@lodestar/utils";
-import {MonotonicNowMs, SlotTime, StoreClock} from "./clock.js";
-import {DEFAULT_STORE_TIMEOUT_MS, FORK_VERSION_BYTES, META_KEY, ROOT_BYTES, ZERO_HASH} from "./constants.js";
+import {Clock, SlotTime, StoreClock} from "./clock.js";
+import {DEFAULT_STORE_TIMEOUT_MS, FORK_VERSION_BYTES, ROOT_BYTES, ZERO_HASH} from "./constants.js";
 import {HistoryStore} from "./historyStore/historyStore.js";
 import {IHistoryStore} from "./historyStore/interface.js";
 import {SignerMetrics} from "./metrics.js";
@@ -44,7 +44,7 @@ import {SlotGuard, assertForkInRange, assertFutureOnly, assertNotFuture} from ".
 import {computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
 import {SlashingProtection} from "./slashingProtection/slashingProtection.js";
 import {AttestedStatus} from "./slashingProtection/types.js";
-import {assertMetaMatches} from "./slashingStore/init.js";
+import {verifyMeta} from "./slashingStore/init.js";
 import {ISlashingStore} from "./slashingStore/interface.js";
 import {SlashingStore} from "./slashingStore/slashingStore.js";
 import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, SignerStatus} from "./types.js";
@@ -58,22 +58,16 @@ export interface SignerOptions {
   history?: {store: IHistoryStore; retentionDays: number};
   /** Per store call. Default 2000. */
   storeTimeoutMs?: number;
+  /** Time for slot guards and the fork range check (08). Selected per platform. Default: `StoreClock` over `store`. */
+  clock?: Clock;
   logger: Logger;
   metrics?: SignerMetrics;
-}
-
-/**
- * Optional, internal. Not part of the spec'd options; a test seam only.
- */
-export interface SignerInternalOptions {
-  /** Monotonic clock for the slot-guard time estimate. Default `performance.now`. Never wall-clock. */
-  monotonicNowMs?: MonotonicNowMs;
 }
 
 interface SignerModules {
   config: BeaconConfig;
   slotTime: SlotTime;
-  clock: StoreClock;
+  clock: Clock;
   slashing: SlashingProtection;
   historyStore: HistoryStore | null;
   logger: Logger;
@@ -86,7 +80,7 @@ interface SignerModules {
 export class Signer {
   private readonly config: BeaconConfig;
   private readonly slotTime: SlotTime;
-  private readonly clock: StoreClock;
+  private readonly clock: Clock;
   private readonly slashing: SlashingProtection;
   private readonly historyStore: HistoryStore | null;
   private readonly logger: Logger;
@@ -107,7 +101,7 @@ export class Signer {
   }
 
   /** Verifies the store (03 `meta`) before returning an instance. Rejects on any failure. */
-  static async init(opts: SignerOptions, internal: SignerInternalOptions = {}): Promise<Signer> {
+  static async init(opts: SignerOptions): Promise<Signer> {
     const {network, logger} = opts;
     const storeTimeoutMs = opts.storeTimeoutMs ?? DEFAULT_STORE_TIMEOUT_MS;
     if (!Number.isFinite(storeTimeoutMs) || storeTimeoutMs <= 0) {
@@ -120,27 +114,18 @@ export class Signer {
     const config = createBeaconConfig(network.chainConfig, network.genesisValidatorsRoot);
     const slotTime = new SlotTime(network.genesisTime, config);
 
-    // The clock refreshes by reading `meta`; the store reports every read as a time sample.
-    let timedStore: SlashingStore | null = null;
-    const clock = new StoreClock({
-      logger,
-      monotonicNowMs: internal.monotonicNowMs,
-      refresh: async () => {
-        if (timedStore === null) throw Error("Store not ready");
-        try {
-          await verifyMeta(timedStore, network.genesisValidatorsRoot);
-        } catch (e) {
-          // Absent or mismatching `meta` (INTERNAL at init) is a store failure once the signer is running
-          if (e instanceof SignerError && e.code === SignerErrorCode.INTERNAL) {
-            throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, e.message);
-          }
-          throw e;
-        }
-      },
-    });
-    timedStore = new SlashingStore(opts.store, storeTimeoutMs, logger, (t) => clock.recordSample(t));
+    const clock =
+      opts.clock ??
+      new StoreClock({
+        store: opts.store,
+        genesisValidatorsRoot: network.genesisValidatorsRoot,
+        storeTimeoutMs,
+        logger,
+      });
+    // Every store read is reported to the clock as a time sample
+    const timedStore = new SlashingStore(opts.store, storeTimeoutMs, logger, (t) => clock.onStoreTime?.(t));
 
-    // First time sample
+    // Also the first time sample
     await verifyMeta(timedStore, network.genesisValidatorsRoot);
 
     const slashing = new SlashingProtection({
@@ -505,7 +490,6 @@ export class Signer {
   private signGuarded(pubkey: PubkeyHex, assertSlot: SlotGuard, args: SlotMessage): Promise<Signature> {
     return this.track(async () => {
       const secretKey = this.getSecretKey(pubkey);
-      // Slot guards need a time sample no older than the max age (02)
       const nowMs = await this.clock.nowMs();
       const signingRoot = this.prepare(args, nowMs);
       assertSlot(args.signingSlot, nowMs, this.slotTime);
@@ -544,7 +528,7 @@ export class Signer {
     const {signingSlot, domainType, forkInfo} = args;
     assertUint(signingSlot, "signing slot");
 
-    // Fork range (D13), `now` from store time
+    // Fork range (D13)
     assertForkInRange(this.config, signingSlot, this.slotTime.slotAtTimeMs(nowMs));
 
     const domain = args.voluntaryExitDomain
@@ -556,16 +540,16 @@ export class Signer {
   }
 
   /**
-   * Store time estimate for the fork range check, from the latest sample whatever its age.
-   * Never reads the store, so flows without a slot guard do not depend on store availability
+   * Clock estimate for the fork range check, whatever its age.
+   * Never does I/O, so flows without a slot guard do not depend on the clock's source
    * and the Slashable flow makes no extra read (it takes a fresh sample in `checkAndSet`).
    * A stale estimate can only misjudge which fork is current around a fork boundary; it is not a safety input.
    */
   private estimatedNowMs(): number {
     const nowMs = this.clock.estimateNowMs();
     if (nowMs === null) {
-      // `init` always records a first sample
-      throw new SignerError({code: SignerErrorCode.INTERNAL}, "No store time sample");
+      // A `StoreClock` has the sample of the `meta` read in `init`
+      throw new SignerError({code: SignerErrorCode.INTERNAL}, "No time estimate");
     }
     return nowMs;
   }
@@ -676,15 +660,6 @@ function checkedSigningRoot(compute: () => Root, claimed: Root | undefined): Roo
     throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Signing root does not match");
   }
   return signingRoot;
-}
-
-/** Read `meta` and check it binds the store to `genesisValidatorsRoot` */
-async function verifyMeta(store: SlashingStore, genesisValidatorsRoot: Root): Promise<void> {
-  const {record} = await store.get(META_KEY);
-  if (record === null) {
-    throw new SignerError({code: SignerErrorCode.INTERNAL}, "Store meta is absent; initialize the store first");
-  }
-  assertMetaMatches(record.value, genesisValidatorsRoot);
 }
 
 /** Non-negative safe integer, else BAD_REQUEST */

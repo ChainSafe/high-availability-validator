@@ -1,5 +1,6 @@
 import {SecretKey} from "@chainsafe/blst";
 import {ChainConfig, createChainConfig} from "@lodestar/config";
+import {Clock, StoreClock} from "../../src/clock.js";
 import {IHistoryStore} from "../../src/historyStore/interface.js";
 import {Signer, SignerOptions} from "../../src/signer.js";
 import {initSlashingStore} from "../../src/slashingStore/init.js";
@@ -47,6 +48,10 @@ export interface TestSignerOptions {
   atSlot?: number;
   history?: {store: IHistoryStore; retentionDays: number};
   storeTimeoutMs?: number;
+  /** Default: `StoreClock` over the store, on the injected monotonic clock */
+  clock?: Clock;
+  /** For the default `StoreClock` */
+  trustElapsed?: boolean;
   wrapStore?: (store: StubSlashingStore) => ISlashingStore;
 }
 
@@ -59,14 +64,25 @@ export async function createTestSigner(opts: TestSignerOptions = {}): Promise<Te
   await initSlashingStore(memory, GVR);
   const stub = new StubSlashingStore(memory);
   const logger = getMockLogger();
+  const store = opts.wrapStore ? opts.wrapStore(stub) : stub;
   const signerOpts: SignerOptions = {
     network: {genesisValidatorsRoot: GVR, genesisTime: GENESIS_TIME, chainConfig},
-    store: opts.wrapStore ? opts.wrapStore(stub) : stub,
+    store,
     history: opts.history,
     storeTimeoutMs: opts.storeTimeoutMs,
+    clock:
+      opts.clock ??
+      new StoreClock({
+        store,
+        genesisValidatorsRoot: GVR,
+        storeTimeoutMs: opts.storeTimeoutMs,
+        logger,
+        trustElapsed: opts.trustElapsed,
+        monotonicNowMs: () => mono,
+      }),
     logger,
   };
-  const signer = await Signer.init(signerOpts, {monotonicNowMs: () => mono});
+  const signer = await Signer.init(signerOpts);
   return {
     signer,
     stub,

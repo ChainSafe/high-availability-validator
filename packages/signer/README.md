@@ -34,7 +34,7 @@ await signer.close(); // the application closes the stores afterwards
 | `signer.ts`           | `Signer`: lifecycle, keys, the five signing flows, `attested`                                                                                      |
 | `slashingProtection/` | Record codec, block / attestation rules, compare-and-swap `SlashingProtection`                                                                     |
 | `historyStore/`       | `IHistoryStore` interface, `HistoryStore` (buffered EIP-3076 signing history), segment naming, retention prune; backends in `historyStore/stores/` |
-| `clock.ts`            | Slot timing and the store-time clock used by slot guards                                                                                           |
+| `clock.ts`            | Slot timing, the `Clock` interface, `SystemClock` and `StoreClock`                                                                                 |
 | `signing/`            | Slot guards, fork range, domain / signing root helpers                                                                                             |
 | `slashingStore/`      | `ISlashingStore` interface, `initSlashingStore`, timeout wrapper; backends in `slashingStore/stores/`                                              |
 
