@@ -1,15 +1,15 @@
-import {KeyedLockMetrics} from "../metrics.js";
+import {LockQueueMetrics} from "../metrics.js";
 
 /**
  * One in-process lock per key (like Lodestar's `checkAndInsert*`).
  * Calls for the same key run one at a time in call order; different keys run concurrently.
  * The lock is released when `fn` settles, whether it resolves or rejects.
  */
-export class KeyedLock {
+export class LockQueue {
   /** A key is present while its lock is held. The array holds the wake functions of queued calls, in call order. */
   private readonly queues = new Map<string, Array<() => void>>();
 
-  constructor(private readonly metrics?: KeyedLockMetrics) {}
+  constructor(private readonly metrics?: LockQueueMetrics) {}
 
   async run<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const waiters = this.queues.get(key);

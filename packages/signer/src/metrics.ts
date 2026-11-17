@@ -26,4 +26,4 @@ export interface SignerMetrics {
 }
 
 export type HistoryStoreMetrics = Pick<SignerMetrics, "historyDroppedTotal">;
-export type KeyedLockMetrics = Pick<SignerMetrics, "lockKeys" | "lockQueueDepth" | "lockWaitSeconds">;
+export type LockQueueMetrics = Pick<SignerMetrics, "lockKeys" | "lockQueueDepth" | "lockWaitSeconds">;

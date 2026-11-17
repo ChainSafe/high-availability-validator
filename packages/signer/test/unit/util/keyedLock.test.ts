@@ -1,10 +1,10 @@
 import {describe, expect, it, vi} from "vitest";
-import {KeyedLock} from "../../../src/util/keyedLock.js";
+import {LockQueue} from "../../../src/util/keyedLock.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 
-describe("util / KeyedLock", () => {
+describe("util / LockQueue", () => {
   it("serialises calls for the same key in call order", async () => {
-    const lock = new KeyedLock();
+    const lock = new LockQueue();
     const events: string[] = [];
     const d1 = deferred<void>();
     const d2 = deferred<void>();
@@ -32,7 +32,7 @@ describe("util / KeyedLock", () => {
   });
 
   it("runs different keys concurrently", async () => {
-    const lock = new KeyedLock();
+    const lock = new LockQueue();
     const events: string[] = [];
     const d1 = deferred<void>();
 
@@ -53,7 +53,7 @@ describe("util / KeyedLock", () => {
   });
 
   it("releases the lock when fn rejects", async () => {
-    const lock = new KeyedLock();
+    const lock = new LockQueue();
     await expect(
       lock.run("a", async () => {
         throw new Error("fail");
@@ -64,7 +64,7 @@ describe("util / KeyedLock", () => {
   });
 
   it("third waiter runs after the second even if the first rejects", async () => {
-    const lock = new KeyedLock();
+    const lock = new LockQueue();
     const order: number[] = [];
     const d1 = deferred<void>();
     const p1 = lock.run("a", async () => {
@@ -85,7 +85,7 @@ describe("util / KeyedLock", () => {
   });
 
   it("reports the depth per key", async () => {
-    const lock = new KeyedLock();
+    const lock = new LockQueue();
     const d1 = deferred<void>();
     const p1 = lock.run("a", () => d1.promise);
     const p2 = lock.run("a", async () => {});
@@ -110,7 +110,7 @@ describe("util / KeyedLock", () => {
     const lockKeys = {set: vi.fn<(value: number) => void>()};
     const lockQueueDepth = {observe: vi.fn<(value: number) => void>()};
     const lockWaitSeconds = {observe: vi.fn<(value: number) => void>()};
-    const lock = new KeyedLock({lockKeys, lockQueueDepth, lockWaitSeconds});
+    const lock = new LockQueue({lockKeys, lockQueueDepth, lockWaitSeconds});
     const d1 = deferred<void>();
 
     const p1 = lock.run("a", () => d1.promise);

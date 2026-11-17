@@ -2,11 +2,11 @@ import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {Logger} from "@lodestar/utils";
 import {FUTURE_TOLERANCE_MS, MAX_CAS_ATTEMPTS} from "../constants.js";
-import {KeyedLockMetrics} from "../metrics.js";
+import {LockQueueMetrics} from "../metrics.js";
 import {SlashingStore} from "../slashingStore/slashingStore.js";
 import {PubkeyHex} from "../types.js";
 import {RecordDecodeError, SignerError, SignerErrorCode} from "../util/errors.js";
-import {KeyedLock} from "../util/keyedLock.js";
+import {LockQueue} from "../util/keyedLock.js";
 import {
   AttestationRecord,
   BlockRecord,
@@ -30,7 +30,7 @@ export interface SlashingProtectionOptions {
   /** Start time of `slot` in unix ms, from the network config */
   slotStartTimeMs: (slot: Slot) => number;
   logger: Logger;
-  metrics?: KeyedLockMetrics;
+  metrics?: LockQueueMetrics;
 }
 
 interface RecordCodec<R> {
@@ -60,7 +60,7 @@ export class SlashingProtection {
   private readonly store: SlashingStore;
   private readonly slotStartTimeMs: (slot: Slot) => number;
   private readonly logger: Logger;
-  private readonly lock: KeyedLock;
+  private readonly lock: LockQueue;
   /** Highest slot / target epoch this signer has read or written, per record key */
   private readonly floors = new Map<string, number>();
 
@@ -68,7 +68,7 @@ export class SlashingProtection {
     this.store = opts.store;
     this.slotStartTimeMs = opts.slotStartTimeMs;
     this.logger = opts.logger;
-    this.lock = new KeyedLock(opts.metrics);
+    this.lock = new LockQueue(opts.metrics);
   }
 
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult> {
