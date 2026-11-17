@@ -1,9 +1,9 @@
 import {describe, expect, it} from "vitest";
-import {segmentName} from "../../../../src/history/segment.js";
-import {MemoryHistoryStore} from "../../../../src/history/stores/memory.js";
+import {segmentName} from "../../../../src/historyStore/segment.js";
+import {MemoryHistoryStore} from "../../../../src/historyStore/stores/memory.js";
 import {fromUtf8, utf8} from "../../../utils/roots.js";
 
-describe("history / stores / MemoryHistoryStore", () => {
+describe("historyStore / stores / MemoryHistoryStore", () => {
   const A = "aaaaaaaaaaaaaaaa";
   const B = "bbbbbbbbbbbbbbbb";
 

@@ -69,14 +69,14 @@ Packaging: same package as `SignerCore`. Each backend implementation is its own 
 | --- | --- |
 | `slashingStore/` | `ISlashingStore` interface, `SlashingStore` wrapper (timeouts, error mapping), `initSlashingStore` |
 | `slashingStore/stores/` | One `ISlashingStore` implementation per backend |
-| `history/` | `IHistoryStore` interface (03c), `HistoryLog` |
-| `history/stores/` | One `IHistoryStore` implementation per backend |
+| `historyStore/` | `IHistoryStore` interface (03c), `HistoryStore` (buffer, flush, prune) |
+| `historyStore/stores/` | One `IHistoryStore` implementation per backend |
 
 | Entry point | Exports |
 | --- | --- |
 | `@lodestar/signer` | `SignerCore`, interfaces, `memory` backends |
 | `@lodestar/signer/slashingStore/stores/<backend>` | `ISlashingStore` for `file`, `s3`, `dynamodb`, `postgres` |
-| `@lodestar/signer/history/stores/<backend>` | `IHistoryStore` for `file`, `s3`, `dynamodb`, `postgres` |
+| `@lodestar/signer/historyStore/stores/<backend>` | `IHistoryStore` for `file`, `s3`, `dynamodb`, `postgres` |
 
 ## Keys and values
 

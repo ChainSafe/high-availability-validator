@@ -37,8 +37,8 @@ import {
 import {Logger, byteArrayEquals, toPubkeyHex} from "@lodestar/utils";
 import {MonotonicNowMs, SlotTime, StoreClock} from "./clock.js";
 import {DEFAULT_STORE_TIMEOUT_MS} from "./constants.js";
-import {HistoryLog} from "./history/historyLog.js";
-import {IHistoryStore} from "./history/interface.js";
+import {HistoryStore} from "./historyStore/historyStore.js";
+import {IHistoryStore} from "./historyStore/interface.js";
 import {SignerMetrics} from "./metrics.js";
 import {SlotGuard, assertForkInRange, assertFutureOnly, assertNotFuture} from "./signing/guards.js";
 import {ZERO_HASH, computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
@@ -76,7 +76,7 @@ interface SignerCoreModules {
   slotTime: SlotTime;
   clock: StoreClock;
   slashing: ISlashingProtection;
-  historyLog: HistoryLog | null;
+  historyStore: HistoryStore | null;
   logger: Logger;
 }
 
@@ -89,7 +89,7 @@ export class SignerCore implements Signer {
   private readonly slotTime: SlotTime;
   private readonly clock: StoreClock;
   private readonly slashing: ISlashingProtection;
-  private readonly historyLog: HistoryLog | null;
+  private readonly historyStore: HistoryStore | null;
   private readonly logger: Logger;
 
   /** Held only here. Never logged, never serialized, never in errors. */
@@ -103,7 +103,7 @@ export class SignerCore implements Signer {
     this.slotTime = modules.slotTime;
     this.clock = modules.clock;
     this.slashing = modules.slashing;
-    this.historyLog = modules.historyLog;
+    this.historyStore = modules.historyStore;
     this.logger = modules.logger;
   }
 
@@ -149,9 +149,9 @@ export class SignerCore implements Signer {
       logger,
     });
 
-    let historyLog: HistoryLog | null = null;
+    let historyStore: HistoryStore | null = null;
     if (opts.history !== undefined) {
-      historyLog = new HistoryLog({
+      historyStore = new HistoryStore({
         store: opts.history.store,
         retentionDays: opts.history.retentionDays,
         genesisValidatorsRoot: network.genesisValidatorsRoot,
@@ -164,11 +164,11 @@ export class SignerCore implements Signer {
         logger,
         metrics: opts.metrics,
       });
-      historyLog.start();
+      historyStore.start();
     }
 
-    logger.info("Signer initialized", {history: historyLog !== null});
-    return new SignerCore({config, slotTime, clock, slashing, historyLog, logger});
+    logger.info("Signer initialized", {history: historyStore !== null});
+    return new SignerCore({config, slotTime, clock, slashing, historyStore, logger});
   }
 
   /** Reject new calls, wait for in-flight calls, final history flush, stop timers. Does not close the stores. */
@@ -237,7 +237,7 @@ export class SignerCore implements Signer {
       );
       const {wrote} = await this.slashing.checkAndSetBlock(pubkey, slot, root);
       const signature = signRoot(secretKey, root);
-      if (wrote) this.historyLog?.add({type: "block", pubkey, slot, signingRoot: root});
+      if (wrote) this.historyStore?.add({type: "block", pubkey, slot, signingRoot: root});
       return signature;
     });
   }
@@ -265,7 +265,7 @@ export class SignerCore implements Signer {
       );
       const {wrote} = await this.slashing.checkAndSetAttestation(pubkey, sourceEpoch, targetEpoch, root);
       const signature = signRoot(secretKey, root);
-      if (wrote) this.historyLog?.add({type: "attestation", pubkey, sourceEpoch, targetEpoch, signingRoot: root});
+      if (wrote) this.historyStore?.add({type: "attestation", pubkey, sourceEpoch, targetEpoch, signingRoot: root});
       return signature;
     });
   }
@@ -600,7 +600,7 @@ export class SignerCore implements Signer {
   private async doClose(): Promise<void> {
     this.closed = true;
     await Promise.allSettled(Array.from(this.inFlight));
-    await this.historyLog?.close();
+    await this.historyStore?.close();
     this.logger.info("Signer closed");
   }
 }

@@ -1,6 +1,6 @@
 export * from "./constants.js";
-export type {IHistoryStore} from "./history/interface.js";
-export {MemoryHistoryStore} from "./history/stores/memory.js";
+export type {IHistoryStore} from "./historyStore/interface.js";
+export {MemoryHistoryStore} from "./historyStore/stores/memory.js";
 export type {SignerCounter, SignerMetrics} from "./metrics.js";
 export {SignerCore, type SignerCoreInternalOptions, type SignerCoreOptions} from "./signerCore.js";
 export type {

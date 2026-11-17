@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {SecretKey} from "@chainsafe/blst";
 import {toHex} from "@lodestar/utils";
-import {MemoryHistoryStore} from "../../src/history/stores/memory.js";
+import {MemoryHistoryStore} from "../../src/historyStore/stores/memory.js";
 import {SignerCore, SignerCoreOptions} from "../../src/signerCore.js";
 import {META_KEY, attestationKey, encodeAttestationRecord} from "../../src/slashingProtection/records.js";
 import {AttestedStatus} from "../../src/slashingProtection/types.js";

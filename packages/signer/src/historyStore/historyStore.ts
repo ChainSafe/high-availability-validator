@@ -15,7 +15,7 @@ import {HistoryEntry, encodeSegment, groupByEpoch, parseSegmentEpoch} from "./se
 
 const MS_PER_DAY = 86_400_000;
 
-export interface HistoryLogOptions {
+export interface HistoryStoreOptions {
   store: IHistoryStore;
   /** 0 = keep forever */
   retentionDays: number;
@@ -41,7 +41,7 @@ export interface HistoryLogOptions {
  * Append-only signing history. Best effort and off the hot path.
  * `add` is synchronous and never throws; flushes and prunes never reject.
  */
-export class HistoryLog {
+export class HistoryStore {
   readonly instanceId: string;
   private readonly store: IHistoryStore;
   private readonly retentionEpochs: number;
@@ -66,7 +66,7 @@ export class HistoryLog {
   private pruneTimer: ReturnType<typeof setInterval> | null = null;
   private closed = false;
 
-  constructor(opts: HistoryLogOptions) {
+  constructor(opts: HistoryStoreOptions) {
     if (!Number.isFinite(opts.retentionDays) || opts.retentionDays < 0) {
       throw Error("retentionDays must be a finite number >= 0");
     }

@@ -1,6 +1,6 @@
 import {SecretKey} from "@chainsafe/blst";
 import {ChainConfig, createChainConfig} from "@lodestar/config";
-import {IHistoryStore} from "../../src/history/interface.js";
+import {IHistoryStore} from "../../src/historyStore/interface.js";
 import {SignerCore, SignerCoreOptions} from "../../src/signerCore.js";
 import {initSlashingStore} from "../../src/slashingStore/init.js";
 import {ISlashingStore} from "../../src/slashingStore/interface.js";

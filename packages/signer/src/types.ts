@@ -14,7 +14,6 @@ export interface PublicKeyInfo {
   scheme: KeyScheme;
 }
 
-/** Decrypted key. Keystore decryption is the application's job. */
 export interface KeyMaterial {
   scheme: KeyScheme;
   secretKey: Uint8Array;
@@ -22,7 +21,8 @@ export interface KeyMaterial {
 }
 
 /**
- * Claims from the caller, as in the Web3Signer API. Checked, never used to build the signature.
+ * Claims from the caller, as in the Web3Signer API. Checked, never used to
+ * build the signature.
  */
 export interface ForkInfo {
   fork: phase0.Fork;

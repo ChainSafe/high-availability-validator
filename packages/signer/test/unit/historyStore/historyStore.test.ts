@@ -5,10 +5,10 @@ import {
   HISTORY_FLUSH_INTERVAL_MS,
   HISTORY_PRUNE_INTERVAL_MS,
 } from "../../../src/constants.js";
-import {HistoryLog, HistoryLogOptions} from "../../../src/history/historyLog.js";
-import {IHistoryStore} from "../../../src/history/interface.js";
-import {HistoryEntry, InterchangeV5, segmentName} from "../../../src/history/segment.js";
-import {MemoryHistoryStore} from "../../../src/history/stores/memory.js";
+import {HistoryStore, HistoryStoreOptions} from "../../../src/historyStore/historyStore.js";
+import {IHistoryStore} from "../../../src/historyStore/interface.js";
+import {HistoryEntry, InterchangeV5, segmentName} from "../../../src/historyStore/segment.js";
+import {MemoryHistoryStore} from "../../../src/historyStore/stores/memory.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 import {getMockLogger} from "../../utils/logger.js";
 import {PUBKEY_A, PUBKEY_B, fromUtf8, root, utf8} from "../../utils/roots.js";
@@ -24,15 +24,15 @@ function attestationEntry(targetEpoch: number, pubkey = PUBKEY_A): HistoryEntry 
   return {type: "attestation", pubkey, sourceEpoch: targetEpoch - 1, targetEpoch, signingRoot: root(2)};
 }
 
-describe("history / HistoryLog", () => {
+describe("historyStore / HistoryStore", () => {
   let store: MemoryHistoryStore;
   let epoch: number | null;
   let logger: ReturnType<typeof getMockLogger>;
   let dropped: ReturnType<typeof vi.fn<(value?: number) => void>>;
-  let historyLog: HistoryLog;
+  let historyStore: HistoryStore;
 
-  function makeHistoryLog(overrides: Partial<HistoryLogOptions> = {}): HistoryLog {
-    return new HistoryLog({
+  function makeHistoryStore(overrides: Partial<HistoryStoreOptions> = {}): HistoryStore {
+    return new HistoryStore({
       store,
       retentionDays: 0,
       genesisValidatorsRoot: root(9),
@@ -61,15 +61,15 @@ describe("history / HistoryLog", () => {
   });
 
   afterEach(async () => {
-    await historyLog?.close();
+    await historyStore?.close();
     vi.useRealTimers();
   });
 
   it("flushes the buffer every HISTORY_FLUSH_INTERVAL_MS, one segment per epoch", async () => {
-    historyLog = makeHistoryLog();
-    historyLog.start();
-    historyLog.add(blockEntry(1));
-    historyLog.add(blockEntry(2, PUBKEY_B));
+    historyStore = makeHistoryStore();
+    historyStore.start();
+    historyStore.add(blockEntry(1));
+    historyStore.add(blockEntry(2, PUBKEY_B));
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS - 1);
     expect(await segments()).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1);
@@ -81,33 +81,33 @@ describe("history / HistoryLog", () => {
       genesis_validators_root: "0x" + "09".repeat(32),
     });
     expect(segs[0].json.data.map((d) => d.pubkey)).toEqual([PUBKEY_A, PUBKEY_B]);
-    expect(historyLog.size).toBe(0);
+    expect(historyStore.size).toBe(0);
   });
 
   it("an empty buffer produces no segment", async () => {
-    historyLog = makeHistoryLog();
-    historyLog.start();
+    historyStore = makeHistoryStore();
+    historyStore.start();
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS * 3);
     expect(await segments()).toHaveLength(0);
   });
 
   it("names use the epoch of the entries and a sequence that starts at 0 in every epoch", async () => {
-    historyLog = makeHistoryLog();
-    historyLog.start();
-    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 7));
+    historyStore = makeHistoryStore();
+    historyStore.start();
+    historyStore.add(blockEntry(SLOTS_PER_EPOCH * 7));
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
-    historyLog.add(attestationEntry(8));
+    historyStore.add(attestationEntry(8));
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
     expect((await segments()).map((s) => s.name)).toEqual([segmentName(7, INSTANCE, 0), segmentName(8, INSTANCE, 0)]);
   });
 
   it("the sequence counts up within an epoch across flushes", async () => {
-    historyLog = makeHistoryLog();
-    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 4));
-    await historyLog["flush"]();
-    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 5));
-    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 4 + 1));
-    await historyLog["flush"]();
+    historyStore = makeHistoryStore();
+    historyStore.add(blockEntry(SLOTS_PER_EPOCH * 4));
+    await historyStore["flush"]();
+    historyStore.add(blockEntry(SLOTS_PER_EPOCH * 5));
+    historyStore.add(blockEntry(SLOTS_PER_EPOCH * 4 + 1));
+    await historyStore["flush"]();
     expect((await segments()).map((s) => s.name)).toEqual([
       segmentName(4, INSTANCE, 0),
       segmentName(4, INSTANCE, 1),
@@ -116,13 +116,13 @@ describe("history / HistoryLog", () => {
   });
 
   it("splits a buffer that spans epochs, whatever the order entries were added in", async () => {
-    historyLog = makeHistoryLog();
+    historyStore = makeHistoryStore();
     // newest first, epochs interleaved
-    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 3 + 5));
-    historyLog.add(attestationEntry(2));
-    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 3 + 1));
-    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 2));
-    await historyLog["flush"]();
+    historyStore.add(blockEntry(SLOTS_PER_EPOCH * 3 + 5));
+    historyStore.add(attestationEntry(2));
+    historyStore.add(blockEntry(SLOTS_PER_EPOCH * 3 + 1));
+    historyStore.add(blockEntry(SLOTS_PER_EPOCH * 2));
+    await historyStore["flush"]();
     const segs = await segments();
     expect(segs.map((s) => s.name)).toEqual([segmentName(2, INSTANCE, 0), segmentName(3, INSTANCE, 0)]);
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual([String(SLOTS_PER_EPOCH * 2)]);
@@ -139,16 +139,16 @@ describe("history / HistoryLog", () => {
       if (epoch === failEpoch) throw Error("down");
       return store.append(epoch, instanceId, value);
     });
-    historyLog = makeHistoryLog({store: {...wrap(store), append}});
-    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 3));
-    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 1));
-    historyLog.add(blockEntry(SLOTS_PER_EPOCH * 2));
-    await historyLog["flush"]();
+    historyStore = makeHistoryStore({store: {...wrap(store), append}});
+    historyStore.add(blockEntry(SLOTS_PER_EPOCH * 3));
+    historyStore.add(blockEntry(SLOTS_PER_EPOCH * 1));
+    historyStore.add(blockEntry(SLOTS_PER_EPOCH * 2));
+    await historyStore["flush"]();
     // epoch 1 written, epoch 2 failed, epoch 3 not attempted
     expect(append).toHaveBeenCalledTimes(2);
-    expect(historyLog.size).toBe(2);
+    expect(historyStore.size).toBe(2);
     failEpoch = null;
-    await historyLog["flush"]();
+    await historyStore["flush"]();
     expect((await segments()).map((s) => s.name)).toEqual([
       segmentName(1, INSTANCE, 0),
       segmentName(2, INSTANCE, 0),
@@ -157,15 +157,15 @@ describe("history / HistoryLog", () => {
   });
 
   it("generates a random 16 hex char instance id by default", () => {
-    const a = makeHistoryLog({instanceId: undefined});
-    const b = makeHistoryLog({instanceId: undefined});
+    const a = makeHistoryStore({instanceId: undefined});
+    const b = makeHistoryStore({instanceId: undefined});
     expect(a.instanceId).toMatch(/^[0-9a-f]{16}$/);
     expect(a.instanceId).not.toBe(b.instanceId);
   });
 
   it("rejects invalid options", () => {
-    expect(() => makeHistoryLog({retentionDays: -1})).toThrow();
-    expect(() => makeHistoryLog({instanceId: "xyz"})).toThrow();
+    expect(() => makeHistoryStore({retentionDays: -1})).toThrow();
+    expect(() => makeHistoryStore({instanceId: "xyz"})).toThrow();
   });
 
   it("keeps entries after an append failure and merges them into the next segment", async () => {
@@ -179,14 +179,14 @@ describe("history / HistoryLog", () => {
       read: (name) => store.read(name),
       remove: (name) => store.remove(name),
     };
-    historyLog = makeHistoryLog({store: failing});
-    historyLog.start();
-    historyLog.add(blockEntry(1));
+    historyStore = makeHistoryStore({store: failing});
+    historyStore.start();
+    historyStore.add(blockEntry(1));
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
-    expect(historyLog.size).toBe(1);
+    expect(historyStore.size).toBe(1);
     expect(logger.warn).toHaveBeenCalled();
     fail = false;
-    historyLog.add(blockEntry(2));
+    historyStore.add(blockEntry(2));
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
     const segs = await segments();
     expect(segs).toHaveLength(1);
@@ -203,23 +203,23 @@ describe("history / HistoryLog", () => {
       read: (name) => store.read(name),
       remove: (name) => store.remove(name),
     };
-    historyLog = makeHistoryLog({store: hanging, storeTimeoutMs: 1000});
-    historyLog.start();
-    historyLog.add(blockEntry(1));
+    historyStore = makeHistoryStore({store: hanging, storeTimeoutMs: 1000});
+    historyStore.start();
+    historyStore.add(blockEntry(1));
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS + 1000);
-    expect(historyLog.size).toBe(1);
+    expect(historyStore.size).toBe(1);
     hang = false;
     await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
     expect(await segments()).toHaveLength(1);
   });
 
   it("drops the oldest entries above the max and counts them", async () => {
-    historyLog = makeHistoryLog({bufferMax: 3});
-    for (let i = 1; i <= 5; i++) historyLog.add(blockEntry(i));
-    expect(historyLog.size).toBe(3);
+    historyStore = makeHistoryStore({bufferMax: 3});
+    for (let i = 1; i <= 5; i++) historyStore.add(blockEntry(i));
+    expect(historyStore.size).toBe(3);
     expect(dropped).toHaveBeenCalledTimes(2);
     expect(dropped).toHaveBeenCalledWith(1);
-    await historyLog["flush"]();
+    await historyStore["flush"]();
     const segs = await segments();
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual(["3", "4", "5"]);
   });
@@ -235,18 +235,18 @@ describe("history / HistoryLog", () => {
       read: (name) => store.read(name),
       remove: (name) => store.remove(name),
     };
-    historyLog = makeHistoryLog({store: failing, bufferMax: 3});
-    historyLog.add(blockEntry(1));
-    historyLog.add(blockEntry(2));
+    historyStore = makeHistoryStore({store: failing, bufferMax: 3});
+    historyStore.add(blockEntry(1));
+    historyStore.add(blockEntry(2));
     // append is in flight while two more entries arrive
-    const flushing = historyLog["flush"]();
-    historyLog.add(blockEntry(3));
-    historyLog.add(blockEntry(4));
+    const flushing = historyStore["flush"]();
+    historyStore.add(blockEntry(3));
+    historyStore.add(blockEntry(4));
     await flushing;
-    expect(historyLog.size).toBe(3);
+    expect(historyStore.size).toBe(3);
     expect(dropped).toHaveBeenCalledWith(1);
     fail = false;
-    await historyLog["flush"]();
+    await historyStore["flush"]();
     const segs = await segments();
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual(["2", "3", "4"]);
   });
@@ -257,10 +257,10 @@ describe("history / HistoryLog", () => {
       await gate.promise;
       return store.append(epoch, instanceId, value);
     });
-    historyLog = makeHistoryLog({store: {...wrap(store), append}});
-    historyLog.add(blockEntry(1));
-    const p1 = historyLog["flush"]();
-    const p2 = historyLog["flush"]();
+    historyStore = makeHistoryStore({store: {...wrap(store), append}});
+    historyStore.add(blockEntry(1));
+    const p1 = historyStore["flush"]();
+    const p2 = historyStore["flush"]();
     gate.resolve();
     await Promise.all([p1, p2]);
     expect(append).toHaveBeenCalledTimes(1);
@@ -268,10 +268,10 @@ describe("history / HistoryLog", () => {
 
   it("flushes without a store time: names come from the entries", async () => {
     epoch = null;
-    historyLog = makeHistoryLog();
-    historyLog.add(blockEntry(1));
-    await historyLog["flush"]();
-    expect(historyLog.size).toBe(0);
+    historyStore = makeHistoryStore();
+    historyStore.add(blockEntry(1));
+    await historyStore["flush"]();
+    expect(historyStore.size).toBe(0);
     expect((await segments()).map((s) => s.name)).toEqual([segmentName(0, INSTANCE, 0)]);
   });
 
@@ -285,33 +285,33 @@ describe("history / HistoryLog", () => {
       }
       return store.append(epoch, instanceId, value);
     });
-    historyLog = makeHistoryLog({store: {...wrap(store), append}});
-    historyLog.add(blockEntry(1));
-    historyLog.add(blockEntry(2));
-    const p1 = historyLog["flush"]();
-    historyLog.add(blockEntry(3));
-    historyLog.add(blockEntry(4));
-    const p2 = historyLog["flush"]();
+    historyStore = makeHistoryStore({store: {...wrap(store), append}});
+    historyStore.add(blockEntry(1));
+    historyStore.add(blockEntry(2));
+    const p1 = historyStore["flush"]();
+    historyStore.add(blockEntry(3));
+    historyStore.add(blockEntry(4));
+    const p2 = historyStore["flush"]();
     gate.resolve();
     await Promise.all([p1, p2]);
     expect(append).toHaveBeenCalledTimes(1);
     fail = false;
-    await historyLog["flush"]();
+    await historyStore["flush"]();
     const segs = await segments();
     expect(segs[0].json.data[0].signed_blocks.map((b) => b.slot)).toEqual(["1", "2", "3", "4"]);
   });
 
   describe("close", () => {
     it("does one final flush and stops timers", async () => {
-      historyLog = makeHistoryLog();
-      historyLog.start();
-      historyLog.add(blockEntry(1));
-      await historyLog.close();
+      historyStore = makeHistoryStore();
+      historyStore.start();
+      historyStore.add(blockEntry(1));
+      await historyStore.close();
       expect(await segments()).toHaveLength(1);
       expect(vi.getTimerCount()).toBe(0);
       // adds after close are ignored
-      historyLog.add(blockEntry(2));
-      expect(historyLog.size).toBe(0);
+      historyStore.add(blockEntry(2));
+      expect(historyStore.size).toBe(0);
     });
 
     it("waits for an in-flight flush, then flushes what arrived meanwhile", async () => {
@@ -324,14 +324,14 @@ describe("history / HistoryLog", () => {
         }
         return store.append(epoch, instanceId, value);
       });
-      historyLog = makeHistoryLog({store: {...wrap(store), append}});
-      historyLog.add(blockEntry(1));
-      historyLog.start();
+      historyStore = makeHistoryStore({store: {...wrap(store), append}});
+      historyStore.add(blockEntry(1));
+      historyStore.start();
       await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS);
       expect(append).toHaveBeenCalledTimes(1);
-      historyLog.add(blockEntry(2));
+      historyStore.add(blockEntry(2));
       let closed = false;
-      const closing = historyLog.close().then(() => {
+      const closing = historyStore.close().then(() => {
         closed = true;
       });
       await flushMicrotasks();
@@ -348,14 +348,14 @@ describe("history / HistoryLog", () => {
         await gate.promise;
         return store.append(epoch, instanceId, value);
       });
-      historyLog = makeHistoryLog({store: {...wrap(store), append}, storeTimeoutMs: 60_000});
-      historyLog.add(blockEntry(1));
-      historyLog.start();
+      historyStore = makeHistoryStore({store: {...wrap(store), append}, storeTimeoutMs: 60_000});
+      historyStore.add(blockEntry(1));
+      historyStore.start();
       // second tick fires while the first flush is still in flight
       await vi.advanceTimersByTimeAsync(HISTORY_FLUSH_INTERVAL_MS * 2);
       expect(append).toHaveBeenCalledTimes(1);
       let closed = false;
-      const closing = historyLog.close().then(() => {
+      const closing = historyStore.close().then(() => {
         closed = true;
       });
       await flushMicrotasks();
@@ -367,10 +367,10 @@ describe("history / HistoryLog", () => {
 
     it(`final flush is bounded by ${HISTORY_CLOSE_FLUSH_TIMEOUT_MS} ms`, async () => {
       const hanging: IHistoryStore = {...wrap(store), append: () => new Promise(() => {})};
-      historyLog = makeHistoryLog({store: hanging, storeTimeoutMs: 60_000});
-      historyLog.add(blockEntry(1));
+      historyStore = makeHistoryStore({store: hanging, storeTimeoutMs: 60_000});
+      historyStore.add(blockEntry(1));
       let closed = false;
-      const closing = historyLog.close().then(() => {
+      const closing = historyStore.close().then(() => {
         closed = true;
       });
       await vi.advanceTimersByTimeAsync(HISTORY_CLOSE_FLUSH_TIMEOUT_MS - 1);
@@ -382,9 +382,9 @@ describe("history / HistoryLog", () => {
     });
 
     it("is idempotent", async () => {
-      historyLog = makeHistoryLog();
-      historyLog.add(blockEntry(1));
-      await Promise.all([historyLog.close(), historyLog.close()]);
+      historyStore = makeHistoryStore();
+      historyStore.add(blockEntry(1));
+      await Promise.all([historyStore.close(), historyStore.close()]);
       expect(await segments()).toHaveLength(1);
     });
   });
@@ -396,10 +396,10 @@ describe("history / HistoryLog", () => {
 
     it("retentionDays = 0 keeps everything and starts no prune timer", async () => {
       await seed([1, 2, 3]);
-      historyLog = makeHistoryLog({retentionDays: 0});
-      historyLog.start();
+      historyStore = makeHistoryStore({retentionDays: 0});
+      historyStore.start();
       expect(vi.getTimerCount()).toBe(1);
-      await historyLog["prune"]();
+      await historyStore["prune"]();
       expect(await Array.fromAsync(store.list())).toHaveLength(3);
     });
 
@@ -407,8 +407,8 @@ describe("history / HistoryLog", () => {
       // 1 day = 225 epochs of 384 s
       epoch = 1000;
       await seed([700, 774, 775, 776, 900]);
-      historyLog = makeHistoryLog({retentionDays: 1});
-      historyLog.start();
+      historyStore = makeHistoryStore({retentionDays: 1});
+      historyStore.start();
       await vi.advanceTimersByTimeAsync(HISTORY_PRUNE_INTERVAL_MS - 1);
       expect(await Array.fromAsync(store.list())).toHaveLength(5);
       await vi.advanceTimersByTimeAsync(1);
@@ -425,8 +425,8 @@ describe("history / HistoryLog", () => {
       epoch = 1000;
       // 0.01 day = 864 s = 2.25 epochs → 3 epochs; min epoch 997
       await seed([996, 997]);
-      historyLog = makeHistoryLog({retentionDays: 0.01});
-      await historyLog["prune"]();
+      historyStore = makeHistoryStore({retentionDays: 0.01});
+      await historyStore["prune"]();
       expect(await Array.fromAsync(store.list())).toEqual([segmentName(997, "aaaaaaaaaaaaaaaa", 0)]);
     });
 
@@ -443,8 +443,8 @@ describe("history / HistoryLog", () => {
           }
         },
       };
-      historyLog = makeHistoryLog({store: listing, retentionDays: 1});
-      await historyLog["prune"]();
+      historyStore = makeHistoryStore({store: listing, retentionDays: 1});
+      await historyStore["prune"]();
       expect(seen).toHaveLength(3);
       expect(await Array.fromAsync(store.list())).toHaveLength(2);
     });
@@ -453,8 +453,8 @@ describe("history / HistoryLog", () => {
       epoch = 1000;
       store = new MemoryHistoryStore([["history/README", utf8("x")]]);
       await seed([1]);
-      historyLog = makeHistoryLog({retentionDays: 1});
-      await historyLog["prune"]();
+      historyStore = makeHistoryStore({retentionDays: 1});
+      await historyStore["prune"]();
       expect(await Array.fromAsync(store.list())).toEqual(["history/README"]);
     });
 
@@ -467,8 +467,8 @@ describe("history / HistoryLog", () => {
       };
       epoch = 1000;
       await seed([1]);
-      historyLog = makeHistoryLog({store: failing, retentionDays: 1});
-      await expect(historyLog["prune"]()).resolves.toBeUndefined();
+      historyStore = makeHistoryStore({store: failing, retentionDays: 1});
+      await expect(historyStore["prune"]()).resolves.toBeUndefined();
       expect(logger.warn).toHaveBeenCalled();
     });
   });
