@@ -41,7 +41,7 @@ export function assertMetaMatches(value: Uint8Array, genesisValidatorsRoot: Root
     meta = decodeMetaRecord(value);
   } catch (e) {
     if (e instanceof RecordDecodeError) {
-      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, `Store meta invalid: ${e.message}`);
+      throw new SignerError({code: SignerErrorCode.STORE_CORRUPTED}, `Store meta invalid: ${e.message}`);
     }
     throw e;
   }

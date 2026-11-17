@@ -84,7 +84,8 @@ export class StoreClock {
 
   /**
    * Current time estimate from a sample no older than the max age.
-   * Refreshes the sample through the store if needed; refresh failure → STORE_UNAVAILABLE.
+   * Refreshes the sample through the store if needed; refresh failure → STORE_UNAVAILABLE,
+   * or STORE_CORRUPTED if the refresh found an unparseable record.
    */
   async nowMs(): Promise<number> {
     const fresh = this.freshEstimate();
@@ -99,7 +100,12 @@ export class StoreClock {
       await this.refreshing;
     } catch (e) {
       this.logger.warn("Store time refresh failed", {}, asError(e));
-      if (e instanceof SignerError && e.code === SignerErrorCode.STORE_UNAVAILABLE) throw e;
+      if (
+        e instanceof SignerError &&
+        (e.code === SignerErrorCode.STORE_UNAVAILABLE || e.code === SignerErrorCode.STORE_CORRUPTED)
+      ) {
+        throw e;
+      }
       throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store time refresh failed", {cause: e});
     }
 

@@ -297,14 +297,14 @@ describe("slashingProtection / SlashingProtection", () => {
   });
 
   describe("invalid records", () => {
-    it("unparseable record → STORE_UNAVAILABLE", async () => {
+    it("unparseable record → STORE_CORRUPTED", async () => {
       await memory.put(blockKey(PUBKEY_A), utf8("{not json"), null);
       await expect(makeProtection().checkAndSetBlock(PUBKEY_A, 100, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.STORE_UNAVAILABLE,
+        code: SignerErrorCode.STORE_CORRUPTED,
       });
     });
 
-    it("record violating ordering → STORE_UNAVAILABLE", async () => {
+    it("record violating ordering → STORE_CORRUPTED", async () => {
       const bad = JSON.stringify({
         lowerBound: null,
         entries: [
@@ -315,10 +315,10 @@ describe("slashingProtection / SlashingProtection", () => {
       await memory.put(attestationKey(PUBKEY_A), utf8(bad), null);
       const sp = makeProtection();
       await expect(sp.checkAndSetAttestation(PUBKEY_A, 3, 4, R1)).rejects.toMatchObject({
-        code: SignerErrorCode.STORE_UNAVAILABLE,
+        code: SignerErrorCode.STORE_CORRUPTED,
       });
       await expect(sp.hasAttestedInEpoch(PUBKEY_A, 3)).rejects.toMatchObject({
-        code: SignerErrorCode.STORE_UNAVAILABLE,
+        code: SignerErrorCode.STORE_CORRUPTED,
       });
     });
   });

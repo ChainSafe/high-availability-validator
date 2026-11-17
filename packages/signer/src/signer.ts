@@ -130,7 +130,8 @@ export class Signer {
         try {
           await verifyMeta(timedStore, network.genesisValidatorsRoot);
         } catch (e) {
-          if (e instanceof SignerError && e.code !== SignerErrorCode.STORE_UNAVAILABLE) {
+          // Absent or mismatching `meta` (INTERNAL at init) is a store failure once the signer is running
+          if (e instanceof SignerError && e.code === SignerErrorCode.INTERNAL) {
             throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, e.message);
           }
           throw e;

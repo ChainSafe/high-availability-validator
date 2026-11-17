@@ -30,11 +30,11 @@ describe("SignerError", () => {
     expect(e.getMetadata()).toEqual({code: SignerErrorCode.STORE_UNAVAILABLE, timeoutMs: 50});
   });
 
-  it("RecordDecodeError is a STORE_UNAVAILABLE SignerError with metadata", () => {
+  it("RecordDecodeError is a STORE_CORRUPTED SignerError with metadata", () => {
     const e = new RecordDecodeError("Invalid JSON");
     expect(e).toBeInstanceOf(SignerError);
     expect(e.name).toBe("RecordDecodeError");
     expect(e.message).toBe("Invalid JSON");
-    expect(e.getMetadata()).toEqual({code: SignerErrorCode.STORE_UNAVAILABLE, reason: "Invalid JSON"});
+    expect(e.getMetadata()).toEqual({code: SignerErrorCode.STORE_CORRUPTED, reason: "Invalid JSON"});
   });
 });

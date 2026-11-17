@@ -167,7 +167,7 @@ function decodeOrThrow<R>(codec: RecordCodec<R>, bytes: Uint8Array): R {
     return codec.decode(bytes);
   } catch (e) {
     if (e instanceof RecordDecodeError) {
-      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, `Slashing record invalid: ${e.message}`);
+      throw new SignerError({code: SignerErrorCode.STORE_CORRUPTED}, `Slashing record invalid: ${e.message}`);
     }
     throw e;
   }

@@ -135,7 +135,7 @@ interface AttestationRecord {
 | Case | Code |
 | --- | --- |
 | Store `get` / `put` fails or times out | `STORE_UNAVAILABLE` |
-| `meta` exists but cannot be parsed | `STORE_UNAVAILABLE` |
+| `meta` exists but cannot be parsed | `STORE_CORRUPTED` |
 | `meta` is absent at `Signer.init()` | `INTERNAL` |
 | `meta` is for a different `genesisValidatorsRoot` | `INTERNAL` |
 | Create-only `put` reports that `meta` exists, but `get` finds none | `INTERNAL` |
@@ -195,7 +195,7 @@ class SlashingProtection {
   /** Throws SIGNING_REFUSED | EARLY_SIGNING_ATTEMPT | STORE_UNAVAILABLE | STORE_CORRUPTED */
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult>;
   checkAndSetAttestation(pubkey: PubkeyHex, source: Epoch, target: Epoch, signingRoot: Root): Promise<CheckAndSetResult>;
-  /** Read-only. Throws STORE_UNAVAILABLE. */
+  /** Read-only. Throws STORE_UNAVAILABLE | STORE_CORRUPTED. */
   hasAttestedInEpoch(pubkey: PubkeyHex, epoch: Epoch): Promise<AttestedStatus>;
 }
 
@@ -240,10 +240,11 @@ throw STORE_UNAVAILABLE
 ```
 
 - Every store error or timeout → `STORE_UNAVAILABLE`. Never sign on uncertainty.
+- Rollback detected → `STORE_CORRUPTED`.
 - Store timeout: `storeTimeoutMs` per call, default 2 s (02).
-- One in-process lock per record key (`block/<pubkey>`, `attestation/<pubkey>`), as a promise chain like Lodestar's `checkAndInsert*`: the `get` / `put` loop for a record runs one request at a time, so the floor always sees that record's reads and writes in order. Different records run concurrently. Compare-and-swap remains the guarantee across signers.
+- One in-process lock per record key (`block/<pubkey>`, `attestation/<pubkey>`), as a queue of waiting calls in call order (`LockQueue`; same effect as Lodestar's `checkAndInsert*` promise chain): the `get` / `put` loop for a record runs one request at a time, so the floor always sees that record's reads and writes in order. Different records run concurrently. Compare-and-swap remains the guarantee across signers.
 - The lock is released when the request ends, including on a store timeout.
-- A record that fails to parse or violates its invariants (order, uniqueness, window size) → `STORE_UNAVAILABLE`.
+- A record that fails to parse or violates its invariants (order, uniqueness, window size) → `STORE_CORRUPTED`.
 
 Two signers, same duty: both read, one `put` wins. The loser re-reads and hits rule 1 or 2 (same data → allow, no write; different data → refuse).
 

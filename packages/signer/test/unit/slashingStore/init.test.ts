@@ -31,7 +31,7 @@ describe("slashingStore / initSlashingStore", () => {
   it("rejects when the existing meta is corrupt", async () => {
     const store = new MemorySlashingStore();
     await store.put(META_KEY, utf8("garbage"), null);
-    await expect(initSlashingStore(store, root(1))).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+    await expect(initSlashingStore(store, root(1))).rejects.toMatchObject({code: SignerErrorCode.STORE_CORRUPTED});
   });
 
   it("maps store errors to STORE_UNAVAILABLE", async () => {

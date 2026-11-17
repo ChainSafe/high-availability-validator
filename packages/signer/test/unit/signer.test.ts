@@ -51,7 +51,7 @@ describe("Signer", () => {
       const store = new MemorySlashingStore();
       await store.put(META_KEY, utf8('{"version":1}'), null);
       await expect(Signer.init(baseOpts(store))).rejects.toMatchObject({
-        code: SignerErrorCode.STORE_UNAVAILABLE,
+        code: SignerErrorCode.STORE_CORRUPTED,
       });
     });
 

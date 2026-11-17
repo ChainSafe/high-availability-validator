@@ -51,11 +51,11 @@ export class TimeoutError extends SignerError<TimeoutErrorType> {
   }
 }
 
-export type RecordDecodeErrorType = {code: SignerErrorCode.STORE_UNAVAILABLE; reason: string};
+export type RecordDecodeErrorType = {code: SignerErrorCode.STORE_CORRUPTED; reason: string};
 
-/** A stored record that fails to parse or violates its invariants (03: `STORE_UNAVAILABLE`) */
+/** A stored record that fails to parse or violates its invariants (03: `STORE_CORRUPTED`) */
 export class RecordDecodeError extends SignerError<RecordDecodeErrorType> {
   constructor(reason: string) {
-    super({code: SignerErrorCode.STORE_UNAVAILABLE, reason}, reason);
+    super({code: SignerErrorCode.STORE_CORRUPTED, reason}, reason);
   }
 }
