@@ -58,7 +58,7 @@ graph LR
 | Doc | Content |
 | --- | --- |
 | [01-architecture.md](./01-architecture.md) | Components, trust boundary, threat model, HA, flows |
-| [02-signer.md](./02-signer.md) | `SignerCore` library: interface, construction, key management, sign pipeline |
+| [02-signer.md](./02-signer.md) | `Signer` library: interface, construction, key management, sign pipeline |
 | [03-slashing-store.md](./03-slashing-store.md) | Slashing rules, `ISlashingStore` backend interface, backends |
 | [03b-slashing-store-research.md](./03b-slashing-store-research.md) | Survey of other clients, options, decision record |
 | [03c-signing-history.md](./03c-signing-history.md) | Append-only EIP-3076 history log, expiry, export |
@@ -82,7 +82,7 @@ Out of scope. Not planned.
 Not in this draft. Planned or possible later.
 
 - API authentication mechanism. Roles are defined (D21); the mechanism is open (Q11). mTLS with a client CA in the bundle is one option.
-- Keymanager API on the remote signer. `SignerCore` has the methods; they are not wired to the API because a change cannot reach all N signers. When added: same bearer-token authentication as Lodestar's keymanager API; persistence in the application.
+- Keymanager API on the remote signer. `Signer` has the methods; they are not wired to the API because a change cannot reach all N signers. When added: same bearer-token authentication as Lodestar's keymanager API; persistence in the application.
 - Post-quantum keys. The interface must allow them; not implemented.
 - Content policy for validator registrations (fee recipient allowlist, gas limit bounds, timestamp bound). Today registrations are signed for any `signing` client.
 - Stateless validity checks on attestation data that Lodestar's validator makes (`target.epoch` equals the epoch of `slot`; `index` is 0 after Electra). For team discussion.
@@ -98,7 +98,7 @@ Not in this draft. Planned or possible later.
 | D5 | HA = N identical stateless signers + one shared store. No threshold signing. |
 | D6 | All TLS terminates in the signer: client API, KMS, store, secret source. API certificate + key live in the bundle. |
 | D7 | Signer is TypeScript on Node. |
-| D8 | Remote signer loads all bundle secrets at boot, held in memory, and exposes no runtime key management. `SignerCore` supports adding and removing keys at runtime for other applications. |
+| D8 | Remote signer loads all bundle secrets at boot, held in memory, and exposes no runtime key management. `Signer` supports adding and removing keys at runtime for other applications. |
 | D9 | Scale target: 100 keys typical, 1000 max per signer. |
 | D10 | Pluggable: TEE backend, slashing store backend, secret source, key release. |
 | D11 | Same signer runs with or without TEE. Non-TEE is first class (dev, test). |
@@ -110,8 +110,8 @@ Not in this draft. Planned or possible later.
 | D17 | Every slashable signature is also logged to an append-only EIP-3076 history. Asynchronous, non-authoritative, optional expiry. |
 | D18 | Non-standard `attested` query endpoint for HA validator cluster members. Read-only. |
 | D19 | One topology: the whole signer (API + signing) runs inside the trust boundary on every platform. Nitro only: an untrusted byte forwarder outside the enclave. No host/core split, no RPC. |
-| D20 | `SignerCore` is an architecture-agnostic library: it receives decrypted keys, config and connected stores, and exposes one strongly typed sign method per message type. Obtaining secrets, connecting stores, TEEs and high availability are application concerns. |
-| D21 | Voluntary exits require a separate `admin` role; the everyday `signing` role cannot request one. Validator registrations are ordinary signing. No content policy in `SignerCore`. |
+| D20 | `Signer` is an architecture-agnostic library: it receives decrypted keys, config and connected stores, and exposes one strongly typed sign method per message type. Obtaining secrets, connecting stores, TEEs and high availability are application concerns. |
+| D21 | Voluntary exits require a separate `admin` role; the everyday `signing` role cannot request one. Validator registrations are ordinary signing. No content policy in `Signer`. |
 
 ## Open questions
 

@@ -2,8 +2,8 @@ import {describe, expect, it} from "vitest";
 import * as signer from "../../src/index.js";
 
 describe("@lodestar/signer entry point", () => {
-  it("exports SignerCore, the memory backends, the store init helper and the protection", () => {
-    expect(typeof signer.SignerCore.init).toBe("function");
+  it("exports Signer, the memory backends, the store init helper and the protection", () => {
+    expect(typeof signer.Signer.init).toBe("function");
     expect(typeof signer.MemorySlashingStore).toBe("function");
     expect(typeof signer.MemoryHistoryStore).toBe("function");
     expect(typeof signer.initSlashingStore).toBe("function");

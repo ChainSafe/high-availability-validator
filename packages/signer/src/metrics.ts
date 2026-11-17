@@ -3,7 +3,7 @@ export interface SignerCounter {
   inc(value?: number): void;
 }
 
-/** Optional metrics hooks. Only what `SignerCore` reports. */
+/** Optional metrics hooks. Only what `Signer` reports. */
 export interface SignerMetrics {
   /** `signer_history_dropped_total` (03c) */
   historyDroppedTotal: SignerCounter;

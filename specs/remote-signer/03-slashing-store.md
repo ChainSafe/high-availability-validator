@@ -11,7 +11,7 @@ Two layers:
 
 Backends hold no slashing logic. Adding a backend = implementing 2 methods.
 
-`SignerCore` receives a connected `ISlashingStore` (02). It does not choose, create, connect or close it.
+`Signer` receives a connected `ISlashingStore` (02). It does not choose, create, connect or close it.
 
 ## Backend interface
 
@@ -63,7 +63,7 @@ Backend requirements:
 
 v1 order: `memory`, `file`, then one cloud backend (TBD), then the rest.
 
-Packaging: same package as `SignerCore`. Each backend implementation is its own file and its own entry point, so an application loads only the backend (and its SDK) it uses.
+Packaging: same package as `Signer`. Each backend implementation is its own file and its own entry point, so an application loads only the backend (and its SDK) it uses.
 
 | Source folder | Holds |
 | --- | --- |
@@ -74,7 +74,7 @@ Packaging: same package as `SignerCore`. Each backend implementation is its own 
 
 | Entry point | Exports |
 | --- | --- |
-| `@lodestar/signer` | `SignerCore`, interfaces, `memory` backends |
+| `@lodestar/signer` | `Signer`, interfaces, `memory` backends |
 | `@lodestar/signer/slashingStore/stores/<backend>` | `ISlashingStore` for `file`, `s3`, `dynamodb`, `postgres` |
 | `@lodestar/signer/historyStore/stores/<backend>` | `IHistoryStore` for `file`, `s3`, `dynamodb`, `postgres` |
 
@@ -128,15 +128,15 @@ interface AttestationRecord {
 | `ATTESTATION_WINDOW` | 64 |
 | `FUTURE_TOLERANCE_MS` | 2000 |
 
-`meta` binds a store to one network. `SignerCore.init()` rejects if `meta` is absent or differs from `network.genesisValidatorsRoot` (creation: Q3).
+`meta` binds a store to one network. `Signer.init()` rejects if `meta` is absent or differs from `network.genesisValidatorsRoot` (creation: Q3).
 
-`meta` errors, in `initSlashingStore` (create) and `SignerCore.init()` (verify):
+`meta` errors, in `initSlashingStore` (create) and `Signer.init()` (verify):
 
 | Case | Code |
 | --- | --- |
 | Store `get` / `put` fails or times out | `STORE_UNAVAILABLE` |
 | `meta` exists but cannot be parsed | `STORE_UNAVAILABLE` |
-| `meta` is absent at `SignerCore.init()` | `INTERNAL` |
+| `meta` is absent at `Signer.init()` | `INTERNAL` |
 | `meta` is for a different `genesisValidatorsRoot` | `INTERNAL` |
 | Create-only `put` reports that `meta` exists, but `get` finds none | `INTERNAL` |
 
@@ -259,7 +259,7 @@ Two signers, same duty: both read, one `put` wins. The loser re-reads and hits r
 - Import, per key: merge interchange entries into the record. Same slot / target with a different or missing root → keep one entry with zero root (and the higher source). Then prune to the window; `lowerBound` never decreases.
 - Export, per key: all entries, plus one synthetic entry at `lowerBound` if set. Complete history: [03c](./03c-signing-history.md).
 
-Own class, not part of `SignerCore`. The application owns the store, so the application runs import and export against it.
+Own class, not part of `Signer`. The application owns the store, so the application runs import and export against it.
 
 ```ts
 class SlashingInterchange {

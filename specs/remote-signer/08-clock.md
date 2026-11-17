@@ -120,7 +120,7 @@ Store server time per backend:
 
 ## Design (proposed)
 
-`SignerCore` takes time through an injected clock and does not know its source. The application selects per platform.
+`Signer` takes time through an injected clock and does not know its source. The application selects per platform.
 
 ```ts
 interface Clock {

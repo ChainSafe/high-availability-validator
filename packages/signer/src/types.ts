@@ -16,7 +16,7 @@ export interface PublicKeyInfo {
 export interface KeyMaterial {
   scheme: KeyScheme;
   secretKey: Uint8Array;
-  // No pubkey field: SignerCore always derives it from the secret key.
+  // No pubkey field: Signer always derives it from the secret key.
 }
 
 /**

@@ -109,7 +109,7 @@ interface IHistoryStore {
 
 `seq` selection does not race: an `instanceId` belongs to one signer process, and that process runs one flush at a time. The create-only write is the backstop: if an append that timed out lands late on the same name, the newer append fails and is retried at the next flush.
 
-`SignerCore` receives a connected `IHistoryStore`, or none to disable history (02). The remote signer uses the same store and credentials as `ISlashingStore`. Recommended access policy for the signer's credential: delete allowed only under `history/`.
+`Signer` receives a connected `IHistoryStore`, or none to disable history (02). The remote signer uses the same store and credentials as `ISlashingStore`. Recommended access policy for the signer's credential: delete allowed only under `history/`.
 
 ## Reading and export
 

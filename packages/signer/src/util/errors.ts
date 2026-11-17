@@ -11,7 +11,7 @@ export type SignerErrorMetaData = Record<string, string | number | null>;
 export type SignerErrorType = {code: SignerErrorCode};
 
 /**
- * The only error type rejected by `SignerCore` methods
+ * The only error type rejected by `Signer` methods
  * Messages and metadata never contain secret keys
  */
 export class SignerError<T extends SignerErrorType = SignerErrorType> extends Error {

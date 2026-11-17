@@ -2,7 +2,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {SecretKey} from "@chainsafe/blst";
 import {toHex} from "@lodestar/utils";
 import {MemoryHistoryStore} from "../../src/historyStore/stores/memory.js";
-import {SignerCore, SignerCoreOptions} from "../../src/signerCore.js";
+import {Signer, SignerOptions} from "../../src/signer.js";
 import {META_KEY, attestationKey, encodeAttestationRecord} from "../../src/slashingProtection/records.js";
 import {AttestedStatus} from "../../src/slashingProtection/types.js";
 import {initSlashingStore} from "../../src/slashingStore/init.js";
@@ -15,7 +15,7 @@ import {root, utf8} from "../utils/roots.js";
 import {ALL_FORKS_CONFIG, GENESIS_TIME, GVR, createTestSigner, secretKeyBytes} from "../utils/signer.js";
 import {StubSlashingStore} from "../utils/stubStore.js";
 
-function baseOpts(store: SignerCoreOptions["store"]): SignerCoreOptions {
+function baseOpts(store: SignerOptions["store"]): SignerOptions {
   return {
     network: {genesisValidatorsRoot: GVR, genesisTime: GENESIS_TIME, chainConfig: ALL_FORKS_CONFIG},
     store,
@@ -23,7 +23,7 @@ function baseOpts(store: SignerCoreOptions["store"]): SignerCoreOptions {
   };
 }
 
-describe("SignerCore", () => {
+describe("Signer", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -35,7 +35,7 @@ describe("SignerCore", () => {
     });
 
     it("rejects when meta is absent", async () => {
-      await expect(SignerCore.init(baseOpts(new MemorySlashingStore()))).rejects.toMatchObject({
+      await expect(Signer.init(baseOpts(new MemorySlashingStore()))).rejects.toMatchObject({
         code: SignerErrorCode.INTERNAL,
       });
     });
@@ -43,13 +43,13 @@ describe("SignerCore", () => {
     it("rejects when meta is bound to another genesisValidatorsRoot", async () => {
       const store = new MemorySlashingStore();
       await initSlashingStore(store, root(7));
-      await expect(SignerCore.init(baseOpts(store))).rejects.toMatchObject({code: SignerErrorCode.INTERNAL});
+      await expect(Signer.init(baseOpts(store))).rejects.toMatchObject({code: SignerErrorCode.INTERNAL});
     });
 
     it("rejects when meta is corrupt", async () => {
       const store = new MemorySlashingStore();
       await store.put(META_KEY, utf8('{"version":1}'), null);
-      await expect(SignerCore.init(baseOpts(store))).rejects.toMatchObject({
+      await expect(Signer.init(baseOpts(store))).rejects.toMatchObject({
         code: SignerErrorCode.STORE_UNAVAILABLE,
       });
     });
@@ -59,14 +59,14 @@ describe("SignerCore", () => {
       stub.getHook = async () => {
         throw Error("down");
       };
-      await expect(SignerCore.init(baseOpts(stub))).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+      await expect(Signer.init(baseOpts(stub))).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
     });
 
     it("rejects when the store read times out", async () => {
       vi.useFakeTimers();
       const stub = new StubSlashingStore();
       stub.getHook = () => new Promise(() => {});
-      const p = SignerCore.init({...baseOpts(stub), storeTimeoutMs: 500});
+      const p = Signer.init({...baseOpts(stub), storeTimeoutMs: 500});
       const assertion = expect(p).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
       await vi.advanceTimersByTimeAsync(500);
       await assertion;
@@ -75,7 +75,7 @@ describe("SignerCore", () => {
     it("rejects an invalid storeTimeoutMs", async () => {
       const store = new MemorySlashingStore();
       await initSlashingStore(store, GVR);
-      await expect(SignerCore.init({...baseOpts(store), storeTimeoutMs: 0})).rejects.toMatchObject({
+      await expect(Signer.init({...baseOpts(store), storeTimeoutMs: 0})).rejects.toMatchObject({
         code: SignerErrorCode.INTERNAL,
       });
     });

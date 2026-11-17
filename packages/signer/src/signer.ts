@@ -51,7 +51,7 @@ import {SlashingStore} from "./slashingStore/slashingStore.js";
 import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, SignerStatus} from "./types.js";
 import {SignerError, SignerErrorCode, asError} from "./util/errors.js";
 
-export interface SignerCoreOptions {
+export interface SignerOptions {
   network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
   /** Connected and ready (03). Owned by the application. */
   store: ISlashingStore;
@@ -66,12 +66,12 @@ export interface SignerCoreOptions {
 /**
  * Optional, internal. Not part of the spec'd options; a test seam only.
  */
-export interface SignerCoreInternalOptions {
+export interface SignerInternalOptions {
   /** Monotonic clock for the slot-guard time estimate. Default `performance.now`. Never wall-clock. */
   monotonicNowMs?: MonotonicNowMs;
 }
 
-interface SignerCoreModules {
+interface SignerModules {
   config: BeaconConfig;
   slotTime: SlotTime;
   clock: StoreClock;
@@ -84,7 +84,7 @@ interface SignerCoreModules {
  * Signs, and enforces slashing protection against the store it is given (02).
  * No I/O except through the stores passed in.
  */
-export class SignerCore {
+export class Signer {
   private readonly config: BeaconConfig;
   private readonly slotTime: SlotTime;
   private readonly clock: StoreClock;
@@ -98,7 +98,7 @@ export class SignerCore {
   private closed = false;
   private closing: Promise<void> | null = null;
 
-  private constructor(modules: SignerCoreModules) {
+  private constructor(modules: SignerModules) {
     this.config = modules.config;
     this.slotTime = modules.slotTime;
     this.clock = modules.clock;
@@ -108,7 +108,7 @@ export class SignerCore {
   }
 
   /** Verifies the store (03 `meta`) before returning an instance. Rejects on any failure. */
-  static async init(opts: SignerCoreOptions, internal: SignerCoreInternalOptions = {}): Promise<SignerCore> {
+  static async init(opts: SignerOptions, internal: SignerInternalOptions = {}): Promise<Signer> {
     const {network, logger} = opts;
     const storeTimeoutMs = opts.storeTimeoutMs ?? DEFAULT_STORE_TIMEOUT_MS;
     if (!Number.isFinite(storeTimeoutMs) || storeTimeoutMs <= 0) {
@@ -168,7 +168,7 @@ export class SignerCore {
     }
 
     logger.info("Signer initialized", {history: historyStore !== null});
-    return new SignerCore({config, slotTime, clock, slashing, historyStore, logger});
+    return new Signer({config, slotTime, clock, slashing, historyStore, logger});
   }
 
   /** Reject new calls, wait for in-flight calls, final history flush, stop timers. Does not close the stores. */

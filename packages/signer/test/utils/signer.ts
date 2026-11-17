@@ -1,7 +1,7 @@
 import {SecretKey} from "@chainsafe/blst";
 import {ChainConfig, createChainConfig} from "@lodestar/config";
 import {IHistoryStore} from "../../src/historyStore/interface.js";
-import {SignerCore, SignerCoreOptions} from "../../src/signerCore.js";
+import {Signer, SignerOptions} from "../../src/signer.js";
 import {initSlashingStore} from "../../src/slashingStore/init.js";
 import {ISlashingStore} from "../../src/slashingStore/interface.js";
 import {MemorySlashingStore} from "../../src/slashingStore/stores/memory.js";
@@ -30,7 +30,7 @@ export function secretKeyBytes(n: number): Uint8Array {
 }
 
 export interface TestSignerContext {
-  signer: SignerCore;
+  signer: Signer;
   stub: StubSlashingStore;
   memory: MemorySlashingStore;
   logger: ReturnType<typeof getMockLogger>;
@@ -59,14 +59,14 @@ export async function createTestSigner(opts: TestSignerOptions = {}): Promise<Te
   await initSlashingStore(memory, GVR);
   const stub = new StubSlashingStore(memory);
   const logger = getMockLogger();
-  const signerOpts: SignerCoreOptions = {
+  const signerOpts: SignerOptions = {
     network: {genesisValidatorsRoot: GVR, genesisTime: GENESIS_TIME, chainConfig},
     store: opts.wrapStore ? opts.wrapStore(stub) : stub,
     history: opts.history,
     storeTimeoutMs: opts.storeTimeoutMs,
     logger,
   };
-  const signer = await SignerCore.init(signerOpts, {monotonicNowMs: () => mono});
+  const signer = await Signer.init(signerOpts, {monotonicNowMs: () => mono});
   return {
     signer,
     stub,

@@ -1,23 +1,23 @@
 # 02 — Signer
 
-`SignerCore` is a library (D20). It signs, and it enforces slashing protection against a store it is given. It knows nothing about bundles, KMS, TEEs, HTTP, CLIs or how many signers exist.
+`Signer` is a library (D20). It signs, and it enforces slashing protection against a store it is given. It knows nothing about bundles, KMS, TEEs, HTTP, CLIs or how many signers exist.
 
 ## Layers
 
 | Layer | Package | Responsibility |
 | --- | --- | --- |
-| `SignerCore` | `@lodestar/signer` | Key map, sign pipeline, slashing protection (03), history log (03c) |
-| Store backends | `@lodestar/signer/stores/*` | One entry point per backend (03). Never imported by `SignerCore`. |
-| Application | Any | Obtain secrets, decrypt keys, connect stores, then construct and call `SignerCore` |
+| `Signer` | `@lodestar/signer` | Key map, sign pipeline, slashing protection (03), history log (03c) |
+| Store backends | `@lodestar/signer/stores/*` | One entry point per backend (03). Never imported by `Signer`. |
+| Application | Any | Obtain secrets, decrypt keys, connect stores, then construct and call `Signer` |
 
 Applications:
 
-| Application | How it uses `SignerCore` |
+| Application | How it uses `Signer` |
 | --- | --- |
 | Remote signer (`@chainsafe/remote-signer`) | Loads bundles (04) on a TEE platform (05), puts the Web3Signer API in front (06) |
 | Validator client | Imports the module and calls it in-process. No sidecar, no HTTP. |
 
-Rule: `SignerCore` receives everything ready to use. No I/O except through the stores passed in.
+Rule: `Signer` receives everything ready to use. No I/O except through the stores passed in.
 
 ## Interface
 
@@ -38,7 +38,7 @@ interface PublicKeyInfo {
 interface KeyMaterial {
   scheme: KeyScheme;
   secretKey: Uint8Array;
-  // No pubkey field: a pubkey from key storage is not used. SignerCore recomputes it for safety (Keys, below).
+  // No pubkey field: a pubkey from key storage is not used. Signer recomputes it for safety (Keys, below).
 }
 
 /**
@@ -57,7 +57,7 @@ interface SignerStatus {
   keyCount: number;
 }
 
-class SignerCore {
+class Signer {
   /** Reject new calls, final history flush, stop timers. Does not close the stores. */
   close(): Promise<void>;
   status(): SignerStatus;
@@ -127,7 +127,7 @@ There is no generic `sign(type, data)`. Mapping the Web3Signer `type` field to a
 ## Construction
 
 ```ts
-interface SignerCoreOptions {
+interface SignerOptions {
   network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
   /** Connected and ready (03). Owned by the application. */
   store: ISlashingStore;
@@ -139,21 +139,21 @@ interface SignerCoreOptions {
   metrics?: SignerMetrics;
 }
 
-class SignerCore {
+class Signer {
   /** Verifies the store (03 `meta`) before returning an instance. Rejects on any failure. */
-  static init(opts: SignerCoreOptions): Promise<SignerCore>;
-  private constructor(opts: SignerCoreOptions);
+  static init(opts: SignerOptions): Promise<Signer>;
+  private constructor(opts: SignerOptions);
 }
 ```
 
-- Which store, where it runs, who else writes to it, and its credentials are application concerns. `SignerCore` sees only the `ISlashingStore` interface.
+- Which store, where it runs, who else writes to it, and its credentials are application concerns. `Signer` sees only the `ISlashingStore` interface.
 - The application creates, connects and closes the stores.
-- `SignerCore` holds no configuration about TEEs, high availability or deployment.
+- `Signer` holds no configuration about TEEs, high availability or deployment.
 
 ## Lifecycle
 
 1. Application builds and connects the stores.
-2. `await SignerCore.init(opts)`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Start the history flush timer. An instance exists only for a verified store.
+2. `await Signer.init(opts)`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Start the history flush timer. An instance exists only for a verified store.
 3. `addKey` / `removeKey` / `sign*` / `attested`: any time until `close()`.
 4. `close()`: reject new calls with `INTERNAL`, wait for in-flight calls, final history flush, stop timers.
 5. Application closes the stores.
@@ -277,6 +277,6 @@ Slot guards (Guarded):
 
 - `signDeposit` has no counterpart in Lodestar's validator store; domain per the consensus spec.
 - `INCLUSION_LIST` is not in the Web3Signer spec yet; `forkInfo` is required for it because Lodestar's client sends it.
-- `SignerCore` signs for any caller. Who may call which method (for example, `signVoluntaryExit`) is the application's access control (06).
+- `Signer` signs for any caller. Who may call which method (for example, `signVoluntaryExit`) is the application's access control (06).
 - Checks Lodestar makes with duty or beacon-node context (duty slot, committee index, validator index, doppelganger status) belong to the application.
 - Types, domains and signing-root computation reuse `@lodestar/types`, `@lodestar/config`, `@lodestar/state-transition`.

@@ -58,7 +58,7 @@ async function readSegments(store: IHistoryStore): Promise<InterchangeV5[]> {
   return out;
 }
 
-describe("SignerCore / flows", () => {
+describe("Signer / flows", () => {
   afterEach(() => {
     vi.useRealTimers();
   });

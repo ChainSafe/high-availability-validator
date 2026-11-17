@@ -20,7 +20,7 @@ import {
   SLOTS_PER_EPOCH,
 } from "@lodestar/params";
 import {DomainType, Root, Slot, altair, bellatrix, gloas, heze, phase0, ssz} from "@lodestar/types";
-import {SignerCore} from "../../../src/signerCore.js";
+import {Signer} from "../../../src/signer.js";
 import {ForkInfo, KeyScheme, Signature} from "../../../src/types.js";
 import {SignerErrorCode} from "../../../src/util/errors.js";
 import {
@@ -106,7 +106,7 @@ interface SlotCase {
   /** fork_info as Lodestar's client sends it */
   forkInfo: () => ForkInfo;
   expectedRoot: (domain: Uint8Array) => Root;
-  call: (s: SignerCore, pubkey: string, forkInfo: ForkInfo, signingRoot?: Root) => Promise<Signature>;
+  call: (s: Signer, pubkey: string, forkInfo: ForkInfo, signingRoot?: Root) => Promise<Signature>;
 }
 
 interface FixedCase {
@@ -114,7 +114,7 @@ interface FixedCase {
   kind: "fixed";
   domain: () => Uint8Array;
   expectedRoot: (domain: Uint8Array) => Root;
-  call: (s: SignerCore, pubkey: string, signingRoot?: Root) => Promise<Signature>;
+  call: (s: Signer, pubkey: string, signingRoot?: Root) => Promise<Signature>;
 }
 
 function slotCase(
@@ -253,8 +253,8 @@ const FIXED_CASES: FixedCase[] = [
 
 const UNKNOWN_PUBKEY = "0x" + "00".repeat(48);
 
-describe("SignerCore / sign methods", () => {
-  let signer: SignerCore;
+describe("Signer / sign methods", () => {
+  let signer: Signer;
   let pubkey: string;
 
   beforeEach(async () => {

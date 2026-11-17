@@ -1,6 +1,6 @@
 # 04 — Secrets
 
-Remote signer only. `SignerCore` (02) never sees a bundle; the remote signer decrypts it and passes keys, config and stores in.
+Remote signer only. `Signer` (02) never sees a bundle; the remote signer decrypts it and passes keys, config and stores in.
 
 All secrets live in an encrypted **bundle**. Stored anywhere. Decryptable only by the remote signer process.
 
