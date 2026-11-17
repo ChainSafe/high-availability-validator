@@ -21,7 +21,7 @@ import {
   updateBlockRecord,
 } from "./records.js";
 import {RuleDecision, RuleResult, attestedInEpoch, checkAttestationRules, checkBlockRules} from "./rules.js";
-import {AttestedStatus, CheckAndSetResult, ISlashingProtection} from "./types.js";
+import {AttestedStatus, CheckAndSetResult} from "./types.js";
 
 export interface SlashingProtectionOptions {
   /** Store wrapper with timeouts and error mapping */
@@ -51,12 +51,12 @@ const attestationCodec: RecordCodec<AttestationRecord> = {
 };
 
 /**
- * `ISlashingProtection` over a `SlashingStore` (03 "Algorithm").
+ * Slashing protection over a `SlashingStore` (03 "Algorithm").
  *
  * Per record key: one in-process lock, an in-memory floor for rollback detection,
  * and a compare-and-swap loop of at most `MAX_CAS_ATTEMPTS` attempts.
  */
-export class SlashingProtection implements ISlashingProtection {
+export class SlashingProtection {
   private readonly store: SlashingStore;
   private readonly slotStartTimeMs: (slot: Slot) => number;
   private readonly logger: Logger;

@@ -44,11 +44,11 @@ import {SlotGuard, assertForkInRange, assertFutureOnly, assertNotFuture} from ".
 import {ZERO_HASH, computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
 import {META_KEY} from "./slashingProtection/records.js";
 import {SlashingProtection} from "./slashingProtection/slashingProtection.js";
-import {AttestedStatus, ISlashingProtection} from "./slashingProtection/types.js";
+import {AttestedStatus} from "./slashingProtection/types.js";
 import {assertMetaMatches} from "./slashingStore/init.js";
 import {ISlashingStore} from "./slashingStore/interface.js";
 import {SlashingStore} from "./slashingStore/slashingStore.js";
-import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, Signer, SignerStatus} from "./types.js";
+import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, SignerStatus} from "./types.js";
 import {SignerError, SignerErrorCode, asError} from "./util/errors.js";
 
 export interface SignerCoreOptions {
@@ -75,7 +75,7 @@ interface SignerCoreModules {
   config: BeaconConfig;
   slotTime: SlotTime;
   clock: StoreClock;
-  slashing: ISlashingProtection;
+  slashing: SlashingProtection;
   historyStore: HistoryStore | null;
   logger: Logger;
 }
@@ -84,11 +84,11 @@ interface SignerCoreModules {
  * Signs, and enforces slashing protection against the store it is given (02).
  * No I/O except through the stores passed in.
  */
-export class SignerCore implements Signer {
+export class SignerCore {
   private readonly config: BeaconConfig;
   private readonly slotTime: SlotTime;
   private readonly clock: StoreClock;
-  private readonly slashing: ISlashingProtection;
+  private readonly slashing: SlashingProtection;
   private readonly historyStore: HistoryStore | null;
   private readonly logger: Logger;
 
@@ -181,6 +181,10 @@ export class SignerCore implements Signer {
     return {ready: !this.closed, keyCount: this.secretKeys.size};
   }
 
+  /**
+   * Derives the public key from the secret.
+   * Idempotent for an identical key. Copies the secret; caller zeroes its buffer.
+   */
   addKey(key: KeyMaterial): PublicKeyInfo {
     this.assertOpen();
     if (key.scheme !== KeyScheme.bls12381) {
@@ -203,6 +207,7 @@ export class SignerCore implements Signer {
     return {pubkey, scheme: KeyScheme.bls12381};
   }
 
+  /** Removes the key from memory. Store records are kept. Returns false if unknown. */
   removeKey(pubkey: PubkeyHex): boolean {
     this.assertOpen();
     const removed = this.secretKeys.delete(pubkey);
@@ -481,6 +486,10 @@ export class SignerCore implements Signer {
     });
   }
 
+  /**
+   * Did this key attest with target `epoch`, according to the store (03)?
+   * One result per pubkey, same order. Unknown pubkey → rejects KEY_NOT_FOUND.
+   */
   attested(epoch: Epoch, pubkeys: PubkeyHex[]): Promise<AttestedStatus[]> {
     return this.track(async () => {
       assertUint(epoch, "epoch");

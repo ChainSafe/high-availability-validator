@@ -1,6 +1,3 @@
-import {Epoch, Root, Slot} from "@lodestar/types";
-import {PubkeyHex} from "../types.js";
-
 export interface CheckAndSetResult {
   // true: this call wrote a new entry (compare-and-swap succeeded)
   // false: an identical entry already existed
@@ -12,15 +9,4 @@ export enum AttestedStatus {
   yes = 1,
   /** Epoch is below the record's window */
   unknown = 2,
-}
-
-export interface ISlashingProtection {
-  checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult>;
-  checkAndSetAttestation(
-    pubkey: PubkeyHex,
-    source: Epoch,
-    target: Epoch,
-    signingRoot: Root
-  ): Promise<CheckAndSetResult>;
-  hasAttestedInEpoch(pubkey: PubkeyHex, epoch: Epoch): Promise<AttestedStatus>;
 }

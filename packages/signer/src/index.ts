@@ -12,7 +12,7 @@ export type {
   MetaRecord,
 } from "./slashingProtection/records.js";
 export {SlashingProtection, type SlashingProtectionOptions} from "./slashingProtection/slashingProtection.js";
-export type {CheckAndSetResult, ISlashingProtection} from "./slashingProtection/types.js";
+export type {CheckAndSetResult} from "./slashingProtection/types.js";
 export {AttestedStatus} from "./slashingProtection/types.js";
 export {initSlashingStore} from "./slashingStore/init.js";
 export type {ISlashingStore, StoreRead, StoreRecord, Version} from "./slashingStore/interface.js";

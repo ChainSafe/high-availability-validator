@@ -191,7 +191,7 @@ Safety of pruning: recorded history is surround-free, so every pruned entry has 
 ## Algorithm
 
 ```ts
-interface ISlashingProtection {
+class SlashingProtection {
   /** Throws SLASHING_REFUSED | STORE_UNAVAILABLE */
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult>;
   checkAndSetAttestation(pubkey: PubkeyHex, source: Epoch, target: Epoch, signingRoot: Root): Promise<CheckAndSetResult>;

@@ -57,7 +57,7 @@ interface SignerStatus {
   keyCount: number;
 }
 
-interface Signer {
+class SignerCore {
   /** Reject new calls, final history flush, stop timers. Does not close the stores. */
   close(): Promise<void>;
   status(): SignerStatus;
@@ -139,7 +139,7 @@ interface SignerCoreOptions {
   metrics?: SignerMetrics;
 }
 
-class SignerCore implements Signer {
+class SignerCore {
   /** Verifies the store (03 `meta`) before returning an instance. Rejects on any failure. */
   static init(opts: SignerCoreOptions): Promise<SignerCore>;
   private constructor(opts: SignerCoreOptions);
