@@ -6,7 +6,7 @@ import {LockQueueMetrics} from "../metrics.js";
 import {SlashingStore} from "../slashingStore/slashingStore.js";
 import {PubkeyHex} from "../types.js";
 import {RecordDecodeError, SignerError, SignerErrorCode} from "../util/errors.js";
-import {LockQueue} from "../util/keyedLock.js";
+import {LockQueue} from "../util/lockQueue.js";
 import {
   AttestationRecord,
   BlockRecord,

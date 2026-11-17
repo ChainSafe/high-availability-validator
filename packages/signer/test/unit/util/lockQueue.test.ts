@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
-import {LockQueue} from "../../../src/util/keyedLock.js";
+import {LockQueue} from "../../../src/util/lockQueue.js";
 import {deferred, flushMicrotasks} from "../../utils/defer.js";
 
 describe("util / LockQueue", () => {
