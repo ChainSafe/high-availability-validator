@@ -1,50 +1,37 @@
 import {KeyedLockMetrics} from "../metrics.js";
 
-interface LockQueue {
-  /** Settles when the last call in the queue settles */
-  tail: Promise<void>;
-  /** Calls held or queued, the running one included */
-  depth: number;
-}
-
 /**
- * One in-process lock per key, as a promise chain (like Lodestar's `checkAndInsert*`).
+ * One in-process lock per key (like Lodestar's `checkAndInsert*`).
  * Calls for the same key run one at a time in call order; different keys run concurrently.
  * The lock is released when `fn` settles, whether it resolves or rejects.
  */
 export class KeyedLock {
-  private readonly queues = new Map<string, LockQueue>();
+  /** A key is present while its lock is held. The array holds the wake functions of queued calls, in call order. */
+  private readonly queues = new Map<string, Array<() => void>>();
 
   constructor(private readonly metrics?: KeyedLockMetrics) {}
 
   async run<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    let release: () => void = () => {};
-    const current = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    let queue = this.queues.get(key);
-    const previous = queue?.tail;
-    const ahead = queue?.depth ?? 0;
-    if (queue === undefined) {
-      queue = {tail: current, depth: 1};
-      this.queues.set(key, queue);
-    } else {
-      queue.tail = current;
-      queue.depth++;
-    }
-    this.metrics?.lockQueueDepth.observe(ahead);
-    this.metrics?.lockKeys.set(this.queues.size);
+    const waiters = this.queues.get(key);
+    this.metrics?.lockQueueDepth.observe(waiters === undefined ? 0 : waiters.length + 1);
 
     const waitStart = performance.now();
+    if (waiters === undefined) {
+      this.queues.set(key, []);
+      this.metrics?.lockKeys.set(this.queues.size);
+    } else {
+      // Woken by the previous holder, which hands the lock over without releasing the key
+      await new Promise<void>((resolve) => waiters.push(resolve));
+    }
+    this.metrics?.lockWaitSeconds.observe((performance.now() - waitStart) / 1000);
+
     try {
-      await previous;
-      this.metrics?.lockWaitSeconds.observe((performance.now() - waitStart) / 1000);
       return await fn();
     } finally {
-      release();
-      queue.depth--;
-      if (queue.depth === 0) {
+      const next = this.queues.get(key)?.shift();
+      if (next !== undefined) {
+        next();
+      } else {
         this.queues.delete(key);
         this.metrics?.lockKeys.set(this.queues.size);
       }
@@ -58,6 +45,7 @@ export class KeyedLock {
 
   /** Calls held or queued for `key`, the running one included */
   depth(key: string): number {
-    return this.queues.get(key)?.depth ?? 0;
+    const waiters = this.queues.get(key);
+    return waiters === undefined ? 0 : waiters.length + 1;
   }
 }

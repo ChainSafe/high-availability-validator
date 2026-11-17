@@ -119,7 +119,8 @@ describe("util / KeyedLock", () => {
     const p4 = lock.run("b", async () => {});
 
     expect(lockQueueDepth.observe.mock.calls).toEqual([[0], [1], [2], [0]]);
-    expect(lockKeys.set.mock.calls).toEqual([[1], [1], [1], [2]]);
+    // Set only when the key count changes
+    expect(lockKeys.set.mock.calls).toEqual([[1], [2]]);
 
     await p4;
     expect(lockKeys.set).toHaveBeenLastCalledWith(1);
