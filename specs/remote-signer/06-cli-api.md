@@ -175,6 +175,11 @@ Served by the signer on `platform.listen(metricsPort)`. Plain HTTP; crosses the 
 | `signer_history_segments_total` | counter | `result` |
 | `signer_history_buffer_entries` | gauge | |
 | `signer_history_dropped_total` | counter | |
+| `signer_lock_keys` | gauge | |
+| `signer_lock_queue_depth` | histogram | |
+| `signer_lock_wait_seconds` | histogram | |
+
+`signer_lock_*`: the in-process lock per slashing record key (03). `keys` = keys with a held or queued call. `queue_depth` = calls ahead for the same key when a call arrives. `wait_seconds` = time a call waits for the lock.
 
 No pubkeys or request content in labels or logs above `debug`.
 

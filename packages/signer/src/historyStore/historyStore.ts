@@ -8,7 +8,7 @@ import {
   INSTANCE_ID_BYTES,
   MS_PER_DAY,
 } from "../constants.js";
-import {SignerMetrics} from "../metrics.js";
+import {HistoryStoreMetrics} from "../metrics.js";
 import {asError} from "../util/errors.js";
 import {INSTANCE_ID_REGEX, randomInstanceId} from "../util/instanceId.js";
 import {raceTimeout} from "../util/timers.js";
@@ -27,7 +27,7 @@ export interface HistoryStoreOptions {
   /** Timeout per history store call */
   storeTimeoutMs: number;
   logger: Logger;
-  metrics?: SignerMetrics;
+  metrics?: HistoryStoreMetrics;
   /** 16 hex chars. Default: random per instance. */
   instanceId?: string;
   /** Internal overrides, defaults from 03c */
@@ -49,7 +49,7 @@ export class HistoryStore {
   private readonly currentEpoch: () => Epoch | null;
   private readonly storeTimeoutMs: number;
   private readonly logger: Logger;
-  private readonly metrics?: SignerMetrics;
+  private readonly metrics?: HistoryStoreMetrics;
   private readonly flushIntervalMs: number;
   private readonly pruneIntervalMs: number;
   private readonly bufferMax: number;

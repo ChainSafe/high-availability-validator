@@ -2,6 +2,7 @@ import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {Logger} from "@lodestar/utils";
 import {FUTURE_TOLERANCE_MS, MAX_CAS_ATTEMPTS} from "../constants.js";
+import {KeyedLockMetrics} from "../metrics.js";
 import {SlashingStore} from "../slashingStore/slashingStore.js";
 import {PubkeyHex} from "../types.js";
 import {RecordDecodeError, SignerError, SignerErrorCode} from "../util/errors.js";
@@ -29,6 +30,7 @@ export interface SlashingProtectionOptions {
   /** Start time of `slot` in unix ms, from the network config */
   slotStartTimeMs: (slot: Slot) => number;
   logger: Logger;
+  metrics?: KeyedLockMetrics;
 }
 
 interface RecordCodec<R> {
@@ -51,16 +53,14 @@ const attestationCodec: RecordCodec<AttestationRecord> = {
 };
 
 /**
- * Slashing protection over a `SlashingStore` (03 "Algorithm").
- *
- * Per record key: one in-process lock, an in-memory floor for rollback detection,
+ * Per record key with one in-process lock, an in-memory floor for rollback detection,
  * and a compare-and-swap loop of at most `MAX_CAS_ATTEMPTS` attempts.
  */
 export class SlashingProtection {
   private readonly store: SlashingStore;
   private readonly slotStartTimeMs: (slot: Slot) => number;
   private readonly logger: Logger;
-  private readonly lock = new KeyedLock();
+  private readonly lock: KeyedLock;
   /** Highest slot / target epoch this signer has read or written, per record key */
   private readonly floors = new Map<string, number>();
 
@@ -68,6 +68,7 @@ export class SlashingProtection {
     this.store = opts.store;
     this.slotStartTimeMs = opts.slotStartTimeMs;
     this.logger = opts.logger;
+    this.lock = new KeyedLock(opts.metrics);
   }
 
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult> {

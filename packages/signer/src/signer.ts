@@ -146,6 +146,7 @@ export class Signer {
       store: timedStore,
       slotStartTimeMs: (slot) => slotTime.slotStartTimeMs(slot),
       logger,
+      metrics: opts.metrics,
     });
 
     let historyStore: HistoryStore | null = null;
