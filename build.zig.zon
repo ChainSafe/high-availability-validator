@@ -36,6 +36,8 @@
             .root_module = .{
                 .root_source_file = "bindings/napi/root.zig",
                 .imports = .{
+                    .vsock,
+                    .nsm,
                     "zapi:zapi",
                 },
                 .link_libc = true,

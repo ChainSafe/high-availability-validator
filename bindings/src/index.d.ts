@@ -1,3 +1,2 @@
-declare const bindings: Record<string, never>;
-
-export default bindings;
+export * as nsm from "./nsm.js";
+export * as vsock from "./vsock.js";

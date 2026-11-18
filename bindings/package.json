@@ -13,6 +13,14 @@
     ".": {
       "types": "./src/index.d.ts",
       "import": "./src/index.js"
+    },
+    "./vsock": {
+      "types": "./src/vsock.d.ts",
+      "import": "./src/vsock.js"
+    },
+    "./nsm": {
+      "types": "./src/nsm.d.ts",
+      "import": "./src/nsm.js"
     }
   },
   "scripts": {
