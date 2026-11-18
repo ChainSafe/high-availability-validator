@@ -34,10 +34,11 @@ Three results that drive the design:
 | 4 | Instance ID of the parent instance | instance ID |
 | 8 | EIF signing certificate | DER certificate. Present only for a signed EIF. |
 
-Formula for every PCR [S5 `eif_hasher.rs`, `utils/mod.rs`], also shown by AWS's own PCR3 / PCR4 example [S1]:
+Formula for the image PCRs [S5 `eif_hasher.rs`, `utils/mod.rs`]. PCR3 and PCR4 extend with the raw string, no inner hash, per AWS's example [S1]:
 
 ```
-PCR = SHA384( 0x00 * 48  ‖  SHA384(input) )
+PCR0, PCR1, PCR2, PCR8 = SHA384( 0x00 * 48  ‖  SHA384(input) )
+PCR3, PCR4             = SHA384( 0x00 * 48  ‖  input )
 ```
 
 Facts from the source [S5] [S6]:

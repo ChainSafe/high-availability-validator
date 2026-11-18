@@ -275,8 +275,8 @@ Simplification available: KMS and the secret source are used only at boot, so th
 
 ### UDP
 
-- The enclave kernel (AWS bootstrap, Linux 6.6.79) is built with `CONFIG_VIRTIO_VSOCKETS=y`.
-- virtio-vsock has no datagram support: in Linux 6.6 and 6.12, `virtio_transport_dgram_allow` returns `false` and `virtio_transport_dgram_enqueue` returns `-EOPNOTSUPP`. The man page: datagram availability _"is dependent on the underlying hypervisor"_.
+- The kernel AWS's bootstrap repository builds (Linux 6.6.79) has `CONFIG_VIRTIO_VSOCKETS=y`. The blobs shipped with `nitro-cli` v1.5.3 are older: Linux 4.14.256 ([05a](../remote-signer/05a-tee-aws.md)).
+- virtio-vsock has no datagram support: in Linux 4.14, 6.6 and 6.12, `virtio_transport_dgram_allow` returns `false` and `virtio_transport_dgram_enqueue` returns `-EOPNOTSUPP`. The man page: datagram availability _"is dependent on the underlying hypervisor"_.
 - Therefore NTS (08 O7) on Nitro needs a datagram relay in the forwarder: datagrams framed (length-prefixed) over a vsock stream. NTS key establishment is TCP + TLS and fits `dial` as is. The NTP packets are authenticated by NTS, so an untrusted relay can delay or drop them but not forge them.
 - Native-network platforms use `node:dgram` directly.
 

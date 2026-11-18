@@ -90,6 +90,8 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 
 ## Nitro
 
+Detail, sources and pending corrections: [05a](./05a-tee-aws.md).
+
 ### Image
 
 - Docker image: Node runtime + bundled `remote-signer` + CA roots. No shell, no package manager.

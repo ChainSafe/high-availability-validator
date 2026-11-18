@@ -4,18 +4,20 @@ Remaining work for the remote signer. Updated 2026-11-18.
 
 Open branches: PR #2 `feat/store-backends`, PR #3 `feat/injected-clock`, `feat/nitro-native` (no PR yet).
 
-Research behind the items below: [network I/O through `TeePlatform`](../research/network-io-through-tee.md) (N#), [image measurement](../research/image-measurement.md) (O#).
+Research behind the items below: [network I/O through `TeePlatform`](../research/network-io-through-tee.md) (N#), [image measurement](../research/image-measurement.md) (O#), [AWS Nitro in detail](./05a-tee-aws.md) (05a).
 
 ## Decisions needed
 
 | # | Decision | Options | Ref |
 | --- | --- | --- | --- |
-| D-a | Credentials for KMS and the secret source on Nitro | Own IMDSv2 client through the forwarder, or the forwarder passes instance-role credentials in `LaunchConfig`. Stock AWS credential providers bypass `dial` and cannot be used. | N5 |
+| D-a | Credentials for KMS and the secret source on Nitro | Own IMDSv2 client through the forwarder, or the forwarder passes instance-role credentials in `LaunchConfig` (recommended; what AWS `kmstool` and Lido tee-signer do). Stock AWS credential providers bypass `dial` and cannot be used. | N5, 05a |
 | D-b | API authentication | Bearer token or client certificates | Q11 |
 | D-c | Store credentials as static IAM user keys in the bundle | Accept, or find a signer-only alternative | Q8 |
-| D-d | Nitro kernel | AWS blob (Linux 4.14.256) pinned by hash, or build our own | O13 |
+| D-d | Nitro kernel | AWS blob (Linux 4.14.256) pinned by hash, or build a newer one. Node 24 lists kernel ≥ 4.18 as supported; 4.14 "may work". | O13, 05a O1 |
 | D-e | GCP Confidential Space launch policy | `allow_cmd_override` true or false; env allowlist for `LaunchConfig` | O3 |
 | D-f | Addon package name | `@lodestar/native-nitro` (current), or merge into lodestar's `@lodestar/native` at port time | |
+| D-h | Forwarder packaging on the Nitro parent | systemd + host install (Lido tee-signer), or a container with `/dev/nitro_enclaves`, hugepages and vsock (unverified) | 05a |
+| D-i | Pin PCR3 (parent IAM role) in the KMS key policy | Yes (Lido tee-signer), or PCR0–2 only | 05a |
 | D-g | Clock per platform; NTS | See 08. NTS on Nitro needs a datagram relay in the forwarder (vsock has no datagrams). | 08 O1–O8, N7 |
 
 ## `@lodestar/signer`
@@ -60,6 +62,7 @@ Not started. Build order:
 | 24 | CI | The repo has no CI. Needs: Zig 0.16.0, `zig build test:vsock test:nsm`, binding tests on Linux with `vsock_loopback`. |
 | 25 | lodestar's `test:tidy` Zig lint | Not copied |
 | 26 | Publishing per-platform packages with zapi | Not set up |
+| 32 | NSM `GetRandom` | 05 seeds entropy from it; the addon implements `Attestation` only (05a O5) |
 
 ## Image build and release
 
@@ -81,6 +84,7 @@ No spec yet.
 | 04 | Instance metadata wording: holds only with an own IMDSv2 client (D-a). Store TLS must verify the server; an unverified or plaintext store connection is refused at boot. | N-doc §9 |
 | 05 | Rules: default credential chains and vendor metadata clients are forbidden; the rule is enforced by the leak-detector test | N-doc §9 |
 | 05 | "Later" table: GCP Confidential Space pins `image_digest`; Azure ACI pins the CCE policy hash (`x-ms-sevsnpvm-hostdata`). Plain confidential VMs on both clouds are not targets. | Image doc §2, §3 |
+| 05 | Nitro section: `eif_build` instead of `nitro-cli build-enclave`; publish PCR0–2; drop the CID 3 peer check; metadata service on the allowlist only if D-a picks the IMDS client. Parent vsock port 9000 is reserved for the `nitro-cli` heartbeat. | 05a |
 | 05 | Q7 answered: native addon, not `socat`. Node cannot adopt an `AF_VSOCK` descriptor; the addon bridges to a unix socket pair. | `feat/nitro-native` |
 | 06 | Server: fastify `serverFactory`; the application closes the listener; no client address. On GCP / Azure `LaunchConfig` arrives as allowlisted environment variables, not argv. | N-doc §9, image doc §7 |
 | 08 | NTS on Nitro needs a datagram relay (N7) | N-doc §8 |
@@ -89,7 +93,7 @@ No spec yet.
 
 Listed in full in each research document's open items. The ones that could change a decision:
 
-- Nitro: parent influence on the enclave clock (08 O1); real KMS attestation round trip (N2).
+- Nitro: parent influence on the enclave clock (08 O1); real KMS attestation round trip and the CMS shape of its response (N2, 05a O2); Node 24 on the 4.14 kernel (05a O1); forwarder in a container (05a O6).
 - GCP Confidential Space on TDX: whether container claims are bound to hardware registers or only to Google's vTPM (O4).
 - Bare metal: SNP ID block behaviour (O5), TDX events per RTMR (O6), key broker defaults (O7). Only if bare metal becomes a target.
 - GCP and Azure SDK clients against real endpoints (N9). Only if those platforms are built.

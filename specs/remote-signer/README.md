@@ -65,6 +65,7 @@ graph LR
 | [03d-storage-considerations.md](./03d-storage-considerations.md) | Storage threat model, HA guarantees, backend options, rollback protection |
 | [04-secrets.md](./04-secrets.md) | Secret bundle, sources, key release |
 | [05-tee.md](./05-tee.md) | `TeePlatform` interface, `none`, `nitro`, Nitro forwarder |
+| [05a-tee-aws.md](./05a-tee-aws.md) | AWS Nitro in detail: enclave model, image, boot, attestation, KMS key release, parent setup |
 | [06-cli-api.md](./06-cli-api.md) | CLI, Web3Signer API, TLS, metrics |
 | [07-load-balancing.md](./07-load-balancing.md) | Load balancer requirements, settings, failover behaviour |
 | [08-clock.md](./08-clock.md) | Time sources and their trust per platform, proposed clock design, open items |
