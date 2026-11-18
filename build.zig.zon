@@ -21,6 +21,12 @@
             .hash = "zapi-4.4.0-rIqzUe89BQBd8Mt_CgWRegsTad7Y7EmgfZmuI6usk-jT",
         },
     },
+    .modules = .{
+        .vsock = .{
+            .root_source_file = "src/vsock/root.zig",
+            .link_libc = true,
+        },
+    },
     .libraries = .{
         .bindings = .{
             .root_module = .{
@@ -34,5 +40,8 @@
             .linker_allow_shlib_undefined = true,
             .dest_sub_path = "bindings.node",
         },
+    },
+    .tests = .{
+        .vsock = .{ .root_module = .vsock },
     },
 }
