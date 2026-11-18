@@ -35,7 +35,7 @@ import {
   ssz,
 } from "@lodestar/types";
 import {Logger, byteArrayEquals, toPubkeyHex} from "@lodestar/utils";
-import {Clock, SlotTime, StoreClock} from "./clock.js";
+import {Clock, SlotTime, StoreClock, isValidTimeMs} from "./clock.js";
 import {DEFAULT_STORE_TIMEOUT_MS, FORK_VERSION_BYTES, ROOT_BYTES, ZERO_HASH} from "./constants.js";
 import {HistoryStore} from "./historyStore/historyStore.js";
 import {IHistoryStore} from "./historyStore/interface.js";
@@ -143,7 +143,7 @@ export class Signer {
         genesisValidatorsRoot: network.genesisValidatorsRoot,
         currentEpoch: () => {
           const nowMs = clock.estimateNowMs();
-          return nowMs === null ? null : slotTime.epochAtTimeMs(nowMs);
+          return nowMs === null || !isValidTimeMs(nowMs) ? null : slotTime.epochAtTimeMs(nowMs);
         },
         epochDurationMs: slotTime.epochDurationMs,
         storeTimeoutMs,
@@ -525,6 +525,9 @@ export class Signer {
    * Synchronous: no store access.
    */
   private prepare(args: SlotMessage, nowMs: number): Root {
+    if (!isValidTimeMs(nowMs)) {
+      throw new SignerError({code: SignerErrorCode.INTERNAL}, "Clock returned an invalid time");
+    }
     const {signingSlot, domainType, forkInfo} = args;
     assertUint(signingSlot, "signing slot");
 

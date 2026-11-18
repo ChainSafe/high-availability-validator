@@ -284,21 +284,21 @@ describe("Signer / flows", () => {
     }
 
     it("not future: allowed at exactly now + tolerance, refused 1 ms later", async () => {
-      // now = start(SLOT + 1) - tolerance
-      const {signer, pubkey, advanceMonotonic} = await setup({atSlot: SLOT + 1 - tolerance});
+      // Start one millisecond before the acceptance boundary, then advance normally.
+      const {signer, pubkey, advanceMonotonic} = await setup({atSlot: SLOT + 1 - tolerance - 1 / SLOT_MS});
       const fi = forkInfoAt(config, SLOT + 1);
-      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT + 1), fi)).resolves.toHaveLength(96);
-      await expect(signer.signExecutionPayloadEnvelope(pubkey, envelope(SLOT + 1), fi)).resolves.toHaveLength(96);
       await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT + 2), fi)).rejects.toMatchObject({
         code: SignerErrorCode.BAD_REQUEST,
       });
-      advanceMonotonic(-1);
       await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT + 1), fi)).rejects.toMatchObject({
         code: SignerErrorCode.BAD_REQUEST,
       });
       await expect(signer.signExecutionPayloadEnvelope(pubkey, envelope(SLOT + 1), fi)).rejects.toMatchObject({
         code: SignerErrorCode.BAD_REQUEST,
       });
+      advanceMonotonic(1);
+      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT + 1), fi)).resolves.toHaveLength(96);
+      await expect(signer.signExecutionPayloadEnvelope(pubkey, envelope(SLOT + 1), fi)).resolves.toHaveLength(96);
     });
 
     it("not future: past slots are allowed", async () => {
@@ -482,6 +482,17 @@ describe("Signer / flows", () => {
       const clock = {nowMs: async () => 0, estimateNowMs: () => null};
       const {signer, pubkey} = await setup({clock});
       await expect(signer.signAggregationSlot(pubkey, SLOT, forkInfoAt(config, SLOT))).rejects.toMatchObject({
+        code: SignerErrorCode.INTERNAL,
+      });
+    });
+
+    it.each([Number.NaN, Infinity, -1])("rejects invalid injected time %s", async (nowMs) => {
+      const {signer, pubkey} = await setup({clock: fixedClock(() => nowMs)});
+      const fi = forkInfoAt(config, SLOT);
+      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).rejects.toMatchObject({
+        code: SignerErrorCode.INTERNAL,
+      });
+      await expect(signer.signAggregationSlot(pubkey, SLOT, fi)).rejects.toMatchObject({
         code: SignerErrorCode.INTERNAL,
       });
     });

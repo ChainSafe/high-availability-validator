@@ -33,12 +33,13 @@ export async function initSlashingStore(store: ISlashingStore, genesisValidators
 }
 
 /** Read `meta` and check it binds the store to `genesisValidatorsRoot`. Absent → `INTERNAL`. */
-export async function verifyMeta(store: Pick<ISlashingStore, "get">, genesisValidatorsRoot: Root): Promise<void> {
-  const {record} = await store.get(META_KEY);
+export async function verifyMeta(store: Pick<ISlashingStore, "get">, genesisValidatorsRoot: Root): Promise<number> {
+  const {record, serverTimeMs} = await store.get(META_KEY);
   if (record === null) {
     throw new SignerError({code: SignerErrorCode.INTERNAL}, "Store meta is absent; initialize the store first");
   }
   assertMetaMatches(record.value, genesisValidatorsRoot);
+  return serverTimeMs;
 }
 
 /**

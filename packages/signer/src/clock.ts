@@ -100,7 +100,7 @@ export interface StoreClockOptions {
 /**
  * Store time (08): latest store time sample + monotonic time elapsed since it.
  * Wall-clock time comes only from store `serverTimeMs`, never from the local clock.
- * Beyond the resolution of the store's time the result can be behind, never ahead.
+ * This is a single-source estimate, without an accuracy bound. Source error and counter drift can advance it.
  */
 export class StoreClock implements Clock {
   private readonly store: SlashingStore;
@@ -118,28 +118,39 @@ export class StoreClock implements Clock {
     this.trustElapsed = opts.trustElapsed ?? true;
     this.monotonicNowMs = opts.monotonicNowMs ?? (() => performance.now());
     this.maxSampleAgeMs = opts.maxSampleAgeMs ?? TIME_SAMPLE_MAX_AGE_MS;
+    const timeoutMs = opts.storeTimeoutMs ?? DEFAULT_STORE_TIMEOUT_MS;
+    if (!Number.isFinite(this.maxSampleAgeMs) || this.maxSampleAgeMs < 0) {
+      throw new Error("maxSampleAgeMs must be finite and non-negative");
+    }
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      throw new Error("storeTimeoutMs must be finite and positive");
+    }
     // Timeout, error mapping to STORE_UNAVAILABLE and server time validation come from the wrapper
-    this.store = new SlashingStore(opts.store, opts.storeTimeoutMs ?? DEFAULT_STORE_TIMEOUT_MS, opts.logger, (t) =>
-      this.onStoreTime(t)
-    );
+    // Publish a refresh sample only after meta validation succeeds.
+    this.store = new SlashingStore(opts.store, timeoutMs, opts.logger);
   }
 
   /** Record a store time sample, taken when the store response arrived */
   onStoreTime(serverTimeMs: number): void {
-    this.sample = {serverTimeMs, monotonicMs: this.monotonicNowMs()};
+    const monotonicMs = this.monotonicNowMs();
+    if (!isValidTimeMs(serverTimeMs) || !Number.isFinite(monotonicMs)) {
+      this.sample = null;
+      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Invalid store time sample");
+    }
+    this.sample = {serverTimeMs, monotonicMs};
   }
 
   /** From the latest sample regardless of its age. null before the first sample. */
   estimateNowMs(): number | null {
     if (this.sample === null) return null;
     if (!this.trustElapsed) return this.sample.serverTimeMs;
-    return this.sample.serverTimeMs + (this.monotonicNowMs() - this.sample.monotonicMs);
+    return this.estimate(Infinity);
   }
 
   /**
    * Elapsed trusted: estimate from a sample no older than the max age, refreshed through the store if needed.
    * Elapsed not trusted: the raw sample of a store read made for this call
-   * (or of a read already in flight, which can only be earlier: the direction that refuses).
+   * (or of a read already in flight). This has no bounded freshness without a trusted counter.
    * Refresh failure → STORE_UNAVAILABLE, or STORE_CORRUPTED if `meta` is unparseable.
    */
   async nowMs(): Promise<number> {
@@ -165,7 +176,7 @@ export class StoreClock implements Clock {
   /** Read `meta`: the read gives the sample, and the store is checked to still be the one for this network */
   private async refresh(): Promise<void> {
     try {
-      await verifyMeta(this.store, this.genesisValidatorsRoot);
+      this.onStoreTime(await verifyMeta(this.store, this.genesisValidatorsRoot));
     } catch (e) {
       // Absent or mismatching `meta` (INTERNAL at init) is a store failure once the signer is running
       if (e instanceof SignerError && e.code === SignerErrorCode.INTERNAL) {
@@ -176,9 +187,22 @@ export class StoreClock implements Clock {
   }
 
   private freshEstimate(): number | null {
+    return this.estimate(this.maxSampleAgeMs);
+  }
+
+  private estimate(maxAgeMs: number): number | null {
     if (this.sample === null) return null;
     const ageMs = this.monotonicNowMs() - this.sample.monotonicMs;
-    if (ageMs > this.maxSampleAgeMs) return null;
-    return this.sample.serverTimeMs + ageMs;
+    if (!Number.isFinite(ageMs) || ageMs < 0) {
+      this.sample = null;
+      return null;
+    }
+    const timeMs = this.sample.serverTimeMs + ageMs;
+    return ageMs > maxAgeMs || !isValidTimeMs(timeMs) ? null : timeMs;
   }
+}
+
+/** Unix milliseconds in the range that can be represented without losing whole milliseconds. */
+export function isValidTimeMs(value: number): boolean {
+  return Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
 }

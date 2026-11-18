@@ -142,6 +142,30 @@ describe("StoreClock", () => {
     await expect(clock.nowMs()).rejects.toMatchObject({code: SignerErrorCode.STORE_CORRUPTED});
   });
 
+  it("never publishes a sample from a failed meta refresh", async () => {
+    for (const record of [null, metaRecord(root(2)), {value: new Uint8Array([1]), version: "1"}]) {
+      const {clock, get} = setup();
+      get.mockResolvedValue({record, serverTimeMs: 999_000});
+      await expect(clock.nowMs()).rejects.toBeDefined();
+      expect(clock.estimateNowMs()).toBeNull();
+      await expect(clock.nowMs()).rejects.toBeDefined();
+      expect(get).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it.each([Number.NaN, Infinity, -1])("invalid counter %s invalidates the cached sample", async (counter) => {
+    const {clock, get, setMono} = setup();
+    clock.onStoreTime(5000);
+    setMono(counter);
+    expect(clock.estimateNowMs()).toBeNull();
+    get.mockRejectedValue(Error("down"));
+    await expect(clock.nowMs()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+  });
+
+  it.each([Number.NaN, Infinity, -1])("rejects an invalid sample age %s", (maxSampleAgeMs) => {
+    expect(() => setup({maxSampleAgeMs})).toThrow("maxSampleAgeMs");
+  });
+
   it("a failed refresh does not block the next one", async () => {
     const {clock, get, setServerTimeMs} = setup();
     get.mockRejectedValueOnce(Error("down"));
