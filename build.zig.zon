@@ -41,6 +41,9 @@
                     "zapi:zapi",
                 },
                 .link_libc = true,
+                // Debug info embeds absolute paths, which makes the binary differ between
+                // builds. The addon is part of a measured image, so it must be reproducible.
+                .strip = true,
             },
             .linkage = .dynamic,
             .linker_allow_shlib_undefined = true,
