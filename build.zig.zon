@@ -26,6 +26,10 @@
             .root_source_file = "src/vsock/root.zig",
             .link_libc = true,
         },
+        .nsm = .{
+            .root_source_file = "src/nsm/root.zig",
+            .link_libc = true,
+        },
     },
     .libraries = .{
         .bindings = .{
@@ -43,5 +47,6 @@
     },
     .tests = .{
         .vsock = .{ .root_module = .vsock },
+        .nsm = .{ .root_module = .nsm },
     },
 }
