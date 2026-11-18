@@ -1,0 +1,74 @@
+# @lodestar/native-nitro
+
+Native access to what a signer inside an AWS Nitro enclave cannot reach from Node.js:
+`AF_VSOCK` sockets and the Nitro Secure Module (`/dev/nsm`). Implemented in Zig and exposed
+through NAPI bindings with [zapi](https://github.com/ChainSafe/zapi).
+
+Linux only. On other platforms the addon loads and every call fails with `Unsupported`.
+
+## Usage
+
+```ts
+import {nsm, vsock} from "@lodestar/native-nitro";
+
+// Outbound: a net.Socket, usable under tls.connect({socket})
+const socket = await vsock.connect(3, 8000);
+
+// Inbound: emits a net.Socket per accepted connection
+const server = vsock.listen(9000);
+server.on("connection", (socket) => {});
+await server.close();
+
+// Attestation document (COSE_Sign1 bytes), unverified and unparsed
+const document = await nsm.attest({publicKey, nonce, userData});
+```
+
+## Design
+
+| Concern | Choice |
+| --- | --- |
+| vsock in Node | Node cannot adopt an `AF_VSOCK` descriptor (libuv accepts only `AF_INET`, `AF_INET6`, `AF_UNIX`). Each vsock connection is bridged inside the addon to one end of a unix socket pair; Node adopts the other end as an ordinary `net.Socket`. |
+| Bridge | Two blocking threads per connection, one per direction. Copies bytes, never inspects them. Passes half-close on; a destroyed socket ends both directions. |
+| Listener | One thread accepts and writes each new connection's descriptor to a control socket that the JS `Server` reads. Closing the control socket stops the listener. |
+| NSM | One `ioctl` per request. Request and response are CBOR; the addon implements only the subset the attestation exchange uses and rejects any other response shape. |
+| Blocking calls | `connect` and `attest` run on the libuv pool. No NAPI calls are made from addon threads. |
+
+Sources for the protocol constants are cited beside their definitions in `src/`.
+
+## Layout
+
+```
+build.zig, build.zig.zon   # repository root; zbuild manifest
+src/vsock/                 # bridge, connect, listen
+src/nsm/                   # CBOR subset, attestation request, device ioctl
+bindings/napi/             # NAPI bindings
+bindings/src/              # JS wrappers and type declarations
+bindings/test/             # binding tests (vitest)
+```
+
+## Development
+
+Requires Zig 0.16.0. From the repository root:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build:native          # bindings/zig-out/lib/bindings.node
+pnpm test:native           # binding tests
+zig build test:vsock       # Zig unit tests
+zig build test:nsm
+pnpm lint:zig && pnpm lint:native
+```
+
+What the tests cover, by host:
+
+| Test | macOS | Linux | Linux + `vsock_loopback` | Nitro enclave |
+| --- | --- | --- | --- | --- |
+| Bridge, listener (over unix sockets) | Yes | Yes | Yes | |
+| CBOR, attestation encode / decode (NSM API vectors, fake device) | Yes | Yes | Yes | |
+| JS wrappers (over unix sockets) | Yes | Yes | Yes | |
+| `AF_VSOCK` connect / listen | | | Yes (`modprobe vsock_loopback`) | Not automated |
+| `/dev/nsm` `ioctl` | | | | Not automated |
+
+## License
+
+Apache-2.0
