@@ -37,3 +37,8 @@ test-logs/
 # docker-compose .env file
 .env
 .worktrees/
+
+# Zig
+.zig-cache/
+zig-out/
+zig-pkg

@@ -1,0 +1,38 @@
+.{
+    .name = .ha_validator_z,
+    .version = "0.0.0",
+    .fingerprint = 0xa734607469d48a0a,
+    .minimum_zig_version = "0.16.0",
+    .paths = .{
+        "LICENSE",
+        "build.zig",
+        "build.zig.zon",
+        "bindings",
+        "src",
+    },
+    .description = "Zig modules for the high availability validator and remote signer",
+    .dependencies = .{
+        .zbuild = .{
+            .url = "git+https://github.com/chainsafe/zbuild.git#f7d5f19de09f2808e54acf599605f9e18c9bd804",
+            .hash = "zbuild-0.4.0-XJFav-1nAgDmfVY1nVSIIzbkcbuHZj7yMb7Fv8yvznPO",
+        },
+        .zapi = .{
+            .url = "https://github.com/ChainSafe/zapi/archive/0cc6b2cd22e5a7be1a204bc4a1d13b0a368b3f69.tar.gz",
+            .hash = "zapi-4.4.0-rIqzUe89BQBd8Mt_CgWRegsTad7Y7EmgfZmuI6usk-jT",
+        },
+    },
+    .libraries = .{
+        .bindings = .{
+            .root_module = .{
+                .root_source_file = "bindings/napi/root.zig",
+                .imports = .{
+                    "zapi:zapi",
+                },
+                .link_libc = true,
+            },
+            .linkage = .dynamic,
+            .linker_allow_shlib_undefined = true,
+            .dest_sub_path = "bindings.node",
+        },
+    },
+}

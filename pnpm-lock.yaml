@@ -62,6 +62,12 @@ importers:
 
   packages/clock: {}
 
+  bindings:
+    dependencies:
+      '@chainsafe/zapi':
+        specifier: 4.3.0
+        version: 4.3.0
+
   packages/ha-validator: {}
 
   packages/remote-signer:
@@ -437,6 +443,10 @@ packages:
 
   '@chainsafe/ssz@1.9.0':
     resolution: {integrity: sha512-JU0WnYLtFlajllDBLF779+9OS/R6RVN44thKdxljJeN3ngR+OVL/s/p3Lv6SdgDvfI3RuZHgt6f4SGlBymumHw==}
+
+  '@chainsafe/zapi@4.3.0':
+    resolution: {integrity: sha512-ahd/Ri/wDe8OczwJCodIb5TpMSKFFREdb2sbf6O+ochy1RYsbA9xUxYAo1T7NWGJJS18RN3+uQvFmbjZw6WPlA==}
+    hasBin: true
 
   '@colors/colors@1.6.0':
     resolution: {integrity: sha512-Ir+AOibqzrIsL6ajt3Rz3LskB7OiMVHqltZmspbW/TJuTVuyOMirVqAkjfY6JISiLHgyNqicAC8AyHHGzNd/dA==}
@@ -2059,6 +2069,8 @@ snapshots:
     dependencies:
       '@chainsafe/as-sha256': 1.2.5
       '@chainsafe/persistent-merkle-tree': 1.3.1
+
+  '@chainsafe/zapi@4.3.0': {}
 
   '@colors/colors@1.6.0': {}
 
