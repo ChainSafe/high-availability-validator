@@ -1,31 +1,102 @@
-# TODO — `@lodestar/signer`
+# TODO
 
-Remaining work in the signer package. Written 2026-11-18. Excludes what PR #2 (store backends) and PR #3 (injected clock) deliver.
+Remaining work for the remote signer. Updated 2026-11-18.
 
-## Next
+Open branches: PR #2 `feat/store-backends`, PR #3 `feat/injected-clock`, `feat/nitro-native` (no PR yet).
+
+Research behind the items below: [network I/O through `TeePlatform`](../research/network-io-through-tee.md) (N#), [image measurement](../research/image-measurement.md) (O#).
+
+## Decisions needed
+
+| # | Decision | Options | Ref |
+| --- | --- | --- | --- |
+| D-a | Credentials for KMS and the secret source on Nitro | Own IMDSv2 client through the forwarder, or the forwarder passes instance-role credentials in `LaunchConfig`. Stock AWS credential providers bypass `dial` and cannot be used. | N5 |
+| D-b | API authentication | Bearer token or client certificates | Q11 |
+| D-c | Store credentials as static IAM user keys in the bundle | Accept, or find a signer-only alternative | Q8 |
+| D-d | Nitro kernel | AWS blob (Linux 4.14.256) pinned by hash, or build our own | O13 |
+| D-e | GCP Confidential Space launch policy | `allow_cmd_override` true or false; env allowlist for `LaunchConfig` | O3 |
+| D-f | Addon package name | `@lodestar/native-nitro` (current), or merge into lodestar's `@lodestar/native` at port time | |
+| D-g | Clock per platform; NTS | See 08. NTS on Nitro needs a datagram relay in the forwarder (vsock has no datagrams). | 08 O1–O8, N7 |
+
+## `@lodestar/signer`
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
-| 1 | `SlashingInterchange`: EIP-3076 import and export | 03 (EIP-3076), 06 (Boot step 6), Q3 | Largest missing piece. Without import no existing validator can move onto this signer safely. Independent of both open PRs. |
+| 1 | `SlashingInterchange`: EIP-3076 import and export | 03, 06 Boot step 6, Q3 | Next. Without import no existing validator can move onto this signer safely. |
+| 2 | Wire the remaining metrics | 06 Metrics | 8 of 12 are not emitted |
+| 3 | History export | 03c | Needed by `remote-signer history export` |
+| 4 | DynamoDB 400 KB item limit | 03c | A history segment can exceed it. Follow-up to PR #2. |
+| 5 | Tests against real services | — | Postgres SQL ran on PGlite (PostgreSQL 18.6) only. Real PostgreSQL / RDS: pool concurrency, SCRAM channel binding, certificate names (N3). Real S3 / DynamoDB conditional writes (N2). |
+| 6 | Clock boot checks and quorum clock | 08 | Follow-up to PR #3 |
+| 7 | SSZ header root cache hazard | 02 | |
+| 8 | `TODO(mkeil)` in `historyStore.ts` `add` | 03c | |
+| 9 | Differential test against lodestar's slashing protection | — | Exists only outside the repo; bring it in |
 
-## After
+## `@chainsafe/remote-signer`
+
+Not started. Build order:
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
-| 2 | Wire the remaining metrics | 06 (Metrics) | 8 of 12 are not emitted. Small. |
-| 3 | History export | 03c (Reading and export) | Read side of the history store. Needed by `remote-signer history export`. |
-| 4 | End-to-end tests against real services | — | None exist. The Postgres SQL has never been executed. After PR #2 merges. |
-| 5 | DynamoDB 400 KB item limit | 03c | A history segment can exceed it. Follow-up to PR #2. |
-| 6 | Clock boot checks and quorum clock | 08 (O7, O8) | Follow-up to PR #3. |
+| 10 | Bundle: envelope, payload merge, `passphrase` key release, `file://` source; `bundle create`, `bundle inspect` | 04, 06 | |
+| 11 | `TeePlatform` `none`; boot sequence to `Signer.init` | 05, 06 Boot | |
+| 12 | `Transport` module: `connectTls`, HTTPS / HTTP agents, `pg` stream factory, `serve` | N-doc §9 | Interface sketched in the research doc. `@smithy/node-http-handler` and `pg` become direct dependencies. |
+| 13 | API server: fastify with `serverFactory`, never `listen()`; four Web3Signer routes; error mapping; TLS from the bundle; lifecycle; metrics endpoint | 06 | No client address is available on injected streams |
+| 14 | `mock` platform and forwarder | 05 | |
+| 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | The research harness exists only in a session scratchpad; rewrite it in `packages/remote-signer/test` |
+| 16 | AWS: `aws-kms` release, `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Depends on D-a |
+| 17 | Nitro: `nitro` platform on `@lodestar/native-nitro`; `aws-kms-nitro` release (RSA keypair, CMS decryption of `CiphertextForRecipient`); forwarder launch | 04, 05 | CMS decryption is not written or researched |
+| 18 | Root CA set per destination, passed as explicit `ca` | N6 | AWS services, RDS; later GCP, Azure |
+| 19 | Latency of TLS over a non-socket stream on the signing path | N4 | Benchmark `mock` against `none` |
 
-## Loose ends
+## Native addon (`feat/nitro-native`)
 
-- SSZ header root cache hazard.
-- `TODO(mkeil)` in `historyStore.ts` `add`.
-- Differential test against lodestar's slashing protection exists only outside the repo; bring it in.
+| # | Item | Notes |
+| --- | --- | --- |
+| 20 | Review and merge | No PR opened yet |
+| 21 | Run on Nitro hardware | vsock inside an enclave and the `/dev/nsm` call are untested. Loopback vsock on Linux 6.10 passes. (N1, N2) |
+| 22 | Descriptor written to a listener's control socket but never read | Stays open until its remote peer disconnects. Only at shutdown. |
+| 23 | Test-only unix-path exports (`vsock.testing`) | Keep, or move behind a build option |
+| 24 | CI | The repo has no CI. Needs: Zig 0.16.0, `zig build test:vsock test:nsm`, binding tests on Linux with `vsock_loopback`. |
+| 25 | lodestar's `test:tidy` Zig lint | Not copied |
+| 26 | Publishing per-platform packages with zapi | Not set up |
+
+## Image build and release
+
+No spec yet.
+
+| # | Item | Ref |
+| --- | --- | --- |
+| 27 | Write the image-build spec: BuildKit with base pinned by digest, `SOURCE_DATE_EPOCH`, `rewrite-timestamp=true`; deterministic cpio ramdisk; `eif_build` with hash-checked blobs; `confcom` for Azure | Image doc §7 |
+| 28 | CI job: build twice on separate runners, diff OCI digest and PCR0–2; publish `measurements.json` | O2 |
+| 29 | Hardware end-to-end check per platform: predicted measurement equals the attested one | O11 |
+| 30 | Reproducibility of pinned binaries: Node, `@chainsafe/blst` prebuilds; addon built on Linux | O8, O9, O10 |
+| 31 | No image was built in the research (registry unreachable). `linuxkit` determinism unverified; avoided by not using `nitro-cli build-enclave`. | O1 |
+
+## Spec edits from the research
+
+| Spec | Edit | Ref |
+| --- | --- | --- |
+| 04 | KMS key policy: add `PCR1` and `PCR2` next to `ImageSha384`; two values during an upgrade. Never pin PCR8 alone. | Image doc §1 |
+| 04 | Instance metadata wording: holds only with an own IMDSv2 client (D-a). Store TLS must verify the server; an unverified or plaintext store connection is refused at boot. | N-doc §9 |
+| 05 | Rules: default credential chains and vendor metadata clients are forbidden; the rule is enforced by the leak-detector test | N-doc §9 |
+| 05 | "Later" table: GCP Confidential Space pins `image_digest`; Azure ACI pins the CCE policy hash (`x-ms-sevsnpvm-hostdata`). Plain confidential VMs on both clouds are not targets. | Image doc §2, §3 |
+| 05 | Q7 answered: native addon, not `socat`. Node cannot adopt an `AF_VSOCK` descriptor; the addon bridges to a unix socket pair. | `feat/nitro-native` |
+| 06 | Server: fastify `serverFactory`; the application closes the listener; no client address. On GCP / Azure `LaunchConfig` arrives as allowlisted environment variables, not argv. | N-doc §9, image doc §7 |
+| 08 | NTS on Nitro needs a datagram relay (N7) | N-doc §8 |
+
+## Not verified
+
+Listed in full in each research document's open items. The ones that could change a decision:
+
+- Nitro: parent influence on the enclave clock (08 O1); real KMS attestation round trip (N2).
+- GCP Confidential Space on TDX: whether container claims are bound to hardware registers or only to Google's vTPM (O4).
+- Bare metal: SNP ID block behaviour (O5), TDX events per RTMR (O6), key broker defaults (O7). Only if bare metal becomes a target.
+- GCP and Azure SDK clients against real endpoints (N9). Only if those platforms are built.
 
 ## Deferred (README Todos)
 
 - Post-quantum keys.
 - Stateless attestation validity checks.
 - Validator registration content policy.
+- Keymanager API on the remote signer.
