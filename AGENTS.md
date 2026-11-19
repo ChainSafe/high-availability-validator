@@ -59,6 +59,14 @@ pnpm vitest run --project unit packages/ha-validator/test/unit/index.test.ts
 pnpm test:e2e
 ```
 
+## Docker commands
+
+- Invoke `docker` directly so `.codex/rules/docker.rules` can match the command.
+- Use the execution tool's working directory and captured output instead of host-shell wrappers
+  or redirection for directory changes and logging. Host-shell redirection, variable expansion,
+  substitutions, and control flow can prevent the Docker prefix rule from matching.
+- Container shell commands such as `sh -c 'pnpm lint && pnpm build'` can remain quoted Docker arguments.
+
 ## Code style
 
 - ES modules, relative imports use the `.js` extension
