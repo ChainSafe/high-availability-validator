@@ -1,8 +1,8 @@
 # @lodestar/clock
 
-Application time with synchronous reads, asynchronous startup and background synchronization. This package does not change the OS clock and has no runtime dependencies on Ethereum, stores or the signer.
+Application time behind one synchronous `Clock` interface, with two implementations: `QuorumClock` for an untrusted host (asynchronous startup and background synchronization against independent sources) and `SystemClock` for a trusted host (host wall clock, no I/O). This package does not change the OS clock and has no runtime dependencies on Ethereum, stores or the signer.
 
-## Usage
+## Untrusted host
 
 The application supplies authenticated source adapters and a qualified elapsed counter:
 
@@ -57,4 +57,14 @@ Polling delays start after the previous round completes; rounds never overlap. B
 
 Configured poll intervals do not guarantee continuous availability: network latency, old adapter caches or a wide initial interval can exhaust the age/error budget sooner. That causes refusal until a new acceptable quorum arrives. Match provider rate limits and choose refresh margins using measured latency and source uncertainty.
 
-`SystemClock` is a separate, unbounded implementation for an explicitly trusted and synchronized host. It reads the OS wall clock synchronously and does not claim ±1 s accuracy. Synchronization health must be monitored outside that implementation.
+## Trusted host
+
+`SystemClock` is the second `Clock` implementation, for a trusted platform: a known operator and OS, no TEE, time synchronized by the host. It reads the OS wall clock synchronously and needs no startup, sources, timers or external calls:
+
+```ts
+import {SystemClock} from "@lodestar/clock";
+
+const clock = new SystemClock(); // Ready immediately; nothing to close.
+```
+
+Its interval has zero width. That is the operator's assertion, not a measurement: the class does not detect a wrong or stepped host clock, and makes no ±1 s claim. Monitor host synchronization outside it. Do not use it where the host is not trusted.

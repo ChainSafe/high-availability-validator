@@ -8,9 +8,9 @@ Use authenticated NTP (NTS) from **five independently operated sources**, with a
 
 The guarantee is conditional: at most one selected operator lies or violates its advertised error bound; the other sources' intervals contain UTC; cryptographic verification is correct; and the local elapsed counter has a verified rate bound and advances during relevant pauses. This is an error budget, not a measured probability such as “99.99% confidence”. An adversary can always deny time by withholding traffic.
 
-**Built in this PR:** a separate [`@lodestar/clock`](../../packages/clock/README.md) package with asynchronous startup/background synchronization and synchronous reads; interval quorum and exchange-bound calculation; sample ageing, timeout, retry, shutdown and continuity checks; clock status; corrected store sampling; bounded-clock integration for Guarded and Slashable signing; adversarial tests. `QuorumClock` is transport independent and takes trusted `TimeSource` adapters. It has no dependency on Ethereum, stores or the signer.
+**Built in this PR:** a separate [`@lodestar/clock`](../../packages/clock/README.md) package with asynchronous startup/background synchronization and synchronous reads; interval quorum and exchange-bound calculation; sample ageing, timeout, retry, shutdown and continuity checks; clock status; corrected store sampling; one `Clock` interface for Guarded and Slashable signing, with `SystemClock` for trusted hosts; adversarial tests. `QuorumClock` is transport independent and takes trusted `TimeSource` adapters. It has no dependency on Ethereum, stores or the signer.
 
-**Still required for production:** an authenticated NTS adapter/helper inside the trusted boundary, platform counter qualification, certificate bootstrap, provider policy configuration, Linux/TEE deployment measurements, and application integration of health reporting. The default remains `StoreClock`, which makes **no ±1 s claim**. The remote-signer application is currently a stub; this PR does not introduce a production NTS network stack or claim that the default application already satisfies the target.
+**Still required for production:** an authenticated NTS adapter/helper inside the trusted boundary, platform counter qualification, certificate bootstrap, provider policy configuration, Linux/TEE deployment measurements, and application integration of health reporting. There is no default clock: the application injects one per platform. `SystemClock` and `StoreClock` make **no ±1 s claim**. The remote-signer application is currently a stub; this PR does not introduce a production NTS network stack or claim that the default application already satisfies the target.
 
 The [original research snapshot](https://github.com/ChainSafe/high-availability-validator/blob/be03c22fda935afe474199f0646763c2d957aac1/specs/remote-signer/08-clock.md) preserves the earlier platform and other-signer survey. Claims below distinguish what was independently checked from what remains unresolved.
 
@@ -19,8 +19,8 @@ The [original research snapshot](https://github.com/ChainSafe/high-availability-
 | Finding | Evidence and consequence | Resolution |
 | --- | --- | --- |
 | Failed `StoreClock` refresh publishes time before validating `meta` | The wrapper invoked `onStoreTime` before `verifyMeta` completed. After a mismatching/corrupt record rejected the first call, a second call could use the cached timestamp. | Publish only after validation; test repeated failures. |
-| Injected clocks can return invalid numbers | Unlike store reads, the injected boundary did not validate time. `NaN`/infinities must never reach comparisons used for signing. | Validate scalar and interval readings; tests cover both. |
-| A better injected clock did not protect blocks/attestations | Slashable writes used only store time. A quorum on Guarded flows alone leaves the central early-signing decision dependent on one provider. | Bounded clocks cap store time inside the CAS loop, before each attempted write. |
+| Injected clocks can return invalid numbers | Unlike store reads, the injected boundary did not validate time. `NaN`/infinities must never reach comparisons used for signing. | Validate every interval reading; tests cover it. |
+| A better injected clock did not protect blocks/attestations | Slashable writes used only store time. A quorum on Guarded flows alone leaves the central early-signing decision dependent on one provider. | The injected clock's lower endpoint is the time bound inside the CAS loop, before each attempted write. |
 | HTTP resolution was treated as an accuracy bound | RFC 9110 specifies a seconds-format timestamp and approximate origination time, without a numerical UTC-error SLA. Caching/proxies add other uncertainty. | Do not use generic `Date` headers as ±1 s quorum voters. [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1) |
 | “Behind, never ahead” omitted assumptions | A timestamp can be ahead if its source is wrong; an extrapolation can also run ahead because of counter drift. Delays make a raw correct timestamp older but do not bound its age. | Distinguish a one-sided safety argument from a two-sided accuracy guarantee. |
 | Fresh reads without trusted elapsed time were presented as a clock solution | A host can pause a process, delay a response and slow its apparent timeout. A nonce proves request association, not a maximum response age. | No bounded-clock mode on an unqualified counter. The synchronous compatibility `StoreClock` also rejects `trustElapsed: false`. |
@@ -32,22 +32,30 @@ The [original research snapshot](https://github.com/ChainSafe/high-availability-
 
 | Decision | Required conservative time | Failure effect |
 | --- | --- | --- |
-| Block slot / attestation target epoch may have started | Interval **lower** endpoint, also capped by store time | Prevent far-future signing and watermark advancement |
+| Block slot / attestation target epoch may have started | Interval **lower** endpoint | Prevent far-future signing and watermark advancement |
 | Payload envelope / payload attestation may have started | Lower endpoint | Refuse if the interval does not yet allow the duty |
 | Proposer preferences must remain in the future | Interval **upper** endpoint | Refuse when any possible current time has reached the slot |
-| Fork range / history retention | Fresh bounded estimate, or legacy scalar estimate; not a slashing-safety input | Wrong/stale scalar time can affect accepted forks or retention |
+| Fork range / history retention | Interval midpoint (fork range), non-throwing estimate (retention); not a slashing-safety input | Wrong time can affect accepted forks or retention |
 
-For a bounded clock, the existing 2000 ms early tolerance is **not increased** by clock uncertainty:
+The existing 2000 ms early tolerance is **not increased** by clock uncertainty:
 
 ```text
 not future: slotStart <= earliest + 2000
 future only: slotStart > latest
-slashable: slotStart <= min(storeServerTime, earliest) + 2000
+slashable: slotStart <= earliest + 2000
 ```
 
 All intervals returned through `Clock.nowIntervalMs()` are validated as finite, ordered Unix milliseconds with width at most 2000 ms. A malformed/unavailable bounded reading produces `TIME_UNAVAILABLE`; failure occurs before signing and before the next slashing-store write. Each CAS retry rechecks time. Already-safe early checks remain safe if execution is delayed afterwards; future-only decisions inherently need timely execution after checking.
 
-Scalar `SystemClock`/`StoreClock` remain unbounded compatibility options. Their lack of an interval is explicit and does not imply zero uncertainty. `SystemClock` requires a trusted operator and operating system. `StoreClock` now refreshes in the background, with synchronous reads that refuse expired time; the signer owns its default instance's lifecycle.
+### Clock per platform
+
+| Platform | Clock | Interval | Time I/O |
+| --- | --- | --- | --- |
+| Trusted host: known operator and OS, no TEE (`--tee none`) | `SystemClock` | Zero width at `Date.now()` | None |
+| Untrusted host: TEE | `QuorumClock` | Measured, radius <= 1000 ms | Background source rounds only |
+| Single-source compatibility | `StoreClock` | Zero width at store sample + elapsed | Background `meta` read only |
+
+`Clock` is one interface; the signer has one code path and no default. The injected clock is its only time authority: store time is not a signing input, except through a `StoreClock`. A zero-width interval is an assertion by the application that the source is trusted, not a measurement and not a ±1 s claim. `SystemClock` requires a trusted operator and operating system with host time synchronization monitored outside it; it has no startup, timers or sources. `StoreClock` refreshes in the background once started, with synchronous reads that refuse expired time. The application owns every clock's lifecycle.
 
 ## Time measurement and uncertainty
 

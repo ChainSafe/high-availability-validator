@@ -74,10 +74,11 @@ The remote signer is the application around `Signer` (02). `start` handler:
 1. Create the `TeePlatform` from `--tee` (05).
 2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04).
 3. Build `ISlashingStore` and `IHistoryStore` from bundle `store`, on `platform.dial`. Connect.
-4. `await Signer.init({network, store, history, ...})` with values from the bundle. Verifies the store.
-5. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
-6. If the bundle has `interchange`: `new SlashingInterchange({store, genesisValidatorsRoot}).import(...)` (03, Q3).
-7. Start the API server on `platform.listen` with bundle `api.tls`.
+4. Create the `Clock` (08): `--tee none` → `SystemClock` (trusted host, no time I/O). Any TEE → `QuorumClock`; `await clock.start()`.
+5. `await Signer.init({network, store, history, clock, ...})` with values from the bundle. Verifies the store and the clock.
+6. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
+7. If the bundle has `interchange`: `new SlashingInterchange({store, genesisValidatorsRoot}).import(...)` (03, Q3).
+8. Start the API server on `platform.listen` with bundle `api.tls`.
 
 Any failure: exit 1.
 

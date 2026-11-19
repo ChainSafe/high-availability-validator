@@ -43,11 +43,19 @@ All errors are `SignerError` with a `SignerErrorCode`.
 
 ## Bounded time
 
-The default `StoreClock` is a single-source estimate with no accuracy guarantee. For a conditional ±1 s bound, inject a `QuorumClock` with authenticated `TimeSource` adapters and a qualified elapsed counter. It requires four usable operators by default, tolerates one faulty operator, and returns `TIME_UNAVAILABLE` when quorum, freshness or the error budget fails. Configure five operators to allow one unavailable source as well as one incorrect response.
+`clock` is a required option and the signer's only time authority. The choice states who is trusted for time:
 
-The application calls `await clock.start()` before passing the clock to `Signer.init()`. Initialization verifies that bounded time is available; every signing read then checks freshness and uncertainty synchronously. Expired time causes immediate refusal. Only background synchronization can restore availability. `signer.status().ready` also reflects bounded-clock availability.
+| Platform                                     | Clock         | Time I/O                                                    |
+| -------------------------------------------- | ------------- | ----------------------------------------------------------- |
+| Trusted host (known operator and OS, no TEE) | `SystemClock` | None: reads the host wall clock                             |
+| Untrusted host (TEE)                         | `QuorumClock` | Background rounds to authenticated sources; never on a read |
+| Single-source compatibility                  | `StoreClock`  | Background `meta` read every 30 s; never on a read          |
 
-Slot guards use conservative interval endpoints; block and attestation checks additionally cap store time with the independent lower bound before each CAS attempt. Close the signer before calling `await clock.close()` and closing adapter transports. An injected clock can be shared: the signer never starts or closes it. The default compatibility `StoreClock` is started and closed by the signer and refreshes in the background; the former `trustElapsed: false` mode is unsupported because synchronous reads require elapsed time.
+`SystemClock` needs no startup and makes no external calls; its zero-width interval is the operator's assertion that the host clock is synchronized. `StoreClock` has no accuracy guarantee. For a conditional ±1 s bound, inject a `QuorumClock` with authenticated `TimeSource` adapters and a qualified elapsed counter. It requires four usable operators by default, tolerates one faulty operator, and returns `TIME_UNAVAILABLE` when quorum, freshness or the error budget fails. Configure five operators to allow one unavailable source as well as one incorrect response.
+
+The application starts the clock, where it has a `start()`, before passing it to `Signer.init()`. Initialization verifies that time is available; every signing read then checks the clock interval synchronously. Unavailable time causes immediate refusal; only the clock itself can restore availability. `signer.status().ready` also reflects clock availability.
+
+Slot guards use conservative interval endpoints; block and attestation checks read the interval's lower endpoint before each CAS attempt. Store time is not a signing input, except through a `StoreClock`. The signer never starts or closes the clock, so it can be shared: close the signer first, then the clock and its transports. A `StoreClock` must be started for background polling; its former `trustElapsed: false` mode is unsupported because synchronous reads require elapsed time.
 
 Network NTS adapters and platform checks are not included; see [the clock package](../clock/README.md) and [the sourced design](../../specs/remote-signer/08-clock.md) for contracts, assumptions and deployment requirements.
 
