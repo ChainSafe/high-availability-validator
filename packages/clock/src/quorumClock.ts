@@ -256,6 +256,12 @@ export class QuorumClock implements BoundedClock {
       if (!validSample(sample) || sample.monotonicMs > now || now - sample.monotonicMs > this.maxSampleAgeMs) continue;
       const projected = this.project(sample, now);
       if (projected.latestMs - projected.earliestMs > 2 * this.maxErrorMs) continue;
+      try {
+        assertTimeInterval(projected);
+      } catch {
+        // A malformed/overflowing observation must not poison the other operators' quorum.
+        continue;
+      }
       samples.push({...projected, monotonicMs: sample.monotonicMs});
       operators.push(this.sources[index].operatorId);
     }

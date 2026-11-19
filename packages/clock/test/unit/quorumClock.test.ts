@@ -36,7 +36,7 @@ function setup(opts: Partial<QuorumClockOptions> = {}) {
   return {
     clock,
     readers,
-    setMono: (value: number) => {
+    setMono: (value: number): void => {
       mono = value;
     },
   };
@@ -273,6 +273,19 @@ describe("quorum and platform assumptions", () => {
     expect(() => clock.nowMs()).toThrow(ClockUnavailableError);
     await vi.advanceTimersByTimeAsync(64_000);
     expect(clock.status().state).toBe("unavailable");
+  });
+
+  it("discards a source whose projected timestamp overflows without poisoning the quorum", async () => {
+    const {clock, readers, setMono} = setup();
+    readers[0].mockResolvedValue({
+      earliestMs: Number.MAX_SAFE_INTEGER,
+      latestMs: Number.MAX_SAFE_INTEGER,
+      monotonicMs: 0,
+    });
+    setMono(1000);
+    await clock.start();
+    expect(clock.nowMs()).toBe(BASE + 1000);
+    expect(clock.status().eligibleOperators).toHaveLength(4);
   });
 
   it("retains continuity evidence across failed rounds and latches disagreement", async () => {
