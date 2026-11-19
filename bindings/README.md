@@ -35,14 +35,14 @@ const document = await nsm.attest({publicKey, nonce, userData});
 | NSM | One `ioctl` per request. Request and response are CBOR; the addon implements only the subset the attestation exchange uses and rejects any other response shape. |
 | Blocking calls | `connect` and `attest` run on the libuv pool. No NAPI calls are made from addon threads. |
 
-Sources for the protocol constants are cited beside their definitions in `src/`.
+Sources for the protocol constants are cited beside their definitions in `packages-zig/`.
 
 ## Layout
 
 ```
 build.zig, build.zig.zon   # repository root; zbuild manifest
-src/vsock/                 # bridge, connect, listen
-src/nsm/                   # CBOR subset, attestation request, device ioctl
+packages-zig/vsock/        # bridge, connect, listen
+packages-zig/nsm/          # CBOR subset, attestation request, device ioctl
 bindings/napi/             # NAPI bindings
 bindings/src/              # JS wrappers and type declarations
 bindings/test/             # binding tests (vitest)

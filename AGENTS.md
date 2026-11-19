@@ -18,8 +18,8 @@ The repo mirrors the monorepo setup of [ChainSafe/lodestar](https://github.com/C
 
 ## Zig and native bindings
 
-Zig sources live in `src/`, the Node.js addon in `bindings/` (`@lodestar/native-nitro`), following
-lodestar's layout. Run Zig commands from the repository root.
+Zig sources live in `packages-zig/`, the Node.js addon in `bindings/` (`@lodestar/native-nitro`).
+Run Zig commands from the repository root.
 
 - Use Zig 0.16.0.
 - Native modules and bindings support Linux only (x86_64/aarch64, glibc/musl).
@@ -39,7 +39,7 @@ lodestar's layout. Run Zig commands from the repository root.
 packages/
   ha-validator/    # @chainsafe/ha-validator - high availability validator client
   remote-signer/   # @chainsafe/remote-signer - high availability remote signer
-src/               # Zig modules (vsock, nsm)
+packages-zig/      # Zig modules (vsock, nsm)
 bindings/          # @lodestar/native-nitro - Zig NAPI bindings, wrappers, and binding tests
 config/            # vitest project definitions and setup files (config/vitest), ambient type declarations (config/types)
 specs/             # research and specifications

@@ -24,7 +24,7 @@
     "docs:serve": "pnpm --dir docs install && pnpm --dir docs start",
     "docs:build": "pnpm --dir docs install && pnpm --dir docs build",
     "docs:version": "pnpm --dir docs install && pnpm --dir docs exec docusaurus docs:version $(node -p \"require('./packages/remote-signer/package.json').version\")",
-    "lint:zig": "zig fmt --check build.zig build.zig.zon src bindings/napi",
+    "lint:zig": "zig fmt --check build.zig build.zig.zon packages-zig bindings/napi",
     "build:native": "pnpm --filter @lodestar/native-nitro build",
     "test:native": "pnpm --filter @lodestar/native-nitro test",
     "lint:native": "pnpm --filter @lodestar/native-nitro lint"

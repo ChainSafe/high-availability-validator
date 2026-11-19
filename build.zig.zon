@@ -8,7 +8,7 @@
         "build.zig",
         "build.zig.zon",
         "bindings",
-        "src",
+        "packages-zig",
     },
     .description = "Zig modules for the high availability validator and remote signer",
     .dependencies = .{
@@ -23,11 +23,11 @@
     },
     .modules = .{
         .vsock = .{
-            .root_source_file = "src/vsock/root.zig",
+            .root_source_file = "packages-zig/vsock/root.zig",
             .link_libc = true,
         },
         .nsm = .{
-            .root_source_file = "src/nsm/root.zig",
+            .root_source_file = "packages-zig/nsm/root.zig",
             .link_libc = true,
         },
     },
