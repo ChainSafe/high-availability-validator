@@ -40,11 +40,11 @@
     // Required to run benchmark command from root directory
     "typeRoots": [
       "node_modules/@types",
-      "./types",
+      "./config/types",
       "${configDir}/node_modules/@types",
       "${configDir}/types",
       "../../node_modules/@types",
-      "../../types",
+      "../../config/types",
     ]
   }
 }

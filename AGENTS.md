@@ -8,7 +8,7 @@ The repo mirrors the monorepo setup of [ChainSafe/lodestar](https://github.com/C
 
 ## Critical rules
 
-- Keep root tooling (`tsconfig*.json`, `biome.jsonc`, `vitest.config.ts`, `configs/`, `scripts/vitest/`, `types/`)
+- Keep root tooling (`tsconfig*.json`, `biome.jsonc`, `vitest.config.ts`, `config/`, `scripts/vitest/`)
   in sync with lodestar. Do not add repo-specific tooling that a package would depend on after being ported.
 - Packages must only rely on root config via `../../tsconfig.json` and `../../tsconfig.build.json`.
 - Depend on existing `@lodestar/*` packages through the pnpm catalog (`"catalog:"`), with the version
@@ -22,9 +22,8 @@ The repo mirrors the monorepo setup of [ChainSafe/lodestar](https://github.com/C
 packages/
   ha-validator/    # @chainsafe/ha-validator - high availability validator client
   remote-signer/   # @chainsafe/remote-signer - high availability remote signer
-configs/           # vitest project definitions
+config/            # vitest project definitions; ambient type declarations in config/types
 scripts/vitest/    # vitest setup files
-types/             # ambient type declarations
 specs/             # research and specifications
 ```
 

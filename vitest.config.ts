@@ -1,7 +1,7 @@
 import path from "node:path";
 import {TestUserConfig, defineConfig} from "vitest/config";
-import {e2eMainnetProject, e2eMinimalProject} from "./configs/vitest.config.e2e.js";
-import {unitTestMainnetProject, unitTestMinimalProject} from "./configs/vitest.config.unit.js";
+import {e2eMainnetProject, e2eMinimalProject} from "./config/vitest.config.e2e.js";
+import {unitTestMainnetProject, unitTestMinimalProject} from "./config/vitest.config.unit.js";
 
 export function getReporters(): TestUserConfig["reporters"] {
   if (process.env.GITHUB_ACTIONS) return ["tree", "hanging-process", "github-actions"];

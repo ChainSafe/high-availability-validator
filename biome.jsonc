@@ -54,7 +54,9 @@
     "includes": [
       "**/packages/**/*/src/**/*.ts",
       "**/packages/**/*/test/**/*.ts",
-      "**/configs/**/*.ts",
+      "**/config/**/*.ts",
+      // Ambient declarations copied from lodestar, not linted there either
+      "!**/config/types",
       "vitest.config.ts",
       "**/*.md",
       "**/*.yml",
@@ -246,7 +248,7 @@
   },
   "overrides": [
     {
-      "includes": ["**/packages/**/test/**", "configs/**", "vitest.config.ts", "scripts/**"],
+      "includes": ["**/packages/**/test/**", "config/**", "vitest.config.ts", "scripts/**"],
       "linter": {
         "rules": {
           // Switch off noUndeclaredDependencies for the files listed in "includes"
