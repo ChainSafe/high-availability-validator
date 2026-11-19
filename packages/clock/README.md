@@ -42,16 +42,16 @@ The package includes no production NTS network adapter or certificate-bootstrap 
 
 ## Defaults and operational behavior
 
-| Setting | Default |
-| --- | --- |
-| Faulty operators allowed | 1 |
-| Minimum usable operators | 4 |
-| Maximum midpoint error | 1000 ms |
-| Maximum original sample age | 128 s |
-| Successful-round polling delay | 64 s |
-| Failed-round retry delay | 1 s |
-| Additional delay jitter | 0–10% |
-| Adapter deadline | 2 s |
+| Setting                        | Default |
+| ------------------------------ | ------- |
+| Faulty operators allowed       | 1       |
+| Minimum usable operators       | 4       |
+| Maximum midpoint error         | 1000 ms |
+| Maximum original sample age    | 128 s   |
+| Successful-round polling delay | 64 s    |
+| Failed-round retry delay       | 1 s     |
+| Additional delay jitter        | 0–10%   |
+| Adapter deadline               | 2 s     |
 
 Polling delays start after the previous round completes; rounds never overlap. Background timers do not keep Node alive. A timed-out adapter that ignores cancellation remains quarantined until its original promise settles, preventing unbounded accumulation of calls. Its late result cannot publish. Adapters must still clean up their transport resources. The deadline is also checked against elapsed time when a response arrives, so a delayed event-loop timer does not silently admit a late reply.
 

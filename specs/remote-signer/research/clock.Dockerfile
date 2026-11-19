@@ -8,6 +8,7 @@ RUN npm install --prefix /opt/clock-node "node-linux-$(node -p process.arch)@24.
 ENV PATH=/opt/clock-node:$PATH
 WORKDIR /work
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/clock/package.json ./packages/clock/package.json
 COPY packages/ha-validator/package.json ./packages/ha-validator/package.json
 COPY packages/remote-signer/package.json ./packages/remote-signer/package.json
 COPY packages/signer/package.json ./packages/signer/package.json
@@ -15,6 +16,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --config.fetch-timeout=600000 \
     && pnpm exec biome --version
 COPY . .
+RUN pnpm build
 CMD ["pnpm", "test:unit", "--reporter=dot"]
 
 FROM ${NODE_IMAGE} AS nts

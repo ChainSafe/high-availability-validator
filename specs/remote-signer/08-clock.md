@@ -8,9 +8,9 @@ Use authenticated NTP (NTS) from **five independently operated sources**, with a
 
 The guarantee is conditional: at most one selected operator lies or violates its advertised error bound; the other sources' intervals contain UTC; cryptographic verification is correct; and the local elapsed counter has a verified rate bound and advances during relevant pauses. This is an error budget, not a measured probability such as “99.99% confidence”. An adversary can always deny time by withholding traffic.
 
-**Built in this PR:** injected clocks; corrected store sampling; interval quorum and exchange-bound calculation; sample ageing, timeout, backoff and continuity checks; bounded-clock integration for Guarded and Slashable signing; adversarial tests. `QuorumClock` is transport independent and takes trusted `TimeSource` adapters.
+**Built in this PR:** a separate [`@lodestar/clock`](../../packages/clock/README.md) package with asynchronous startup/background synchronization and synchronous reads; interval quorum and exchange-bound calculation; sample ageing, timeout, retry, shutdown and continuity checks; clock status; corrected store sampling; bounded-clock integration for Guarded and Slashable signing; adversarial tests. `QuorumClock` is transport independent and takes trusted `TimeSource` adapters. It has no dependency on Ethereum, stores or the signer.
 
-**Still required for production:** an authenticated NTS adapter/helper inside the trusted boundary, platform counter qualification, certificate bootstrap, provider policy configuration, Linux/TEE deployment measurements, and operational health reporting. The default remains `StoreClock`, which makes **no ±1 s claim**. The remote-signer application is currently a stub; this PR does not introduce a production NTS network stack or claim that the default application already satisfies the target.
+**Still required for production:** an authenticated NTS adapter/helper inside the trusted boundary, platform counter qualification, certificate bootstrap, provider policy configuration, Linux/TEE deployment measurements, and application integration of health reporting. The default remains `StoreClock`, which makes **no ±1 s claim**. The remote-signer application is currently a stub; this PR does not introduce a production NTS network stack or claim that the default application already satisfies the target.
 
 The [original research snapshot](https://github.com/ChainSafe/high-availability-validator/blob/be03c22fda935afe474199f0646763c2d957aac1/specs/remote-signer/08-clock.md) preserves the earlier platform and other-signer survey. Claims below distinguish what was independently checked from what remains unresolved.
 
@@ -23,7 +23,7 @@ The [original research snapshot](https://github.com/ChainSafe/high-availability-
 | A better injected clock did not protect blocks/attestations | Slashable writes used only store time. A quorum on Guarded flows alone leaves the central early-signing decision dependent on one provider. | Bounded clocks cap store time inside the CAS loop, before each attempted write. |
 | HTTP resolution was treated as an accuracy bound | RFC 9110 specifies a seconds-format timestamp and approximate origination time, without a numerical UTC-error SLA. Caching/proxies add other uncertainty. | Do not use generic `Date` headers as ±1 s quorum voters. [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1) |
 | “Behind, never ahead” omitted assumptions | A timestamp can be ahead if its source is wrong; an extrapolation can also run ahead because of counter drift. Delays make a raw correct timestamp older but do not bound its age. | Distinguish a one-sided safety argument from a two-sided accuracy guarantee. |
-| Fresh reads without trusted elapsed time were presented as a clock solution | A host can pause a process, delay a response and slow its apparent timeout. A nonce proves request association, not a maximum response age. | No bounded-clock mode on an unqualified counter. `trustElapsed: false` is only the weaker legacy mode. |
+| Fresh reads without trusted elapsed time were presented as a clock solution | A host can pause a process, delay a response and slow its apparent timeout. A nonce proves request association, not a maximum response age. | No bounded-clock mode on an unqualified counter. The synchronous compatibility `StoreClock` also rejects `trustElapsed: false`. |
 | The quorum policy did not define outages precisely | “3 agree” is incomplete unless the fault budget, eligible observations, and missing-source policy are fixed. | Define `F`, `minSources`, and `m-F` below; never reduce `F` after failures. |
 | SecureTSC caveat was too broad | The cited paper demonstrates host-selected frequency **at launch** and says the host cannot change it afterwards (Fig. 3); its attack concerns co-location. | Verify the conversion to elapsed seconds; do not cite this paper as a runtime rate-manipulation demonstration. [Paper](https://gruss.cc/files/securetsc.pdf) |
 | PostgreSQL transaction timestamp caveat is real | `now()` is transaction-start time; `clock_timestamp()` is current time. Neither itself proves synchronization to UTC. | Prefer the latter for timestamping a read. [PostgreSQL §9.9.5](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT) |
@@ -35,7 +35,7 @@ The [original research snapshot](https://github.com/ChainSafe/high-availability-
 | Block slot / attestation target epoch may have started | Interval **lower** endpoint, also capped by store time | Prevent far-future signing and watermark advancement |
 | Payload envelope / payload attestation may have started | Lower endpoint | Refuse if the interval does not yet allow the duty |
 | Proposer preferences must remain in the future | Interval **upper** endpoint | Refuse when any possible current time has reached the slot |
-| Fork range / history retention | Best available estimate; not a slashing-safety input | Wrong/stale time can affect accepted forks or retention |
+| Fork range / history retention | Fresh bounded estimate, or legacy scalar estimate; not a slashing-safety input | Wrong/stale scalar time can affect accepted forks or retention |
 
 For a bounded clock, the existing 2000 ms early tolerance is **not increased** by clock uncertainty:
 
@@ -47,7 +47,7 @@ slashable: slotStart <= min(storeServerTime, earliest) + 2000
 
 All intervals returned through `Clock.nowIntervalMs()` are validated as finite, ordered Unix milliseconds with width at most 2000 ms. A malformed/unavailable bounded reading produces `TIME_UNAVAILABLE`; failure occurs before signing and before the next slashing-store write. Each CAS retry rechecks time. Already-safe early checks remain safe if execution is delayed afterwards; future-only decisions inherently need timely execution after checking.
 
-Scalar `SystemClock`/`StoreClock` retain their prior behavior. Their lack of an interval is explicit and does not imply zero uncertainty. `SystemClock` requires a trusted operator and operating system.
+Scalar `SystemClock`/`StoreClock` remain unbounded compatibility options. Their lack of an interval is explicit and does not imply zero uncertainty. `SystemClock` requires a trusted operator and operating system. `StoreClock` now refreshes in the background, with synchronous reads that refuse expired time; the signer owns its default instance's lifecycle.
 
 ## Time measurement and uncertainty
 
@@ -102,14 +102,18 @@ This is fault-tolerant estimation, not a distributed consensus protocol with lea
 | --- | --- | --- |
 | Maximum midpoint error | 1000 ms | Configurable only downwards |
 | Maximum original sample age | 128 s of local elapsed time | Includes time cached by adapters; uncertainty still grows |
-| Refresh interval | 64 s | Lazy refresh on a call; application can prewarm/poll with `refresh()` |
+| Refresh interval | 64 s | Background delay after a successful round completes, plus 0–10% jitter |
 | Adapter deadline | 2 s | Query from an established association or a local helper; use separate bounded startup NTS-KE handling |
-| Failed-round retry backoff | 1 s | Protects against retry storms; adapters also enforce operator polling limits |
+| Failed-round retry backoff | 1 s | Background delay plus 0–10% jitter; adapters also enforce operator polling limits |
 | Counter drift | No default | 500 ppm is an example design allowance, not a hardware fact |
 
-Concurrent callers share a refresh. A failed refresh stops serving cached time; this implementation chooses conservative availability over continuing on an earlier round. Counter rollback/nonfinite readings and disjoint successive quorum intervals latch a refusal until explicit reconstruction after diagnosis. Continuity evidence survives a failed round. No persisted wall-time sample is reused after restart. Startup must establish bounded time before returning a signer; bounded-clock errors are distinguishable from store failures.
+The application calls `await clock.start()` before `Signer.init({clock, ...})`. This establishes an application UTC estimate anchored to the qualified elapsed counter; it does not set the OS clock. Concurrent startup calls share one round. Failed startup rejects and stops polling; retry `start()` explicitly. After successful startup, polling runs independently of signing traffic. Successful rounds schedule the next refresh; failed rounds immediately invalidate the serving snapshot and schedule a retry. Only a successful consistent background round restores service.
 
-After an idle period, signing refreshes a missing bounded estimate before its fork check, so an expired cache does not permanently prevent recovery. A transport which ignores cancellation may outlive its deadline; its eventual result cannot update the quorum. Adapters must cancel sockets and bound outstanding work. The library has no autonomous polling timers and no per-signature network requirement while its cached round remains valid. `estimateNowMs()` returns null when a bounded estimate is no longer usable.
+`nowMs()`, `nowIntervalMs()`, `estimateNowMs()` and `status()` are synchronous and never query a source or schedule a refresh. Every read projects the interval, checks original sample age and enforces the error budget. Expiration immediately refuses time even if CPU starvation delayed the polling timer; `estimateNowMs()` returns null. The signer maps unavailable bounded time to `TIME_UNAVAILABLE` and reports not ready. Startup calibration alone cannot provide indefinite confidence: counter uncertainty grows and background synchronization must renew it.
+
+Counter rollback, invalid/throwing reads and disjoint successive quorum intervals latch refusal until explicit reconstruction after diagnosis. Continuity evidence survives failed rounds. No persisted wall-time sample is reused after restart. `status()` reports lifecycle state, current interval, oldest usable observation age, eligible operators and the last synchronization/fatal error, without I/O. These fields support application health reporting; they are not a statistical confidence score.
+
+Rounds never overlap. Deadlines abort source queries; a transport which ignores cancellation is quarantined until its original promise settles, so retries cannot accumulate more calls to that source. Late results cannot update the quorum. Response handling also checks the elapsed deadline, because an event-loop pause can delay timeout callbacks. `close()` immediately invalidates time, clears polling, aborts queries and prevents late publication. Shutdown is terminal and does not wait for an uncooperative underlying transport; the application must close adapter resources. Stop all clock consumers before closing a shared injected clock. Closing a signer only closes its own default compatibility clock.
 
 ## Linux and TEE requirements
 
@@ -181,7 +185,9 @@ The Linux/arm64 IPv4 probe (`research/clock-probe-linux.json`, Node 24.22.0) com
 
 The authenticated Linux UDP probe (`research/nts-probe-linux.json`, Go 1.26.0) succeeded with **Netnod on port 4123**, with a 190 ms RTT and **95.5 ms conditional interval radius**. This radius assumes the advertised reference error and a 500 ppm local-counter bound; it is not a calibrated measurement of UTC accuracy. The unmodified Meta CLI independently completed a Netnod exchange and exited successfully (`research/ntsketest-netnod-linux.txt`); the two probes share Meta's cryptographic library, so this is a separate client path, not independent cryptographic implementation verification. Cloudflare, PTB, NIC.br and Meta passed key exchange but timed out on UDP port 123; BEV failed key exchange. The unmodified Meta CLI also passed Cloudflare key exchange and timed out on its UDP reply (`research/ntsketest-linux.txt`). This pattern is consistent with a path restriction on UDP/123, but does not identify its cause. One usable operator is insufficient: **this environment must refuse quorum time**. TLS reachability alone would have hidden that deployment failure.
 
-The final signer code passed **451 unit tests across 25 files**, type checking, Biome lint, the TypeScript build and built-package imports in **Linux/arm64 with Node 24.22.1**. Output is retained in `research/clock-linux-validation.txt`. The checks include direct use of the public slashing-protection API, where an invalid lower-bound callback must also fail before writing. Existing upstream configuration warnings remain visible in the log.
+The earlier signer implementation passed **451 unit tests across 25 files**, type checking, Biome lint, the TypeScript build and built-package imports in **Linux/arm64 with Node 24.22.1**. Historical output is retained in `research/clock-linux-validation.txt`. The checks include direct use of the public slashing-protection API, where an invalid lower-bound callback must also fail before writing.
+
+The separate clock package and synchronous signer integration passed **463 unit tests across 26 files** and all four workspace packages passed type checks, lint, builds and built-package imports in the same Linux runtime. New tests cover shared startup, background recovery, immediate expiration without I/O, delayed timeout callbacks, cancellation-ignoring source quarantine, terminal shutdown, overflowing observations, signer readiness and shared-clock ownership. The first full run found only two Markdown formatting errors after tests and types passed; after formatting, lint/build/import checks passed. Both runs are retained in `research/clock-package-linux-validation.txt`, with exact code and local image revisions in `research/clock-package-validation-environment.json`. Existing upstream configuration warnings remain visible.
 
 Linux is the target runtime. Build the isolated research image from this worktree (no Go/client installation on the host):
 
@@ -199,5 +205,14 @@ docker run --rm ha-validator-clock-research ntsprobe
 ```
 
 The image pins Node 24.22.1, Go 1.26.0, pnpm 11.0.0 and the Meta client source revision, and installs the repository lockfile. It verifies the Go archive against the official release-manifest SHA-256. The cached `node:24` base can be selected with `--build-arg NODE_IMAGE=node:24`; the image still installs the exact required Node binary inside the container. The `tests` build target omits the Go diagnostics. The commands above use no host mounts or elevated capabilities and cannot set the host clock. It is a diagnostic/test image, not a proposed signer runtime image. Local image IDs, source revision and the validation setup are recorded in `research/validation-environment.json`.
+
+The package refactor added no external dependencies. Its Linux validation reused the recorded container dependency image, checked the workspace lockfile offline, linked the new local package and rebuilt all packages. Reproduce that incremental validation where the local base image is available:
+
+```sh
+docker build -f specs/remote-signer/research/clock-package-validation.Dockerfile -t ha-validator-clock-package-verified .
+docker run --rm ha-validator-clock-package-verified
+```
+
+The incremental recipe disables pnpm's automatic dependency reinstall before scripts and uses no host dependencies. The clean recipe above now includes the clock manifest and builds workspace exports before testing. A fresh full dependency download was not rerun; the earlier registry-download limitation remains recorded. The live transport probes and hardware qualification limits are unchanged by this refactor.
 
 Production acceptance still requires repeated authenticated measurements in every intended region, explicit provider poll policies, trustworthy Linux counter qualification, restart/partition/rate-limit tests, asymmetric delay injection, host clock steps, CPU starvation, suspend/migration tests and an independent calibrated reference. A successful Docker test cannot close those hardware questions. Report healthy/degraded/unavailable state, interval radius, oldest observation age, participating operators, rejected-source reasons, and disagreement with coarse/store/platform time. Start with an operational warning at 500 ms radius and refuse at 1000 ms; do not advertise a statistical SLA until measurements support one.
