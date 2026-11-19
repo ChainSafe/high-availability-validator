@@ -1,0 +1,27 @@
+/* Overrides of the Infima variables used by the classic theme. */
+:root {
+  --ifm-color-primary: #4e33ff;
+  --ifm-color-primary-dark: #3214ff;
+  --ifm-color-primary-darker: #2605ff;
+  --ifm-color-primary-darkest: #1b00d6;
+  --ifm-color-primary-light: #6a52ff;
+  --ifm-color-primary-lighter: #7861ff;
+  --ifm-color-primary-lightest: #a190ff;
+  --ifm-code-font-size: 95%;
+}
+
+[data-theme="dark"] {
+  --ifm-color-primary: #9080ff;
+  --ifm-color-primary-dark: #7461ff;
+  --ifm-color-primary-darker: #6652ff;
+  --ifm-color-primary-darkest: #3c24ff;
+  --ifm-color-primary-light: #ac9fff;
+  --ifm-color-primary-lighter: #baaeff;
+  --ifm-color-primary-lightest: #e4dfff;
+}
+
+/* Wide reference tables scroll inside the page instead of stretching it */
+table {
+  display: block;
+  overflow-x: auto;
+}
