@@ -102,10 +102,17 @@ interface IHistoryStore {
 
 | Backend | `append`: find highest `seq` | `append`: create-only write | `list` | `remove` |
 | --- | --- | --- | --- | --- |
-| `memory`, `file` | Scan keys / directory `history/<epoch>/` | Map / file | Sorted keys / directory | Delete |
-| `s3` | `ListObjectsV2`, prefix `history/<epoch>/<instanceId>-` | `PutObject` + `If-None-Match: *` | `ListObjectsV2`, prefix `history/` | `DeleteObject` |
-| `dynamodb` | `Query` on the history partition, name prefix, descending, limit 1 | `PutItem` + `attribute_not_exists` | `Query` on the history partition | `DeleteItem` |
-| `postgres` | `SELECT max(name) ... WHERE name LIKE prefix` | `INSERT` into `history(name, value)` | `SELECT name ... ORDER BY name` | `DELETE` |
+| `memory` | Scan keys | Map | Sorted keys | Delete |
+| `file` | Read directory `history/<epoch>/` | Open with `wx` (exclusive create) + fsync | Walk `history/`, sort by bytes | Delete file |
+| `s3` | `ListObjectsV2`, prefix `history/<epoch>/<instanceId>-` | `PutObject` + `If-None-Match: *` | `ListObjectsV2`, prefix `history/`, continuation tokens | `DeleteObject` |
+| `dynamodb` | `Query` `pk = history AND begins_with(sk, prefix)`, descending, limit 1, consistent | `PutItem` + `attribute_not_exists(pk)` | `Query` on `pk = history`, consistent, paged | `DeleteItem` |
+| `postgres` | `SELECT name ... WHERE name >= $1 AND name < $2 ORDER BY name DESC LIMIT 1` | `INSERT ... ON CONFLICT DO NOTHING RETURNING name` | Keyset pages of 1000, `ORDER BY name` | `DELETE` |
+
+- `remove` of a missing name is not an error. `read` of a missing name throws.
+- Names compare by byte value in every backend (`COLLATE "C"` in `postgres`).
+- `s3`: general purpose buckets only; directory buckets do not list in key order.
+- `dynamodb`: history item `pk` = `history`, `sk` = name, `d` = value. A segment above the 400 KB item limit is rejected by `append`. Open: a long store outage merges up to `HISTORY_BUFFER_MAX` entries of one epoch into one segment, which can exceed that limit; needs a cap on entries per segment.
+- `postgres`: table `signing_history(name text COLLATE "C" PRIMARY KEY, value bytea)`.
 
 `seq` selection does not race: an `instanceId` belongs to one signer process, and that process runs one flush at a time. The create-only write is the backstop: if an append that timed out lands late on the same name, the newer append fails and is retried at the next flush.
 
