@@ -248,7 +248,7 @@
   },
   "overrides": [
     {
-      "includes": ["**/packages/**/test/**", "config/**", "vitest.config.ts", "scripts/**"],
+      "includes": ["**/packages/**/test/**", "config/**", "vitest.config.ts"],
       "linter": {
         "rules": {
           // Switch off noUndeclaredDependencies for the files listed in "includes"
