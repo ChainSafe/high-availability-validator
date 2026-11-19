@@ -192,7 +192,7 @@ Safety of pruning: recorded history is surround-free, so every pruned entry has 
 
 ```ts
 class SlashingProtection {
-  /** Throws SIGNING_REFUSED | EARLY_SIGNING_ATTEMPT | STORE_UNAVAILABLE | STORE_CORRUPTED */
+  /** Throws SIGNING_REFUSED | EARLY_SIGNING_ATTEMPT | STORE_UNAVAILABLE | STORE_CORRUPTED | TIME_UNAVAILABLE */
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult>;
   checkAndSetAttestation(pubkey: PubkeyHex, source: Epoch, target: Epoch, signingRoot: Root): Promise<CheckAndSetResult>;
   /** Read-only. Throws STORE_UNAVAILABLE | STORE_CORRUPTED. */
@@ -229,6 +229,8 @@ loop (max 3 attempts):
   {record, serverTimeMs} = store.get(key)
   if high(record) < floor[key]: throw STORE_CORRUPTED        # rollback detected
   floor[key] = high(record)
+  if bounded clock configured: now = min(serverTimeMs, clock.earliestMs()) # TIME_UNAVAILABLE on failure
+  else: now = serverTimeMs
   if time bound fails: throw EARLY_SIGNING_ATTEMPT
   decision = rule(request, record)
   refuse         → throw SIGNING_REFUSED
@@ -240,6 +242,7 @@ throw STORE_UNAVAILABLE
 ```
 
 - Every store error or timeout → `STORE_UNAVAILABLE`. Never sign on uncertainty.
+- A configured bounded clock (08) is rechecked before each CAS attempt; its lower endpoint caps store time. A failed clock check causes no write and returns `TIME_UNAVAILABLE`. Scalar clocks leave the existing store-only time bound unchanged.
 - Rollback detected → `STORE_CORRUPTED`.
 - Store timeout: `storeTimeoutMs` per call, default 2 s (02).
 - One in-process lock per record key (`block/<pubkey>`, `attestation/<pubkey>`), as a queue of waiting calls in call order (`LockQueue`; same effect as Lodestar's `checkAndInsert*` promise chain): the `get` / `put` loop for a record runs one request at a time, so the floor always sees that record's reads and writes in order. Different records run concurrently. Compare-and-swap remains the guarantee across signers.

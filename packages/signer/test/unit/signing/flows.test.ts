@@ -26,7 +26,14 @@ import {
   verifySignature,
 } from "../../utils/lodestar.js";
 import {fromUtf8, root} from "../../utils/roots.js";
-import {ALL_FORKS_CONFIG, GVR, TestSignerOptions, createTestSigner, secretKeyBytes} from "../../utils/signer.js";
+import {
+  ALL_FORKS_CONFIG,
+  GENESIS_TIME,
+  GVR,
+  TestSignerOptions,
+  createTestSigner,
+  secretKeyBytes,
+} from "../../utils/signer.js";
 
 const SLOT = 1000;
 const config = beaconConfig(ALL_FORKS_CONFIG);
@@ -484,6 +491,82 @@ describe("Signer / flows", () => {
       await expect(signer.signAggregationSlot(pubkey, SLOT, forkInfoAt(config, SLOT))).rejects.toMatchObject({
         code: SignerErrorCode.INTERNAL,
       });
+    });
+
+    it("bounded clock uses the conservative endpoint for each guard", async () => {
+      let time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
+      const clock = {
+        ...fixedClock(() => time),
+        nowIntervalMs: vi.fn(async () => ({earliestMs: time - 500, latestMs: time + 500})),
+      };
+      const {signer, pubkey, slotStartMs} = await setup({clock});
+      const fi = forkInfoAt(config, SLOT);
+      time = slotStartMs(SLOT) - FUTURE_TOLERANCE_MS;
+      // The midpoint alone would accept; the lower bound does not yet permit it.
+      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).rejects.toMatchObject({
+        code: SignerErrorCode.BAD_REQUEST,
+      });
+      time += 500;
+      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).resolves.toHaveLength(96);
+      time = slotStartMs(SLOT + 1) - 1;
+      const prefs = {...ssz.gloas.ProposerPreferences.defaultValue(), proposalSlot: SLOT + 1};
+      await expect(signer.signProposerPreferences(pubkey, prefs, fi)).rejects.toMatchObject({
+        code: SignerErrorCode.BAD_REQUEST,
+      });
+    });
+
+    it("bounded time caps an ahead-of-time store for blocks and attestations before any write", async () => {
+      let time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
+      const clock = {
+        ...fixedClock(() => time),
+        nowIntervalMs: vi.fn(async () => ({earliestMs: time - 100, latestMs: time + 100})),
+      };
+      const {signer, pubkey, stub, slotStartMs, setStoreTimeMs} = await setup({clock});
+      const before = stub.count("put");
+      setStoreTimeMs(slotStartMs(SLOT + 1000));
+      await expect(signer.signBlock(pubkey, header(SLOT + 1), forkInfoAt(config, SLOT + 1))).rejects.toMatchObject({
+        code: SignerErrorCode.EARLY_SIGNING_ATTEMPT,
+      });
+      const target = Math.ceil((SLOT + 1) / SLOTS_PER_EPOCH);
+      await expect(
+        signer.signAttestation(pubkey, attData(target - 1, target), forkInfoAt(config, target * SLOTS_PER_EPOCH))
+      ).rejects.toMatchObject({code: SignerErrorCode.EARLY_SIGNING_ATTEMPT});
+      expect(stub.count("put")).toBe(before);
+
+      time = slotStartMs(SLOT + 1) + 100;
+      await expect(signer.signBlock(pubkey, header(SLOT + 1), forkInfoAt(config, SLOT + 1))).resolves.toHaveLength(96);
+      // The original store bound remains mandatory even when the bounded clock is ahead.
+      setStoreTimeMs(slotStartMs(SLOT - 10));
+      await expect(signer.signBlock(pubkey, header(SLOT + 1), forkInfoAt(config, SLOT + 1))).rejects.toMatchObject({
+        code: SignerErrorCode.EARLY_SIGNING_ATTEMPT,
+      });
+    });
+
+    it("rechecks bounded time on a CAS retry and leaves no watermark when quorum is lost", async () => {
+      const time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
+      const clock = {
+        ...fixedClock(() => time),
+        nowIntervalMs: vi.fn(async () => ({earliestMs: time, latestMs: time + 100})),
+      };
+      const {signer, pubkey, stub, memory} = await setup({clock});
+      stub.putHook = async () => {
+        clock.nowIntervalMs.mockRejectedValue(new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}));
+        return null;
+      };
+      await expect(signer.signBlock(pubkey, header(SLOT), forkInfoAt(config, SLOT))).rejects.toMatchObject({
+        code: SignerErrorCode.TIME_UNAVAILABLE,
+      });
+      expect((await memory.get(blockKey(pubkey))).record).toBeNull();
+      expect(clock.nowIntervalMs).toHaveBeenCalledTimes(3); // startup + two attempts
+    });
+
+    it.each([
+      {earliestMs: Number.NaN, latestMs: 1},
+      {earliestMs: 2, latestMs: 1},
+      {earliestMs: 0, latestMs: 2001},
+    ])("rejects malformed bounded clocks at startup: %j", async (interval) => {
+      const clock = {...fixedClock(() => 0), nowIntervalMs: async () => interval};
+      await expect(setup({clock})).rejects.toMatchObject({code: SignerErrorCode.TIME_UNAVAILABLE});
     });
 
     it.each([Number.NaN, Infinity, -1])("rejects invalid injected time %s", async (nowMs) => {

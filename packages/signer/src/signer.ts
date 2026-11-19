@@ -35,7 +35,7 @@ import {
   ssz,
 } from "@lodestar/types";
 import {Logger, byteArrayEquals, toPubkeyHex} from "@lodestar/utils";
-import {Clock, SlotTime, StoreClock, isValidTimeMs} from "./clock.js";
+import {Clock, SlotTime, StoreClock, assertTimeInterval, isValidTimeMs} from "./clock.js";
 import {DEFAULT_STORE_TIMEOUT_MS, FORK_VERSION_BYTES, ROOT_BYTES, ZERO_HASH} from "./constants.js";
 import {HistoryStore} from "./historyStore/historyStore.js";
 import {IHistoryStore} from "./historyStore/interface.js";
@@ -58,7 +58,7 @@ export interface SignerOptions {
   history?: {store: IHistoryStore; retentionDays: number};
   /** Per store call. Default 2000. */
   storeTimeoutMs?: number;
-  /** Time for slot guards and the fork range check (08). Selected per platform. Default: `StoreClock` over `store`. */
+  /** Time for guards/fork range (08). Bounded clocks also constrain Slashable signing. Default: `StoreClock`. */
   clock?: Clock;
   logger: Logger;
   metrics?: SignerMetrics;
@@ -75,7 +75,7 @@ interface SignerModules {
 
 /**
  * Signs, and enforces slashing protection against the store it is given (02).
- * No I/O except through the stores passed in.
+ * No I/O except through the stores and clock passed in.
  */
 export class Signer {
   private readonly config: BeaconConfig;
@@ -114,7 +114,7 @@ export class Signer {
     const config = createBeaconConfig(network.chainConfig, network.genesisValidatorsRoot);
     const slotTime = new SlotTime(network.genesisTime, config);
 
-    const clock =
+    const clock: Clock =
       opts.clock ??
       new StoreClock({
         store: opts.store,
@@ -128,11 +128,23 @@ export class Signer {
     // Also the first time sample
     await verifyMeta(timedStore, network.genesisValidatorsRoot);
 
+    // A bounded clock must establish time before a signer can serve requests (including unguarded flows).
+    const nowIntervalMs = clock.nowIntervalMs?.bind(clock);
+    if (nowIntervalMs !== undefined) assertTimeInterval(await nowIntervalMs());
+
     const slashing = new SlashingProtection({
       store: timedStore,
       slotStartTimeMs: (slot) => slotTime.slotStartTimeMs(slot),
       logger,
       metrics: opts.metrics,
+      getTimeLowerBoundMs:
+        nowIntervalMs === undefined
+          ? undefined
+          : async () => {
+              const interval = await nowIntervalMs();
+              assertTimeInterval(interval);
+              return interval.earliestMs;
+            },
     });
 
     let historyStore: HistoryStore | null = null;
@@ -490,7 +502,15 @@ export class Signer {
   private signGuarded(pubkey: PubkeyHex, assertSlot: SlotGuard, args: SlotMessage): Promise<Signature> {
     return this.track(async () => {
       const secretKey = this.getSecretKey(pubkey);
-      const nowMs = await this.clock.nowMs();
+      let nowMs: number;
+      if (this.clock.nowIntervalMs !== undefined) {
+        const interval = await this.clock.nowIntervalMs();
+        assertTimeInterval(interval);
+        // Both guards must hold for every possible instant, not just the midpoint.
+        nowMs = assertSlot === assertFutureOnly ? interval.latestMs : interval.earliestMs;
+      } else {
+        nowMs = await this.clock.nowMs();
+      }
       const signingRoot = this.prepare(args, nowMs);
       assertSlot(args.signingSlot, nowMs, this.slotTime);
       return signRoot(secretKey, signingRoot);

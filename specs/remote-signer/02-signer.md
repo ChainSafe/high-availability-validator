@@ -114,6 +114,7 @@ enum SignerErrorCode {
   /** Slashable message whose slot / target epoch has not started (03 time bound) */
   EARLY_SIGNING_ATTEMPT = "EARLY_SIGNING_ATTEMPT",
   STORE_UNAVAILABLE = "STORE_UNAVAILABLE",
+  TIME_UNAVAILABLE = "TIME_UNAVAILABLE",
   /** Store rollback detected (03 in-memory floor), or a stored record that fails to parse or breaks its invariants */
   STORE_CORRUPTED = "STORE_CORRUPTED",
   INTERNAL = "INTERNAL",
@@ -140,7 +141,7 @@ interface SignerOptions {
   history?: {store: IHistoryStore; retentionDays: number};
   /** Per store call. Default 2000. */
   storeTimeoutMs?: number;
-  /** Time for slot guards and the fork range check (08). Default: `StoreClock` over `store`. */
+  /** Time for slot guards/fork range; bounded clocks also constrain Slashable signing (08). Default: `StoreClock`. */
   clock?: Clock;
   logger: Logger;
   metrics?: SignerMetrics;
@@ -279,13 +280,16 @@ Slot guards (Guarded):
 | Not future | `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS` |
 | Future only | `slot <= currentSlot`, where `currentSlot` = the slot containing `now`. No tolerance: the current slot is always refused, as in Lodestar (`proposalSlot <= currentSlot`). |
 
-`now` for slot guards: `clock.nowMs()` (08). A rejection that is a `SignerError` is passed on; anything else → `INTERNAL`. The Slashable flow does not use the clock: it always uses the `serverTimeMs` of its own read (03).
+`now` for scalar clock slot guards: `clock.nowMs()` (08), validated as finite, nonnegative Unix milliseconds. A rejection that is a `SignerError` is passed on; anything else → `INTERNAL`. When `clock.nowIntervalMs()` is supplied, startup establishes an interval; Not future uses its lower endpoint and Future only uses its upper endpoint. Malformed intervals or loss of bounded time → `TIME_UNAVAILABLE`. The Slashable flow retains its store-time check and additionally caps time by the bounded clock's lower endpoint inside every CAS attempt, before writing (03). Scalar clocks retain the original store-only Slashable behavior.
 
 | Clock | `nowMs()` | `estimateNowMs()` |
 | --- | --- | --- |
 | `SystemClock` | `Date.now()` | `Date.now()` |
 | `StoreClock` (default) | Latest store time sample + monotonic time elapsed since it. Every store read gives a sample (03); `init()` gives the first. Sample older than `TIME_SAMPLE_MAX_AGE_MS` (60000) → read and verify `meta` to refresh; failure → `STORE_UNAVAILABLE` (`meta` unparseable → `STORE_CORRUPTED`). | Latest sample + elapsed, any age |
 | `StoreClock`, `trustElapsed: false` | Reads and verifies `meta` on every call; raw `serverTimeMs`, no elapsed term | Latest raw sample |
+| `QuorumClock` | Midpoint of an authenticated-source interval with radius <= 1000 ms; signing uses `nowIntervalMs()` instead | Bounded estimate while usable, otherwise null |
+
+`StoreClock` publishes a refresh sample only after successful metadata validation. Neither scalar clock makes a ±1 s accuracy claim. `QuorumClock` requires application-supplied authenticated source adapters and a qualified elapsed counter; its implementation and conditional guarantee are specified in 08.
 
 ### Notes
 

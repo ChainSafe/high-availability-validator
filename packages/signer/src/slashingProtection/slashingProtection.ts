@@ -29,6 +29,8 @@ export interface SlashingProtectionOptions {
   store: SlashingStore;
   /** Start time of `slot` in unix ms, from the network config */
   slotStartTimeMs: (slot: Slot) => number;
+  /** Optional independent bounded clock. Evaluated inside the lock on every CAS attempt, before any write. */
+  getTimeLowerBoundMs?: () => Promise<number>;
   logger: Logger;
   metrics?: LockQueueMetrics;
 }
@@ -59,6 +61,7 @@ const attestationCodec: RecordCodec<AttestationRecord> = {
 export class SlashingProtection {
   private readonly store: SlashingStore;
   private readonly slotStartTimeMs: (slot: Slot) => number;
+  private readonly getTimeLowerBoundMs?: () => Promise<number>;
   private readonly logger: Logger;
   private readonly lock: LockQueue;
   /** Highest slot / target epoch this signer has read or written, per record key */
@@ -67,6 +70,7 @@ export class SlashingProtection {
   constructor(opts: SlashingProtectionOptions) {
     this.store = opts.store;
     this.slotStartTimeMs = opts.slotStartTimeMs;
+    this.getTimeLowerBoundMs = opts.getTimeLowerBoundMs;
     this.logger = opts.logger;
     this.lock = new LockQueue(opts.metrics);
   }
@@ -126,7 +130,13 @@ export class SlashingProtection {
           this.floors.set(key, high);
         }
 
-        if (this.slotStartTimeMs(notBeforeSlot) > serverTimeMs + FUTURE_TOLERANCE_MS) {
+        // The store cannot advance signing beyond the independently established lower bound.
+        // Retaining the store bound also prevents a new clock from weakening the existing check.
+        const nowMs =
+          this.getTimeLowerBoundMs === undefined
+            ? serverTimeMs
+            : Math.min(serverTimeMs, await this.getTimeLowerBoundMs());
+        if (this.slotStartTimeMs(notBeforeSlot) > nowMs + FUTURE_TOLERANCE_MS) {
           throw new SignerError(
             {code: SignerErrorCode.EARLY_SIGNING_ATTEMPT},
             "Refused: message cannot be signed early"
