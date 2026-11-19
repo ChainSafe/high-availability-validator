@@ -48,6 +48,24 @@ describe("slashingProtection / SlashingProtection", () => {
     stub = new StubSlashingStore(memory);
   });
 
+  it("refuses invalid lower bounds when used directly, before any block or attestation write", async () => {
+    for (const lowerBoundMs of [Number.NaN, Infinity, -Infinity, -1, Number.MAX_SAFE_INTEGER + 1]) {
+      const protection = new SlashingProtection({
+        store: new SlashingStore(stub, TIMEOUT_MS, getMockLogger()),
+        logger: getMockLogger(),
+        slotStartTimeMs: (slot) => slot * SLOT_MS,
+        getTimeLowerBoundMs: async () => lowerBoundMs,
+      });
+      await expect(protection.checkAndSetBlock(PUBKEY_A, 100, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.TIME_UNAVAILABLE,
+      });
+      await expect(protection.checkAndSetAttestation(PUBKEY_A, 5, 6, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.TIME_UNAVAILABLE,
+      });
+    }
+    expect(stub.count("put")).toBe(0);
+  });
+
   describe("happy path", () => {
     it("block: writes, then identical re-sign does not write, conflicting is refused", async () => {
       const sp = makeProtection();

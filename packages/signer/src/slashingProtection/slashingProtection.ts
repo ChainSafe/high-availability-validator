@@ -1,6 +1,7 @@
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {Logger} from "@lodestar/utils";
+import {isValidTimeMs} from "../clock.js";
 import {FUTURE_TOLERANCE_MS, MAX_CAS_ATTEMPTS} from "../constants.js";
 import {LockQueueMetrics} from "../metrics.js";
 import {SlashingStore} from "../slashingStore/slashingStore.js";
@@ -132,10 +133,14 @@ export class SlashingProtection {
 
         // The store cannot advance signing beyond the independently established lower bound.
         // Retaining the store bound also prevents a new clock from weakening the existing check.
-        const nowMs =
-          this.getTimeLowerBoundMs === undefined
-            ? serverTimeMs
-            : Math.min(serverTimeMs, await this.getTimeLowerBoundMs());
+        let nowMs = serverTimeMs;
+        if (this.getTimeLowerBoundMs !== undefined) {
+          const lowerBoundMs = await this.getTimeLowerBoundMs();
+          if (!isValidTimeMs(lowerBoundMs)) {
+            throw new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}, "Invalid time lower bound");
+          }
+          nowMs = Math.min(serverTimeMs, lowerBoundMs);
+        }
         if (this.slotStartTimeMs(notBeforeSlot) > nowMs + FUTURE_TOLERANCE_MS) {
           throw new SignerError(
             {code: SignerErrorCode.EARLY_SIGNING_ATTEMPT},
