@@ -1,0 +1,6 @@
+[ke] PASS: next-proto=NTPv4 aead=30 cookies=8
+[ke]   compliant-128-GCM-SIV-export negotiated
+time=2026-11-19T03:10:03.715Z level=DEBUG msg="[ntp] dialed" local=172.17.0.5:55210 remote=162.159.200.1:123
+time=2026-11-19T03:10:03.715Z level=DEBUG msg="[ntp] request built" bytes=188 aead=30 cookie_len=64
+time=2026-11-19T03:10:03.715Z level=DEBUG msg="[ntp] request sent" bytes=188
+time=2026-11-19T03:10:13.733Z level=ERROR msg="NTS load FAIL" completed=0 requests=1 err="worker 0: request 0: NTPv4 exchange: read: read udp 172.17.0.5:55210->162.159.200.1:123: i/o timeout"
