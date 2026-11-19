@@ -1,5 +1,6 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {SecretKey} from "@chainsafe/blst";
+import {SystemClock} from "@lodestar/clock";
 import {toHex} from "@lodestar/utils";
 import {META_KEY} from "../../src/constants.js";
 import {MemoryHistoryStore} from "../../src/historyStore/stores/memory.js";
@@ -20,6 +21,7 @@ function baseOpts(store: SignerOptions["store"]): SignerOptions {
   return {
     network: {genesisValidatorsRoot: GVR, genesisTime: GENESIS_TIME, chainConfig: ALL_FORKS_CONFIG},
     store,
+    clock: new SystemClock(),
     logger: getMockLogger(),
   };
 }
@@ -35,20 +37,26 @@ describe("Signer", () => {
       expect(signer.status()).toEqual({ready: true, keyCount: 0});
     });
 
-    it("owns background polling for its default store clock and stops it on close", async () => {
+    it("requires a clock: there is no default time authority", async () => {
+      const store = new MemorySlashingStore();
+      await initSlashingStore(store, GVR);
+      const {clock: _clock, ...opts} = baseOpts(store);
+      await expect(Signer.init(opts as SignerOptions)).rejects.toMatchObject({code: SignerErrorCode.INTERNAL});
+    });
+
+    it("trusted host: SystemClock needs no startup, no polling and no store read for time", async () => {
       vi.useFakeTimers();
       const store = new MemorySlashingStore();
       await initSlashingStore(store, GVR);
       const stub = new StubSlashingStore(store);
       const signer = await Signer.init(baseOpts(stub));
-      expect(stub.count("get")).toBe(1); // Init's verified sample is reused at clock startup.
-      expect(vi.getTimerCount()).toBe(1);
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect(stub.count("get")).toBe(2);
-      await signer.close();
+      expect(signer.status().ready).toBe(true);
+      expect(stub.count("get")).toBe(1); // meta verification only
       expect(vi.getTimerCount()).toBe(0);
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(stub.count("get")).toBe(2);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(signer.status().ready).toBe(true);
+      expect(stub.count("get")).toBe(1);
+      await signer.close();
     });
 
     it("does not leave a clock timer running when initialization fails", async () => {

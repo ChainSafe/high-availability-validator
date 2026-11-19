@@ -366,11 +366,14 @@ describe("quorum and platform assumptions", () => {
   });
 });
 
-it("SystemClock explicitly provides synchronous unbounded host time", () => {
+it("SystemClock reads trusted host time synchronously, without startup, timers or sources", () => {
   vi.setSystemTime(BASE);
+  const timers = vi.getTimerCount();
   const clock = new SystemClock();
   expect(clock.nowMs()).toBe(BASE);
   expect(clock.estimateNowMs()).toBe(BASE);
+  expect(clock.nowIntervalMs()).toEqual({earliestMs: BASE, latestMs: BASE});
   vi.setSystemTime(BASE - 1000);
-  expect(clock.nowMs()).toBe(BASE - 1000);
+  expect(clock.nowIntervalMs()).toEqual({earliestMs: BASE - 1000, latestMs: BASE - 1000});
+  expect(vi.getTimerCount()).toBe(timers);
 });

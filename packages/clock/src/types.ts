@@ -7,17 +7,18 @@ export interface TimeInterval {
   latestMs: number;
 }
 
-/** All reads are synchronous and perform no I/O, including when time is unavailable. */
+/**
+ * All reads are synchronous and perform no I/O, including when time is unavailable.
+ * The implementation states the trust model: `QuorumClock` measures its interval against independent
+ * sources; `SystemClock` asserts a zero-width interval on a trusted host.
+ */
 export interface Clock {
+  /** Point estimate inside `nowIntervalMs()`. Throws when unavailable. */
   nowMs(): number;
-  /** Optional bounded reading. Width must not exceed 2000 ms. Throws when unavailable. */
-  nowIntervalMs?(): TimeInterval;
+  /** Safety reading. Width must not exceed 2000 ms. Throws when unavailable. */
+  nowIntervalMs(): TimeInterval;
   /** Non-throwing estimate for diagnostics/retention, not a replacement for a safety reading. */
   estimateNowMs(): number | null;
-}
-
-export interface BoundedClock extends Clock {
-  nowIntervalMs(): TimeInterval;
 }
 
 export interface TimeSample extends TimeInterval {

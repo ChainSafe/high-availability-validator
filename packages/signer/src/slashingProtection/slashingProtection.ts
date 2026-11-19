@@ -30,8 +30,8 @@ export interface SlashingProtectionOptions {
   store: SlashingStore;
   /** Start time of `slot` in unix ms, from the network config */
   slotStartTimeMs: (slot: Slot) => number;
-  /** Optional independent bounded clock. Evaluated inside the lock on every CAS attempt, before any write. */
-  getTimeLowerBoundMs?: () => number;
+  /** Earliest possible current time from the signer's clock. Evaluated inside the lock on every CAS attempt, before any write. */
+  getTimeLowerBoundMs: () => number;
   logger: Logger;
   metrics?: LockQueueMetrics;
 }
@@ -62,7 +62,7 @@ const attestationCodec: RecordCodec<AttestationRecord> = {
 export class SlashingProtection {
   private readonly store: SlashingStore;
   private readonly slotStartTimeMs: (slot: Slot) => number;
-  private readonly getTimeLowerBoundMs?: () => number;
+  private readonly getTimeLowerBoundMs: () => number;
   private readonly logger: Logger;
   private readonly lock: LockQueue;
   /** Highest slot / target epoch this signer has read or written, per record key */
@@ -117,7 +117,7 @@ export class SlashingProtection {
   ): Promise<CheckAndSetResult> {
     return this.lock.run(key, async () => {
       for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt++) {
-        const {record, serverTimeMs} = await this.store.get(key);
+        const {record} = await this.store.get(key);
         const decoded = record === null ? null : decodeOrThrow(codec, record.value);
 
         // Rollback detection
@@ -131,15 +131,10 @@ export class SlashingProtection {
           this.floors.set(key, high);
         }
 
-        // The store cannot advance signing beyond the independently established lower bound.
-        // Retaining the store bound also prevents a new clock from weakening the existing check.
-        let nowMs = serverTimeMs;
-        if (this.getTimeLowerBoundMs !== undefined) {
-          const lowerBoundMs = this.getTimeLowerBoundMs();
-          if (!isValidTimeMs(lowerBoundMs)) {
-            throw new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}, "Invalid time lower bound");
-          }
-          nowMs = Math.min(serverTimeMs, lowerBoundMs);
+        // The injected clock is the only time authority; store time reaches signing only through a StoreClock.
+        const nowMs = this.getTimeLowerBoundMs();
+        if (!isValidTimeMs(nowMs)) {
+          throw new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}, "Invalid time lower bound");
         }
         if (this.slotStartTimeMs(notBeforeSlot) > nowMs + FUTURE_TOLERANCE_MS) {
           throw new SignerError(

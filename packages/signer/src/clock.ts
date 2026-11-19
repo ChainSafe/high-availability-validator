@@ -1,4 +1,4 @@
-import {Clock, MonotonicNowMs, isValidTimeMs} from "@lodestar/clock";
+import {Clock, MonotonicNowMs, TimeInterval, isValidTimeMs} from "@lodestar/clock";
 import {ChainConfig} from "@lodestar/config";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Root, Slot} from "@lodestar/types";
@@ -60,9 +60,11 @@ export interface StoreClockOptions {
 }
 
 /**
- * Legacy single-source time, without an accuracy bound. Store-specific code stays in the signer.
+ * Single-source store time, without an accuracy bound: its zero-width interval is an assertion that
+ * the store's clock and the elapsed counter are trusted. Store-specific code stays in the signer.
  * Reads are synchronous and never refresh. start()/refresh() perform I/O outside signing requests.
- * Only a trusted elapsed counter is supported. Inject QuorumClock for the conditional ±1 s guarantee.
+ * The application owns the lifecycle: start() for background polling, close() after the signer.
+ * Use SystemClock on a trusted host; inject QuorumClock for the conditional ±1 s guarantee.
  */
 export class StoreClock implements Clock {
   private readonly store: SlashingStore;
@@ -137,6 +139,11 @@ export class StoreClock implements Clock {
     return time;
   }
 
+  nowIntervalMs(): TimeInterval {
+    const nowMs = this.nowMs();
+    return {earliestMs: nowMs, latestMs: nowMs};
+  }
+
   /** Legacy fork/retention estimate, not a bounded safety input; never initiates a store read. */
   estimateNowMs(): number | null {
     return this.closed || this.lastError !== null ? null : this.estimate(Infinity);
@@ -157,7 +164,7 @@ export class StoreClock implements Clock {
     this.running = true;
     this.starting = Promise.resolve()
       .then(async () => {
-        // Signer.init can supply its already validated metadata observation without an extra read.
+        // A signer sharing the store may already have supplied a validated observation.
         if (this.lastError !== null || this.estimate(this.maxSampleAgeMs) === null) await this.refresh();
         this.nowMs();
         this.schedule();

@@ -1,6 +1,6 @@
 import {ClockUnavailableError} from "./errors.js";
 import {assertTimeInterval, combineTimeIntervals, midpoint, validSample} from "./interval.js";
-import {BoundedClock, MonotonicNowMs, TimeInterval, TimeSample, TimeSource} from "./types.js";
+import {Clock, MonotonicNowMs, TimeInterval, TimeSample, TimeSource} from "./types.js";
 
 export interface QuorumClockOptions {
   sources: readonly TimeSource[];
@@ -44,7 +44,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
  * meet its stated rate/continuity bounds. A startup calibration cannot secure a host-controlled counter.
  * The application owns this clock's lifecycle and the source transports. No persisted samples or fallback.
  */
-export class QuorumClock implements BoundedClock {
+export class QuorumClock implements Clock {
   private readonly sources: readonly TimeSource[];
   private readonly monotonicNowMs: MonotonicNowMs;
   private readonly drift: number;

@@ -81,6 +81,11 @@ describe("Signer over each store backend", () => {
       network: {genesisValidatorsRoot: GVR, genesisTime: GENESIS_TIME, chainConfig: ALL_FORKS_CONFIG},
       store: backend.slashing,
       history: {store: backend.history, retentionDays: 0},
+      clock: {
+        nowMs: () => NOW_MS,
+        nowIntervalMs: () => ({earliestMs: NOW_MS, latestMs: NOW_MS}),
+        estimateNowMs: () => NOW_MS,
+      },
       logger: getMockLogger(),
     });
     const {pubkey} = signer.addKey({scheme: KeyScheme.bls12381, secretKey: secretKeyBytes(1)});
