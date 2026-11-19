@@ -4,7 +4,7 @@ Remaining work for the remote signer. Updated 2026-11-18.
 
 Open branches: PR #2 `feat/store-backends`, PR #3 `feat/injected-clock`, `feat/nitro-native` (no PR yet).
 
-Research behind the items below: [network I/O through `TeePlatform`](../research/network-io-through-tee.md) (N#), [image measurement](../research/image-measurement.md) (O#), [AWS Nitro in detail](./05a-tee-aws.md) (05a).
+Research behind the items below: [network I/O through `TeePlatform`](../research/network-io-through-tee.md) (N#), [image measurement](../research/image-measurement.md) (O#), [AWS Nitro](./05a-tee-aws.md) (05a), [GCP Confidential Space](./05b-tee-gcp.md) (05b), [Azure confidential containers](./05c-tee-azure.md) (05c).
 
 ## Decisions needed
 
@@ -18,6 +18,11 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 | D-f | Addon package name | `@lodestar/native-nitro` (current), or merge into lodestar's `@lodestar/native` at port time | |
 | D-h | Forwarder packaging on the Nitro parent | systemd + host install (Lido tee-signer), or a container with `/dev/nitro_enclaves`, hugepages and vsock (unverified) | 05a |
 | D-i | Pin PCR3 (parent IAM role) in the KMS key policy | Yes (Lido tee-signer), or PCR0–2 only | 05a |
+| D-m | Lock the AWS KMS key policy (no account-root statement, nobody with `kms:PutKeyPolicy` / `kms:CreateGrant`) and have the signer check it at boot | Locked: administrators cannot re-point the key, but every release needs a new KMS key and new bundles. Unlocked: the operator's cloud administrators are trusted. | 05a |
+| D-j | GCP as a production target | No / only with explicit acceptance in the bundle / only with an external key broker. Cloud KMS release is plain mutable IAM; no lock exists. | 05b |
+| D-k | GCP hardware | TDX only (recommended), or also SEV | 05b |
+| D-l | GCP: pin project number and service account in the provider condition | Both (recommended) | 05b |
+| Z-a … Z-i | Azure: build at all, vault key type, immutable release policy, SNP report access, addon naming, stdio, network, bundle source, vault tier | See 05c "Decisions needed". Z-a waits on a live-vault test (05c O5). | 05c |
 | D-g | Clock per platform; NTS | See 08. NTS on Nitro needs a datagram relay in the forwarder (vsock has no datagrams). | 08 O1–O8, N7 |
 
 ## `@lodestar/signer`
@@ -85,6 +90,10 @@ No spec yet.
 | 05 | Rules: default credential chains and vendor metadata clients are forbidden; the rule is enforced by the leak-detector test | N-doc §9 |
 | 05 | "Later" table: GCP Confidential Space pins `image_digest`; Azure ACI pins the CCE policy hash (`x-ms-sevsnpvm-hostdata`). Plain confidential VMs on both clouds are not targets. | Image doc §2, §3 |
 | 05 | Nitro section: `eif_build` instead of `nitro-cli build-enclave`; publish PCR0–2; drop the CID 3 peer check; metadata service on the allowlist only if D-a picks the IMDS client. Parent vsock port 9000 is reserved for the `nitro-cli` heartbeat. | 05a |
+| 05 | Rules: `sha512(publicKey ‖ nonce)` as report data fits neither GCP (token nonce 10–74 bytes) nor Azure (report data must be SHA-256 of the runtime data; the key travels as a JWK). Define the binding per platform. Format name `gcp-oidc` → `gcp-cs-jwt`. | 05b, 05c |
+| 04 | Key release table: add `gcp-kms` and `azure-skr`; on Azure the vault key is exported into the TEE. Secret sources for GCP and Azure (`file://` is unusable on both). "No other principal may have `kms:Decrypt`" must also exclude the account-root statement and `kms:CreateGrant`. | 05a, 05b, 05c |
+| 06 | `--tee` values for GCP and Azure; on GCP the API and metrics ports are fixed by the image's `EXPOSE`. | 05b, 05c |
+| Image research §2, §3 | GCP condition example lacks `hwmodel`, digest and service-account tests; label table defaults for `log_redirect` and `monitoring_memory_allow`; Azure policy block lacks `x-ms-sevsnpvm-vmpl` and the single-authority rule; hash depends on the `confcom` version. | 05b, 05c |
 | 05 | Q7 answered: native addon, not `socat`. Node cannot adopt an `AF_VSOCK` descriptor; the addon bridges to a unix socket pair. | `feat/nitro-native` |
 | 06 | Server: fastify `serverFactory`; the application closes the listener; no client address. On GCP / Azure `LaunchConfig` arrives as allowlisted environment variables, not argv. | N-doc §9, image doc §7 |
 | 08 | NTS on Nitro needs a datagram relay (N7) | N-doc §8 |
@@ -94,7 +103,8 @@ No spec yet.
 Listed in full in each research document's open items. The ones that could change a decision:
 
 - Nitro: parent influence on the enclave clock (08 O1); real KMS attestation round trip and the CMS shape of its response (N2, 05a O2); Node 24 on the 4.14 kernel (05a O1); forwarder in a container (05a O6).
-- GCP Confidential Space on TDX: whether container claims are bound to hardware registers or only to Google's vTPM (O4).
+- GCP: nothing was run. Provider condition and binding on a real project; restart after the image's `STABLE` attribute expires (05b).
+- Azure: nothing was run. Whether an immutable release policy also stops a later `key_ops` change or survives backup / restore; without that, a vault crypto role may decrypt bundles outside the TEE (05c O5).
 - Bare metal: SNP ID block behaviour (O5), TDX events per RTMR (O6), key broker defaults (O7). Only if bare metal becomes a target.
 - GCP and Azure SDK clients against real endpoints (N9). Only if those platforms are built.
 

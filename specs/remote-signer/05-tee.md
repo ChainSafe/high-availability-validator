@@ -63,7 +63,7 @@ Later, all without a forwarder (native network; `listen` / `dial` as `none`):
 | Azure confidential containers | SNP report → Azure Attestation token | Key Vault Secure Key Release |
 | Bare metal SEV-SNP / TDX | Raw report / quote | Self-hosted key broker |
 
-Not verified against provider docs. Each = one `TeePlatform` + one `KeyRelease`.
+Each = one `TeePlatform` + one `KeyRelease`. Researched in [05b](./05b-tee-gcp.md) (GCP: the release rule cannot be locked against the operator's cloud administrators) and [05c](./05c-tee-azure.md) (Azure: the key is exported into the TEE, not used by an attested decrypt). Bare metal: not verified. Corrections these imply for this document are listed in [TODO](./TODO.md).
 
 ## Forwarder (Nitro, mock)
 

@@ -183,7 +183,7 @@ Not measured by us / trusted instead: Microsoft's utility VM (kernel, guest agen
 
 ### AKS confidential containers
 
-Preview retired: closed March 2026; `KataCcIsolation` node pools cannot be created (search result of Azure notice AZ502044; the AKS overview page still describes the preview) [S29]. **Not a target.**
+Still a preview. A search result reported a retirement (Azure notice AZ502044, closed March 2026); the AKS overview page (dated 2026-09-17, re-read 2026-11-18) carries no retirement notice, so the retirement is **unconfirmed** [S29]. **Not a target** either way: preview only.
 
 ### Confidential VM
 
@@ -364,7 +364,7 @@ Fallback if step 2 proves unstable: build the root filesystem with Nix (`monzo/a
 | O1 | Is `linuxkit` ramdisk output deterministic for a fixed Docker image? | Only matters if `nitro-cli build-enclave` is used. Run it twice on Linux. |
 | O2 | BuildKit double build of our real image gives one digest (Docker daemon was not running here; no build was executed) | CI job, section 6 |
 | O3 | Confidential Space: `allow_cmd_override` true or false; exact env allowlist | Decide with 06 `LaunchConfig` |
-| O4 | Confidential Space on TDX: are container claims bound to hardware RTMRs or only to Google's vTPM? | Google docs / go-tpm-tools launcher source |
+| O4 | Confidential Space on TDX: are container claims bound to hardware RTMRs or only to Google's vTPM? | Answered in [05b](../remote-signer/05b-tee-gcp.md): on TDX the launcher extends container events into RTMR[3]; on SEV the only root is Google's vTPM |
 | O5 | SNP firmware behaviour when the ID block digest ≠ launch digest; exact `PAGE_INFO` layout from the AMD ABI spec (56860) | Read the AMD PDF |
 | O6 | TDX: exact events per RTMR for the chosen firmware + boot path | Replay an event log on hardware |
 | O7 | Trustee behaviour with no reference values; policy language | Trustee source |

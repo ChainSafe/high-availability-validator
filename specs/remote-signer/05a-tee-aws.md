@@ -267,7 +267,21 @@ Implementation notes:
 | Never PCR8 alone | It authorises every image the signing key ever signs |
 | No other principal has `kms:Decrypt` | 04 |
 | Upgrade | List old and new values for each key (values are OR, keys are AND); remove the old after every signer has restarted |
-| Whoever can `kms:PutKeyPolicy` can remove the condition | Part of the trust base |
+| Whoever can `kms:PutKeyPolicy` or `kms:CreateGrant` can release the key without the condition | Part of the trust base, unless the policy is locked (below) |
+
+### Locking the policy
+
+| Fact | Source |
+| --- | --- |
+| "an AWS KMS key policy does not automatically give permission to the account or any of its identities" | [A17] |
+| The default statement (`kms:*` to the account root) lets IAM policies grant access. Without it, "IAM policies that allow access to the key are ineffective". | [A17] |
+| Key administrators "can give themselves and others AWS KMS permissions not specified in this policy" | [A17] |
+| KMS rejects a policy that locks out the caller unless `BypassPolicyLockoutSafetyCheck` is set. With no principal able to manage it, "the key becomes unmanageable and you must contact AWS Support to regain access". | [A17] |
+
+- Locked policy: no account-root statement, and no principal with `kms:PutKeyPolicy`, `kms:CreateGrant` or key deletion. Then the operator's own administrators cannot change who gets the key. AWS Support remains in the trust base.
+- Cost: the measurements can never be updated. Every release needs a new KMS key and new bundles.
+- Lido tee-signer reads its key policy at start and refuses mainnet with a changeable one [A16].
+- Without a lock, Nitro gives the same guarantee as GCP ([05b](./05b-tee-gcp.md)): the TEE does not protect against the operator's cloud administrators. Decision D-m.
 
 ## Credentials
 
@@ -395,6 +409,7 @@ Fetched 2026-11-18.
 | A13 | aws/aws-nitro-enclaves-nsm-api @ `5378eca` `src/api/mod.rs` |
 | A14 | aws/aws-nitro-enclaves-sdk-c @ `f2dbc3fb1ab9` `source/cms.c` |
 | A15 | nodejs/node `v24.x` `BUILDING.md`, platform list |
+| A17 | AWS KMS, Default key policy — https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html |
 | A16 | lidofinance/tee-signer @ `5f968db`: `platform-aws/deploy/{README.md,parent-run.sh,signer-runner.service,enclave/Dockerfile,kms-key-policy.json.tmpl}`, `platform-aws/nitro/cms.go`, `scripts/{nitro-eif.sh,kms-policy.sh}` |
 
 Research documents: [network I/O through `TeePlatform`](../research/network-io-through-tee.md), [image measurement](../research/image-measurement.md).
