@@ -1,0 +1,31 @@
+# Override to build from an image already on the machine, e.g. --build-arg NODE_IMAGE=node:24
+ARG NODE_IMAGE=node:24-slim
+
+FROM ${NODE_IMAGE} AS build_src
+WORKDIR /usr/app
+
+COPY . .
+
+ENV CI=true
+RUN npm install -g corepack@0.36.0 && corepack enable && corepack prepare --activate && \
+  pnpm install --frozen-lockfile && \
+  pnpm build && \
+  pnpm clean:nm && \
+  pnpm install --frozen-lockfile --prod
+
+# Copy built src + node_modules to a new layer to prune unnecessary fs
+FROM ${NODE_IMAGE} AS remote-signer
+WORKDIR /usr/app
+COPY --from=build_src /usr/app .
+
+ENTRYPOINT ["node", "./packages/remote-signer/bin/remote-signer.js"]
+
+# Drop-in for the Web3Signer image in kurtosis' ethereum-package: the entrypoint translates the
+# Web3Signer command line the package passes into `remote-signer start` flags. Testing only.
+FROM remote-signer AS kurtosis
+COPY kurtosis/entrypoint.sh /usr/local/bin/kurtosis-entrypoint
+RUN chmod +x /usr/local/bin/kurtosis-entrypoint
+ENTRYPOINT ["/usr/local/bin/kurtosis-entrypoint"]
+
+# The default target is the plain signer
+FROM remote-signer

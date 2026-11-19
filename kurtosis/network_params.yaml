@@ -1,0 +1,18 @@
+# Local devnet with every validator key held by the ChainSafe remote signer.
+#
+#   docker build --target kurtosis -t chainsafe/remote-signer:kurtosis .
+#   kurtosis run --enclave ha-signer github.com/ethpandaops/ethereum-package --args-file kurtosis/network_params.yaml
+#
+# See kurtosis/README.md.
+participants:
+  - el_type: geth
+    cl_type: lodestar
+    vc_type: lodestar
+    use_separate_vc: true
+    use_remote_signer: true
+    remote_signer_type: web3signer
+    remote_signer_image: chainsafe/remote-signer:kurtosis
+    count: 2
+network_params:
+  seconds_per_slot: 6
+additional_services: []
