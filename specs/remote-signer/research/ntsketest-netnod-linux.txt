@@ -1,0 +1,5 @@
+[ke] PASS: next-proto=NTPv4 aead=15 cookies=8
+time=2026-11-19T03:23:31.565Z level=DEBUG msg="[ntp] dialed" local=172.17.0.3:53649 remote=194.58.204.196:4123
+time=2026-11-19T03:23:31.565Z level=DEBUG msg="[ntp] request built" bytes=228 aead=15 cookie_len=100
+time=2026-11-19T03:23:31.565Z level=DEBUG msg="[ntp] request sent" bytes=228
+time=2026-11-19T03:23:31.741Z level=DEBUG msg="[ntp] response received" bytes=228

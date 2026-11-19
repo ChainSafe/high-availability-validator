@@ -1,8 +1,20 @@
+export {
+  type AuthenticatedTimeExchange,
+  type Clock,
+  QuorumClock,
+  type QuorumClockOptions,
+  SystemClock,
+  type TimeInterval,
+  type TimeSample,
+  type TimeSource,
+  timeSampleFromExchange,
+} from "@lodestar/clock";
+export {StoreClock, type StoreClockOptions} from "./clock.js";
 export * from "./constants.js";
 export type {IHistoryStore} from "./historyStore/interface.js";
 export {MemoryHistoryStore} from "./historyStore/stores/memory.js";
 export type {SignerCounter, SignerGauge, SignerHistogram, SignerMetrics} from "./metrics.js";
-export {Signer, type SignerInternalOptions, type SignerOptions} from "./signer.js";
+export {Signer, type SignerOptions} from "./signer.js";
 export type {
   AttestationEntry,
   AttestationLowerBound,

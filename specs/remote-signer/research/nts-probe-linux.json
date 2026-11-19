@@ -1,0 +1,48 @@
+{
+  "assumedCounterDriftPpm": 500,
+  "observedAtLocalUtc": "2026-11-19T03:12:40.974299346Z",
+  "samples": [
+    {
+      "authenticated": false,
+      "error": "NTS UDP: read udp4 172.17.0.3:42463-\u003e162.159.200.1:123: i/o timeout",
+      "host": "time.cloudflare.com"
+    },
+    {
+      "authenticated": false,
+      "error": "NTS UDP: read udp4 172.17.0.3:60703-\u003e192.53.103.108:123: i/o timeout",
+      "host": "ptbtime1.ptb.de"
+    },
+    {
+      "authenticated": true,
+      "earliestMs": 1795057955873,
+      "host": "nts.netnod.se",
+      "latestMs": 1795057956064,
+      "ntpPort": 4123,
+      "ntpServer": "194.58.204.197",
+      "offsetFromLocalReceiptMs": -384.281982421875,
+      "radiusMs": 95.5,
+      "receivedMonotonicMs": 1096.461417,
+      "rootDelayMs": 0,
+      "rootDispersionMs": 0,
+      "rttMs": 189.914875,
+      "stratum": 1,
+      "transmitUnixMs": 1795057955873.9417
+    },
+    {
+      "authenticated": false,
+      "error": "NTS-KE: ntske: dial \"178.189.127.148:4460\": EOF",
+      "host": "bevtime1.metrologie.at"
+    },
+    {
+      "authenticated": false,
+      "error": "NTS UDP: read udp4 172.17.0.3:56144-\u003e200.160.7.186:123: i/o timeout",
+      "host": "a.st1.ntp.br"
+    },
+    {
+      "authenticated": false,
+      "error": "NTS UDP: read udp4 172.17.0.3:44397-\u003e129.134.26.123:123: i/o timeout",
+      "host": "nts.meta.com"
+    }
+  ],
+  "scope": "authenticated NTS over IPv4; conditional bounds, not calibrated UTC accuracy"
+}

@@ -1,0 +1,23 @@
+{
+  "scope": "Separate clock package and synchronous signer integration; no calibrated UTC or TEE hardware claim",
+  "sourceCommit": "ab17287cb77907501f1c8c61d28fabd90c9c160d",
+  "platform": "linux/arm64",
+  "node": "24.22.1",
+  "pnpm": "11.0.0",
+  "dependencyImage": "sha256:5230bb71d348320d1531610d8717705f392aec7d4da7078df2bccd694d8d1100",
+  "initialValidationImage": "sha256:4904bb58f39bbb92ea244efc439baf68088b9afda41e1a257ba46e84e3a086cd",
+  "finalValidationImage": "sha256:235c6f64d4670fbd770694e12b352b3975ed6b8699069dc9f123acce38bb049b",
+  "recipe": "clock-package-validation.Dockerfile",
+  "validationLog": "clock-package-linux-validation.txt",
+  "unitTests": {"passed": 463, "files": 26},
+  "initialCommands": ["pnpm test:unit --reporter=dot", "pnpm check-types", "pnpm lint"],
+  "completionCommands": ["pnpm lint", "pnpm build", "pnpm check-build"],
+  "notes": [
+    "All executable source and tests match sourceCommit. The final image also includes formatting of the clock package README recorded in the following documentation commit.",
+    "The initial run passed tests and types, then lint found two Markdown table formatting errors. The final image changes only README formatting; lint, build and imports passed without repeating unchanged tests.",
+    "Existing Linux dependencies were reused; no new external dependencies were installed. pnpm checked the updated workspace lockfile offline with --frozen-lockfile --lockfile-only --ignore-scripts.",
+    "The workspace-only dependency was linked inside the image; pnpm_config_verify_deps_before_run=false prevents automatic reinstallation before scripts.",
+    "Image IDs identify local images, not published registry manifests. The clean research recipe was updated but not rebuilt from scratch.",
+    "Live NTS results and platform qualification limits remain those in 08-clock.md and the earlier validation records. These unit tests do not measure absolute UTC accuracy."
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "observedAtLocalUtc": "2026-11-19T02:08:15.229Z",
+  "node": "v24.22.0",
+  "platform": "linux",
+  "arch": "arm64",
+  "addressFamily": "IPv4",
+  "scope": "HTTPS diagnostics and NTS-KE only; no authenticated NTP accuracy measurement",
+  "https": [
+    {
+      "ok": true,
+      "host": "www.cloudflare.com",
+      "status": 200,
+      "date": "Thu, 19 Nov 2026 02:08:13 GMT",
+      "age": null,
+      "cacheControl": "no-store",
+      "rttMs": 2475.819126,
+      "offsetFromLocalMidpointMs": -220.90966796875,
+      "localWallChangeMs": 0.18087400000013076
+    },
+    {
+      "ok": true,
+      "host": "www.google.com",
+      "status": 204,
+      "date": "Thu, 19 Nov 2026 02:08:14 GMT",
+      "age": null,
+      "cacheControl": null,
+      "rttMs": 3088.5079180000002,
+      "offsetFromLocalMidpointMs": 464.74609375,
+      "localWallChangeMs": 0.49208199999975477
+    },
+    {
+      "ok": true,
+      "host": "www.ptb.de",
+      "status": 301,
+      "date": "Thu, 19 Nov 2026 02:08:13 GMT",
+      "age": null,
+      "cacheControl": null,
+      "rttMs": 3000.2605430000003,
+      "offsetFromLocalMidpointMs": -492.13037109375,
+      "localWallChangeMs": -0.26054300000032526
+    },
+    {
+      "ok": true,
+      "host": "sts.us-east-1.amazonaws.com",
+      "status": 302,
+      "date": "Thu, 19 Nov 2026 02:08:13 GMT",
+      "age": null,
+      "cacheControl": null,
+      "rttMs": 2609.361001,
+      "offsetFromLocalMidpointMs": -297.680419921875,
+      "localWallChangeMs": -0.36100100000021484
+    }
+  ],
+  "ntsKe": [
+    {
+      "ok": true,
+      "host": "time.cloudflare.com",
+      "protocol": 0,
+      "aead": 15,
+      "cookieCount": 8,
+      "ntpServer": "time.cloudflare.com",
+      "ntpPort": 123,
+      "tls": "TLSv1.3",
+      "elapsedMs": 1964.873917
+    },
+    {
+      "ok": true,
+      "host": "ptbtime1.ptb.de",
+      "protocol": 0,
+      "aead": 15,
+      "cookieCount": 8,
+      "ntpServer": "ptbtime1.ptb.de",
+      "ntpPort": 123,
+      "tls": "TLSv1.3",
+      "elapsedMs": 2994.052585
+    },
+    {
+      "ok": true,
+      "host": "nts.netnod.se",
+      "protocol": 0,
+      "aead": 15,
+      "cookieCount": 8,
+      "ntpServer": "194.58.205.196",
+      "ntpPort": 4123,
+      "tls": "TLSv1.3",
+      "elapsedMs": 3232.888209
+    },
+    {
+      "ok": false,
+      "endpoint": "bevtime1.metrologie.at",
+      "error": "Client network socket disconnected before secure TLS connection was established"
+    },
+    {
+      "ok": true,
+      "host": "a.st1.ntp.br",
+      "protocol": 0,
+      "aead": 15,
+      "cookieCount": 8,
+      "ntpServer": "a.st1.ntp.br",
+      "ntpPort": 123,
+      "tls": "TLSv1.3",
+      "elapsedMs": 3003.051668
+    },
+    {
+      "ok": true,
+      "host": "nts.meta.com",
+      "protocol": 0,
+      "aead": 15,
+      "cookieCount": 8,
+      "ntpServer": "time.meta.com",
+      "ntpPort": 123,
+      "tls": "TLSv1.3",
+      "elapsedMs": 2317.770626
+    }
+  ]
+}

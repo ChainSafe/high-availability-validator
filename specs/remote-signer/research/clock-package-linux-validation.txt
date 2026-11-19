@@ -1,0 +1,195 @@
+Clock package Linux validation
+See clock-package-validation-environment.json for source/image revisions.
+
+Initial full run: tests and types passed; lint found Markdown formatting errors.
+$ vitest run --project unit --project unit-minimal --reporter=dot
+[MIXED_EXPORTS] Entry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[MIXED_EXPORTS] Entry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+[MIXED_EXPORTS] Entry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[MIXED_EXPORTS] Entry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+[MIXED_EXPORTS] Entry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /work
+
+···············································································································································································································································································································································································································································································
+
+ Test Files  26 passed (26)
+      Tests  463 passed (463)
+   Start at  05:09:57
+   Duration  767ms (transform 2.30s, setup 1.12s, import 3.62s, tests 683ms, environment 2ms)
+
+$ pnpm -r check-types
+Scope: 4 of 5 workspace projects
+packages/clock check-types$ tsc
+packages/ha-validator check-types$ tsc
+packages/remote-signer check-types$ tsc
+packages/remote-signer check-types: Done
+packages/ha-validator check-types: Done
+packages/clock check-types: Done
+packages/signer check-types$ tsc
+packages/signer check-types: Done
+$ biome check
+/work/node_modules/.pnpm/@chainsafe+biomejs-config@1.0.0_@biomejs+biome@2.6.6/node_modules/@chainsafe/biomejs-config/src/index.jsonc:87:13 deserialize  DEPRECATED  ━━━━━━━━━━
+
+  i The use of the recommended field has been deprecated, and will removed in the next major version of Biome. Use preset instead.
+
+    85 │     }
+    86 │   },
+  > 87 │   "linter": {
+       │             ^
+  > 88 │     "enabled": true,
+  > 89 │     "rules": {
+  > 90 │       "recommended": true
+  > 91 │     }
+  > 92 │   },
+       │   ^
+    93 │   "root": false,
+    94 │   "vcs": {
+
+  i Migrate the configuration with the proper command
+
+  $ biome migrate
+
+
+packages/clock/README.md format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+
+    43 43 │   ## Defaults and operational behavior
+    44 44 │
+    45    │ - |·Setting·|·Default·|
+    46    │ - |·---·|·---·|
+    47    │ - |·Faulty·operators·allowed·|·1·|
+    48    │ - |·Minimum·usable·operators·|·4·|
+    49    │ - |·Maximum·midpoint·error·|·1000·ms·|
+    50    │ - |·Maximum·original·sample·age·|·128·s·|
+    51    │ - |·Successful-round·polling·delay·|·64·s·|
+    52    │ - |·Failed-round·retry·delay·|·1·s·|
+    53    │ - |·Additional·delay·jitter·|·0–10%·|
+    54    │ - |·Adapter·deadline·|·2·s·|
+       45 │ + |·Setting························|·Default·|
+       46 │ + |·------------------------------·|·-------·|
+       47 │ + |·Faulty·operators·allowed·······|·1·······|
+       48 │ + |·Minimum·usable·operators·······|·4·······|
+       49 │ + |·Maximum·midpoint·error·········|·1000·ms·|
+       50 │ + |·Maximum·original·sample·age····|·128·s···|
+       51 │ + |·Successful-round·polling·delay·|·64·s····|
+       52 │ + |·Failed-round·retry·delay·······|·1·s·····|
+       53 │ + |·Additional·delay·jitter········|·0–10%···|
+       54 │ + |·Adapter·deadline···············|·2·s·····|
+    55 55 │
+    56 56 │   ...t-loop timer does not silently admit a late reply.
+
+
+packages/signer/README.md format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+
+    30 30 │   ## Components
+    31 31 │
+    32    │ - |·Module················|·Content············································································································································|
+    33    │ - |·---------------------·|·--------------------------------------------------------------------------------------------------------------------------------------------------·|
+    34    │ - |·`signer.ts`···········|·`Signer`:·lifecycle,·keys,·the·five·signing·flows,·`attested`······················································································|
+    35    │ - |·`slashingProtection/`·|·Record·codec,·block·/·attestation·rules,·compare-and-swap·`SlashingProtection`·····································································|
+    36    │ - |·`historyStore/`·······|·`IHistoryStore`·interface,·`HistoryStore`·(buffered·EIP-3076·signing·history),·segment·naming,·retention·prune;·backends·in·`historyStore/stores/`·|
+    37    │ - |·`clock.ts`············|·Ethereum·slot·timing·and·the·compatibility·`StoreClock`···························································································|
+    38    │ - |·[`@lodestar/clock`](../clock/README.md)·|·Independent·clock·package:·synchronous·reads,·background·synchronization,·quorum·and·uncertainty·accounting······························|
+    39    │ - |·`signing/`············|·Slot·guards,·fork·range,·domain·/·signing·root·helpers·····························································································|
+    40    │ - |·`slashingStore/`······|·`ISlashingStore`·interface,·`initSlashingStore`,·timeout·wrapper;·backends·in·`slashingStore/stores/`··············································|
+       32 │ + |·Module··································|·Content············································································································································|
+       33 │ + |·---------------------------------------·|·--------------------------------------------------------------------------------------------------------------------------------------------------·|
+       34 │ + |·`signer.ts`·····························|·`Signer`:·lifecycle,·keys,·the·five·signing·flows,·`attested`······················································································|
+       35 │ + |·`slashingProtection/`···················|·Record·codec,·block·/·attestation·rules,·compare-and-swap·`SlashingProtection`·····································································|
+       36 │ + |·`historyStore/`·························|·`IHistoryStore`·interface,·`HistoryStore`·(buffered·EIP-3076·signing·history),·segment·naming,·retention·prune;·backends·in·`historyStore/stores/`·|
+       37 │ + |·`clock.ts`······························|·Ethereum·slot·timing·and·the·compatibility·`StoreClock`····························································································|
+       38 │ + |·[`@lodestar/clock`](../clock/README.md)·|·Independent·clock·package:·synchronous·reads,·background·synchronization,·quorum·and·uncertainty·accounting········································|
+       39 │ + |·`signing/`······························|·Slot·guards,·fork·range,·domain·/·signing·root·helpers·····························································································|
+       40 │ + |·`slashingStore/`························|·`ISlashingStore`·interface,·`initSlashingStore`,·timeout·wrapper;·backends·in·`slashingStore/stores/`··············································|
+    41 41 │
+    42 42 │   All errors are `SignerError` with a `SignerErrorCode`.
+
+
+Checked 76 files in 97ms. No fixes applied.
+Found 2 errors.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while running checks.
+
+
+ ELIFECYCLE  Command failed with exit code 1.
+
+After formatting the two READMEs: lint, builds and package imports passed.
+$ biome check
+/work/node_modules/.pnpm/@chainsafe+biomejs-config@1.0.0_@biomejs+biome@2.6.6/node_modules/@chainsafe/biomejs-config/src/index.jsonc:87:13 deserialize  DEPRECATED  ━━━━━━━━━━
+
+  i The use of the recommended field has been deprecated, and will removed in the next major version of Biome. Use preset instead.
+
+    85 │     }
+    86 │   },
+  > 87 │   "linter": {
+       │             ^
+  > 88 │     "enabled": true,
+  > 89 │     "rules": {
+  > 90 │       "recommended": true
+  > 91 │     }
+  > 92 │   },
+       │   ^
+    93 │   "root": false,
+    94 │   "vcs": {
+
+  i Migrate the configuration with the proper command
+
+  $ biome migrate
+
+
+Checked 76 files in 161ms. No fixes applied.
+$ pnpm -r build
+Scope: 4 of 5 workspace projects
+packages/clock build$ tsc -p tsconfig.build.json
+packages/ha-validator build$ tsc -p tsconfig.build.json
+packages/remote-signer build$ tsc -p tsconfig.build.json
+packages/ha-validator build: Done
+packages/clock build: Done
+packages/remote-signer build: Done
+packages/signer build$ tsc -p tsconfig.build.json
+packages/signer build: Done
+$ pnpm -r check-build
+Scope: 4 of 5 workspace projects
+packages/clock check-build$ node -e "(async function() { await import('./lib/index.js') })()"
+packages/ha-validator check-build$ node -e "(async function() { await import('./lib/index.js') })()"
+packages/remote-signer check-build$ node -e "(async function() { await import('./lib/index.js') })()"
+packages/clock check-build: Done
+packages/ha-validator check-build: Done
+packages/remote-signer check-build: Done
+packages/signer check-build$ node -e "(async function() { await import('./lib/index.js') })()"
+packages/signer check-build: Done

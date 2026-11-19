@@ -60,6 +60,8 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
 
+  packages/clock: {}
+
   packages/ha-validator: {}
 
   packages/remote-signer:
@@ -82,6 +84,9 @@ importers:
       '@chainsafe/ssz':
         specifier: ^1.8.1
         version: 1.9.0
+      '@lodestar/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@lodestar/config':
         specifier: 'catalog:'
         version: 1.50.1

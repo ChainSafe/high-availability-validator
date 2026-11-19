@@ -1,10 +1,13 @@
-import {describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
-import {SlotTime, StoreClock} from "../../src/clock.js";
-import {TIME_SAMPLE_MAX_AGE_MS} from "../../src/constants.js";
-import {SignerError, SignerErrorCode} from "../../src/util/errors.js";
+import {SlotTime, StoreClock, StoreClockOptions} from "../../src/clock.js";
+import {META_KEY, TIME_SAMPLE_MAX_AGE_MS} from "../../src/constants.js";
+import {encodeMetaRecord} from "../../src/slashingProtection/records.js";
+import {ISlashingStore, StoreRead} from "../../src/slashingStore/interface.js";
+import {SignerErrorCode} from "../../src/util/errors.js";
 import {deferred} from "../utils/defer.js";
 import {getMockLogger} from "../utils/logger.js";
+import {root} from "../utils/roots.js";
 
 describe("SlotTime", () => {
   const st = new SlotTime(1000, {SLOT_DURATION_MS: 12_000});
@@ -29,98 +32,208 @@ describe("SlotTime", () => {
 });
 
 describe("StoreClock", () => {
-  function setup(refresh: () => Promise<void> = async () => {}) {
+  const clocks: StoreClock[] = [];
+  afterEach(async () => {
+    await Promise.all(clocks.splice(0).map((clock) => clock.close()));
+    vi.useRealTimers();
+  });
+  const GVR = root(1);
+  const metaRecord = (gvr = GVR): StoreRead["record"] => ({
+    value: encodeMetaRecord({version: 1, genesisValidatorsRoot: gvr}),
+    version: "1",
+  });
+
+  function setup(opts: Partial<StoreClockOptions> = {}) {
     let mono = 0;
-    const clock = new StoreClock({logger: getMockLogger(), refresh: vi.fn(refresh), monotonicNowMs: () => mono});
+    let serverTimeMs = 0;
+    const get = vi.fn(async (_key: string): Promise<StoreRead> => ({record: metaRecord(), serverTimeMs}));
+    const store: ISlashingStore = {get, put: async () => null};
+    const clock = new StoreClock({
+      store,
+      genesisValidatorsRoot: GVR,
+      logger: getMockLogger(),
+      monotonicNowMs: () => mono,
+      ...opts,
+    });
+    clocks.push(clock);
     return {
       clock,
-      advance: (ms: number) => {
-        mono += ms;
+      get,
+      setMono: (ms: number) => {
+        mono = ms;
+      },
+      setServerTimeMs: (ms: number) => {
+        serverTimeMs = ms;
       },
     };
   }
 
   it("estimates now as sample + monotonic elapsed", async () => {
-    const {clock, advance} = setup();
+    const {clock, get, setMono} = setup();
     expect(clock.estimateNowMs()).toBeNull();
-    clock.recordSample(5000);
-    advance(250);
+    clock.onStoreTime(5000);
+    setMono(250);
     expect(clock.estimateNowMs()).toBe(5250);
-    await expect(clock.nowMs()).resolves.toBe(5250);
+    expect(clock.nowMs()).toBe(5250);
+    expect(get).not.toHaveBeenCalled();
   });
 
   it("uses the sample without refresh up to exactly the max age", async () => {
-    const refresh = vi.fn(async () => {});
-    let mono = 0;
-    const clock = new StoreClock({logger: getMockLogger(), refresh, monotonicNowMs: () => mono});
-    clock.recordSample(1000);
-    mono = TIME_SAMPLE_MAX_AGE_MS;
-    await expect(clock.nowMs()).resolves.toBe(1000 + TIME_SAMPLE_MAX_AGE_MS);
-    expect(refresh).not.toHaveBeenCalled();
+    const {clock, get, setMono} = setup();
+    clock.onStoreTime(1000);
+    setMono(TIME_SAMPLE_MAX_AGE_MS);
+    expect(clock.nowMs()).toBe(1000 + TIME_SAMPLE_MAX_AGE_MS);
+    expect(get).not.toHaveBeenCalled();
   });
 
-  it("refreshes a sample older than the max age", async () => {
-    let mono = 0;
-    let clock: StoreClock | null = null;
-    const refresh = vi.fn(async () => {
-      clock?.recordSample(99_000);
-    });
-    clock = new StoreClock({logger: getMockLogger(), refresh, monotonicNowMs: () => mono});
-    clock.recordSample(1000);
-    mono = TIME_SAMPLE_MAX_AGE_MS + 1;
-    await expect(clock.nowMs()).resolves.toBe(99_000);
-    expect(refresh).toHaveBeenCalledTimes(1);
+  it("refuses an expired read synchronously until explicitly refreshed outside signing", async () => {
+    const {clock, get, setMono, setServerTimeMs} = setup();
+    clock.onStoreTime(1000);
+    setMono(TIME_SAMPLE_MAX_AGE_MS + 1);
+    setServerTimeMs(99_000);
+    expect(() => clock.nowMs()).toThrow("not fresh");
+    expect(get).not.toHaveBeenCalled();
+    await clock.refresh();
+    expect(clock.nowMs()).toBe(99_000);
+    expect(get.mock.calls).toEqual([[META_KEY]]);
   });
 
-  it("refreshes when there is no sample", async () => {
-    let clock: StoreClock | null = null;
-    const refresh = vi.fn(async () => {
-      clock?.recordSample(7);
-    });
-    clock = new StoreClock({logger: getMockLogger(), refresh, monotonicNowMs: () => 0});
-    await expect(clock.nowMs()).resolves.toBe(7);
+  it("startup establishes time when there is no sample", async () => {
+    const {clock, setServerTimeMs} = setup();
+    setServerTimeMs(7);
+    await clock.start();
+    expect(clock.nowMs()).toBe(7);
   });
 
-  it("refresh failure → STORE_UNAVAILABLE", async () => {
-    const clock = new StoreClock({
-      logger: getMockLogger(),
-      refresh: async () => {
-        throw Error("down");
-      },
-      monotonicNowMs: () => 0,
-    });
-    await expect(clock.nowMs()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+  it("store failure → STORE_UNAVAILABLE", async () => {
+    const {clock, get} = setup();
+    get.mockRejectedValue(Error("down"));
+    await expect(clock.refresh()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
   });
 
-  it("refresh failure keeps a SignerError STORE_UNAVAILABLE as is", async () => {
-    const err = new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "meta mismatch");
-    const clock = new StoreClock({
-      logger: getMockLogger(),
-      refresh: async () => {
-        throw err;
-      },
-      monotonicNowMs: () => 0,
-    });
-    await expect(clock.nowMs()).rejects.toBe(err);
+  it("store timeout → STORE_UNAVAILABLE", async () => {
+    const {clock, get} = setup({storeTimeoutMs: 10});
+    get.mockReturnValue(new Promise(() => {}));
+    await expect(clock.refresh()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
   });
 
-  it("refresh that records no sample → STORE_UNAVAILABLE", async () => {
-    const clock = new StoreClock({logger: getMockLogger(), refresh: async () => {}, monotonicNowMs: () => 0});
-    await expect(clock.nowMs()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+  it("invalid server time → STORE_UNAVAILABLE", async () => {
+    const {clock, get} = setup();
+    get.mockResolvedValue({record: metaRecord(), serverTimeMs: Number.NaN});
+    await expect(clock.refresh()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+  });
+
+  it("meta absent or for another network → STORE_UNAVAILABLE", async () => {
+    for (const record of [null, metaRecord(root(2))]) {
+      const {clock, get} = setup();
+      get.mockResolvedValueOnce({record, serverTimeMs: 1});
+      await expect(clock.refresh()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+    }
+  });
+
+  it("unparseable meta → STORE_CORRUPTED", async () => {
+    const {clock, get} = setup();
+    get.mockResolvedValueOnce({record: {value: new Uint8Array([1]), version: "1"}, serverTimeMs: 1});
+    await expect(clock.refresh()).rejects.toMatchObject({code: SignerErrorCode.STORE_CORRUPTED});
+  });
+
+  it("never publishes a sample from a failed meta refresh", async () => {
+    for (const record of [null, metaRecord(root(2)), {value: new Uint8Array([1]), version: "1"}]) {
+      const {clock, get} = setup();
+      get.mockResolvedValue({record, serverTimeMs: 999_000});
+      await expect(clock.refresh()).rejects.toBeDefined();
+      expect(clock.estimateNowMs()).toBeNull();
+      await expect(clock.refresh()).rejects.toBeDefined();
+      expect(get).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it.each([Number.NaN, Infinity, -1])("invalid counter %s invalidates the cached sample", async (counter) => {
+    const {clock, get, setMono} = setup();
+    clock.onStoreTime(5000);
+    setMono(counter);
+    expect(clock.estimateNowMs()).toBeNull();
+    get.mockRejectedValue(Error("down"));
+    await expect(clock.refresh()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+  });
+
+  it.each([Number.NaN, Infinity, -1])("rejects an invalid sample age %s", (maxSampleAgeMs) => {
+    expect(() => setup({maxSampleAgeMs})).toThrow("maxSampleAgeMs");
+  });
+
+  it("a failed refresh does not block the next one", async () => {
+    const {clock, get, setServerTimeMs} = setup();
+    get.mockRejectedValueOnce(Error("down"));
+    await expect(clock.refresh()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+    setServerTimeMs(42);
+    await clock.refresh();
+    expect(clock.nowMs()).toBe(42);
   });
 
   it("concurrent callers share one refresh", async () => {
-    const gate = deferred<void>();
-    let clock: StoreClock | null = null;
-    const refresh = vi.fn(async () => {
-      await gate.promise;
-      clock?.recordSample(1);
-    });
-    clock = new StoreClock({logger: getMockLogger(), refresh, monotonicNowMs: () => 0});
-    const p1 = clock.nowMs();
-    const p2 = clock.nowMs();
-    gate.resolve();
-    await expect(Promise.all([p1, p2])).resolves.toEqual([1, 1]);
-    expect(refresh).toHaveBeenCalledTimes(1);
+    const {clock, get} = setup();
+    const gate = deferred<StoreRead>();
+    get.mockReturnValue(gate.promise);
+    const p1 = clock.refresh();
+    const p2 = clock.refresh();
+    gate.resolve({record: metaRecord(), serverTimeMs: 1});
+    await Promise.all([p1, p2]);
+    expect(clock.nowMs()).toBe(1);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects synchronous mode without a trusted elapsed counter", () => {
+    expect(() => setup({trustElapsed: false})).toThrow("trusted elapsed counter");
+  });
+
+  it("polls in the background, fails closed on failed refresh and recovers without a signing read", async () => {
+    vi.useFakeTimers();
+    const {clock, get, setServerTimeMs, setMono} = setup({refreshIntervalMs: 1000});
+    await clock.start();
+    setServerTimeMs(10_000);
+    setMono(1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(clock.nowMs()).toBe(10_000);
+    get.mockRejectedValueOnce(Error("offline"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(() => clock.nowMs()).toThrow();
+    clock.onStoreTime(99_000); // Another store read cannot conceal failed metadata validation.
+    expect(() => clock.nowMs()).toThrow();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(clock.nowMs()).toBe(10_000);
+    await clock.close();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(() => clock.nowMs()).toThrow("closed");
+    await expect(clock.start()).rejects.toThrow("closed");
+  });
+
+  it("does not overlap an underlying store operation after its wrapper times out", async () => {
+    vi.useFakeTimers();
+    const {clock, get} = setup({storeTimeoutMs: 10});
+    const gate = deferred<StoreRead>();
+    get.mockReturnValue(gate.promise);
+    const first = expect(clock.refresh()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+    await vi.advanceTimersByTimeAsync(10);
+    await first;
+    await expect(clock.refresh()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+    expect(get).toHaveBeenCalledTimes(1);
+    gate.resolve({record: metaRecord(), serverTimeMs: 99_000});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(clock.estimateNowMs()).toBeNull();
+  });
+
+  it("shutdown ignores an outstanding store reply and clears background polling", async () => {
+    vi.useFakeTimers();
+    const {clock, get} = setup({storeTimeoutMs: 10});
+    const gate = deferred<StoreRead>();
+    get.mockReturnValue(gate.promise);
+    const start = expect(clock.start()).rejects.toBeDefined();
+    await vi.advanceTimersByTimeAsync(0);
+    const closing = clock.close();
+    gate.resolve({record: metaRecord(), serverTimeMs: 99_000});
+    await closing;
+    await start;
+    expect(clock.estimateNowMs()).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -2,7 +2,7 @@
 
 Ethereum consensus signer library with slashing protection.
 
-`Signer` signs every validator message type and enforces slashing protection against an `ISlashingStore` it is given. It performs no I/O except through the injected stores. Obtaining secrets, connecting stores, TEEs and high availability are application concerns.
+`Signer` signs every validator message type and enforces slashing protection against an `ISlashingStore` it is given. Signing performs I/O through the injected stores; clock reads are synchronous and never query time sources. Obtaining secrets, connecting stores, synchronizing an injected clock, TEEs and high availability are application concerns.
 
 Spec: `specs/remote-signer/02-signer.md`, `03-slashing-store.md`, `03c-signing-history.md`.
 
@@ -29,16 +29,35 @@ await signer.close(); // the application closes the stores afterwards
 
 ## Components
 
-| Module                | Content                                                                                                                                            |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `signer.ts`           | `Signer`: lifecycle, keys, the five signing flows, `attested`                                                                                      |
-| `slashingProtection/` | Record codec, block / attestation rules, compare-and-swap `SlashingProtection`                                                                     |
-| `historyStore/`       | `IHistoryStore` interface, `HistoryStore` (buffered EIP-3076 signing history), segment naming, retention prune; backends in `historyStore/stores/` |
-| `clock.ts`            | Slot timing and the store-time clock used by slot guards                                                                                           |
-| `signing/`            | Slot guards, fork range, domain / signing root helpers                                                                                             |
-| `slashingStore/`      | `ISlashingStore` interface, `initSlashingStore`, timeout wrapper; backends in `slashingStore/stores/`                                              |
+| Module                                  | Content                                                                                                                                            |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signer.ts`                             | `Signer`: lifecycle, keys, the five signing flows, `attested`                                                                                      |
+| `slashingProtection/`                   | Record codec, block / attestation rules, compare-and-swap `SlashingProtection`                                                                     |
+| `historyStore/`                         | `IHistoryStore` interface, `HistoryStore` (buffered EIP-3076 signing history), segment naming, retention prune; backends in `historyStore/stores/` |
+| `clock.ts`                              | Ethereum slot timing and the compatibility `StoreClock`                                                                                            |
+| [`@lodestar/clock`](../clock/README.md) | Independent clock package: synchronous reads, background synchronization, quorum and uncertainty accounting                                        |
+| `signing/`                              | Slot guards, fork range, domain / signing root helpers                                                                                             |
+| `slashingStore/`                        | `ISlashingStore` interface, `initSlashingStore`, timeout wrapper; backends in `slashingStore/stores/`                                              |
 
 All errors are `SignerError` with a `SignerErrorCode`.
+
+## Bounded time
+
+`clock` is a required option and the signer's only time authority. The choice states who is trusted for time:
+
+| Platform                                     | Clock         | Time I/O                                                    |
+| -------------------------------------------- | ------------- | ----------------------------------------------------------- |
+| Trusted host (known operator and OS, no TEE) | `SystemClock` | None: reads the host wall clock                             |
+| Untrusted host (TEE)                         | `QuorumClock` | Background rounds to authenticated sources; never on a read |
+| Single-source compatibility                  | `StoreClock`  | Background `meta` read every 30 s; never on a read          |
+
+`SystemClock` needs no startup and makes no external calls; its zero-width interval is the operator's assertion that the host clock is synchronized. `StoreClock` has no accuracy guarantee. For a conditional ±1 s bound, inject a `QuorumClock` with authenticated `TimeSource` adapters and a qualified elapsed counter. It requires four usable operators by default, tolerates one faulty operator, and returns `TIME_UNAVAILABLE` when quorum, freshness or the error budget fails. Configure five operators to allow one unavailable source as well as one incorrect response.
+
+The application starts the clock, where it has a `start()`, before passing it to `Signer.init()`. Initialization verifies that time is available; every signing read then checks the clock interval synchronously. Unavailable time causes immediate refusal; only the clock itself can restore availability. `signer.status().ready` also reflects clock availability.
+
+Slot guards use conservative interval endpoints; block and attestation checks read the interval's lower endpoint before each CAS attempt. Store time is not a signing input, except through a `StoreClock`. The signer never starts or closes the clock, so it can be shared: close the signer first, then the clock and its transports. A `StoreClock` must be started for background polling; its former `trustElapsed: false` mode is unsupported because synchronous reads require elapsed time.
+
+Network NTS adapters and platform checks are not included; see [the clock package](../clock/README.md) and [the sourced design](../../specs/remote-signer/08-clock.md) for contracts, assumptions and deployment requirements.
 
 ## Store backends
 

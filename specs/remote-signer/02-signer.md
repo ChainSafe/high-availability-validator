@@ -114,6 +114,7 @@ enum SignerErrorCode {
   /** Slashable message whose slot / target epoch has not started (03 time bound) */
   EARLY_SIGNING_ATTEMPT = "EARLY_SIGNING_ATTEMPT",
   STORE_UNAVAILABLE = "STORE_UNAVAILABLE",
+  TIME_UNAVAILABLE = "TIME_UNAVAILABLE",
   /** Store rollback detected (03 in-memory floor), or a stored record that fails to parse or breaks its invariants */
   STORE_CORRUPTED = "STORE_CORRUPTED",
   INTERNAL = "INTERNAL",
@@ -140,6 +141,8 @@ interface SignerOptions {
   history?: {store: IHistoryStore; retentionDays: number};
   /** Per store call. Default 2000. */
   storeTimeoutMs?: number;
+  /** Ready synchronous clock, the only time authority. Owned by the application: start before init, close after the signer. Required, no default. */
+  clock: Clock;
   logger: Logger;
   metrics?: SignerMetrics;
 }
@@ -154,14 +157,17 @@ class Signer {
 - Which store, where it runs, who else writes to it, and its credentials are application concerns. `Signer` sees only the `ISlashingStore` interface.
 - The application creates, connects and closes the stores.
 - `Signer` holds no configuration about TEEs, high availability or deployment.
+- `Signer` does not know where time comes from. The application selects the `Clock` per platform (08).
 
 ## Lifecycle
 
-1. Application builds and connects the stores.
-2. `await Signer.init(opts)`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Start the history flush timer. An instance exists only for a verified store.
+1. Application builds and connects the stores and creates the clock for its platform (08) and starts it, where it has a `start()`.
+2. `await Signer.init(opts)`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Check that `clock.nowIntervalMs()` is available synchronously. Start the history flush timer. An instance exists only for a verified store and a usable clock.
 3. `addKey` / `removeKey` / `sign*` / `attested`: any time until `close()`.
-4. `close()`: reject new calls with `INTERNAL`, wait for in-flight calls, final history flush, stop timers.
-5. Application closes the stores.
+4. `close()`: reject new calls with `INTERNAL`, wait for in-flight calls, final history flush, stop owned timers. The clock remains application-owned.
+5. Application closes the clock after all its consumers stop, then its transports and the stores.
+
+`status().ready` is false when closed or when the clock cannot supply a valid interval. Checking status performs no network I/O.
 
 ## Keys
 
@@ -267,7 +273,7 @@ Methods: `signValidatorRegistration`, `signBuilderRequestAuth`, `signDeposit`.
 
 `signingRoot` (all flows): optional, as in the Web3Signer API. Present → must equal the computed signing root.
 
-Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`. Current fork = the fork active at the store time estimate (latest sample, any age); this check never reads the store.
+Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`. Current fork = the fork active at the midpoint of `clock.nowIntervalMs()`. All reads are synchronous. An unavailable interval → the clock's error (`TIME_UNAVAILABLE`, or `STORE_UNAVAILABLE` from a `StoreClock`); only the clock itself can restore it.
 
 Slot guards (Guarded):
 
@@ -276,7 +282,15 @@ Slot guards (Guarded):
 | Not future | `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS` |
 | Future only | `slot <= currentSlot`, where `currentSlot` = the slot containing `now`. No tolerance: the current slot is always refused, as in Lodestar (`proposalSlot <= currentSlot`). |
 
-`now` for slot guards: latest store time sample + monotonic time elapsed since it. Every store read gives a sample (03); `init()` gives the first. Sample older than `TIME_SAMPLE_MAX_AGE_MS` (60000) → read `meta` to refresh; failure → `STORE_UNAVAILABLE` (`meta` unparseable → `STORE_CORRUPTED`). The Slashable flow always uses a fresh sample (03).
+`now` for slot guards: synchronous `clock.nowIntervalMs()` (08), validated as finite, ordered, nonnegative Unix milliseconds, width <= 2000 ms. Not future uses its lower endpoint and Future only uses its upper endpoint. A `SignerError` is passed on; `ClockUnavailableError` or a malformed interval maps to `TIME_UNAVAILABLE`; other errors → `INTERNAL`. The Slashable flow reads the lower endpoint synchronously inside every CAS attempt, before writing (03). Store time is not a signing input, except through a `StoreClock`.
+
+| Clock | Platform | `nowIntervalMs()` | `estimateNowMs()` |
+| --- | --- | --- | --- |
+| `SystemClock` | Trusted host, no TEE | `Date.now()`, zero width. No startup, no I/O. | `Date.now()` |
+| `StoreClock` | Single-source compatibility | Zero width at the latest store time sample + monotonic time elapsed since it. Every signer store read gives a sample (03); `init()` gives the first. After `start()`, background polling verifies `meta` every 30 s. An expired sample (default 60 s) fails immediately with `STORE_UNAVAILABLE`; a failed refresh preserves its error until a successful refresh. | Latest sample + elapsed, any age; null after a failed refresh or close |
+| `QuorumClock` | Untrusted host (TEE) | Authenticated-source interval with radius <= 1000 ms. Never queries sources on a read. | Midpoint while usable, otherwise null |
+
+`nowMs()` is the midpoint of `nowIntervalMs()`. A zero-width interval is an assertion of trust by the application, not a measurement: neither `SystemClock` nor `StoreClock` makes a ±1 s accuracy claim. `StoreClock` publishes a refresh sample only after successful metadata validation. Its former `trustElapsed: false` option is rejected: synchronous reads require elapsed-time extrapolation. `QuorumClock` requires application-supplied authenticated source adapters and a qualified elapsed counter; its lifecycle, implementation and conditional guarantee are specified in 08.
 
 ### Notes
 

@@ -1,0 +1,29 @@
+{
+  "scope": "Local Linux Docker validation; no calibrated UTC or TEE hardware claim",
+  "signerSourceCommit": "80012c2",
+  "platform": "linux/arm64",
+  "node": "24.22.1",
+  "pnpm": "11.0.0",
+  "go": "1.26.0",
+  "goLinuxArm64ArchiveSha256": "bd03b743eb6eb4193ea3c3fd3956546bf0e3ca5b7076c8226334afe6b75704cd",
+  "metaTimeSourceCommit": "62fc415c683e157653af71e4ac34216eedaf5879",
+  "validationImage": "sha256:5230bb71d348320d1531610d8717705f392aec7d4da7078df2bccd694d8d1100",
+  "ntsProbeImage": "sha256:f77289e04c1a9c5fab175d773fc308f2479f3a7d2d782d644b651320a826b6ec",
+  "upstreamNtsClientImage": "sha256:e92cd8c7b6c416ef6429c2080af445a11021d7207be9ec9cd0d7a038f725098b",
+  "validationSetup": "Latest signer src/test and repository .gitignore mounted read-only. An optional Biome binary skipped after a registry timeout was installed into the test container at the lockfile's version (2.6.6), with NODE_PATH=/opt/clock-lint/node_modules. No repository dependency/configuration changes.",
+  "validationCommands": [
+    "pnpm test:unit --reporter=dot",
+    "pnpm check-types",
+    "pnpm lint",
+    "pnpm build",
+    "pnpm check-build"
+  ],
+  "unitTests": {"passed": 451, "files": 25},
+  "notes": [
+    "Image IDs identify local images, not published registry manifests.",
+    "Probe UTC run labels come from the local system and are not an independent UTC reference.",
+    "NTS probe error bounds assume the server's reference error and a 500 ppm counter rate bound.",
+    "The recipe extends the dependency download timeout and verifies Biome at build time so a silently omitted binary is detected.",
+    "A subsequent clean image rebuild stalled during pnpm dependency download and was cancelled after the complete checks above had passed in the recorded validation image. The final recipe was not verified from scratch end to end."
+  ]
+}
