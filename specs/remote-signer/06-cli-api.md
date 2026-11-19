@@ -15,7 +15,7 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 
 ## `start` options
 
-All flags are untrusted (`LaunchConfig`). Security-relevant settings, including TLS, are in the bundle (04).
+All flags are untrusted (`LaunchConfig`). Security-relevant settings, including TLS and API tokens, are in the bundle (04). Exception: plaintext mode (below), `--tee none` only.
 
 ```ts
 interface LaunchConfig {
@@ -33,13 +33,31 @@ interface LaunchConfig {
 | Flag | Default | Notes |
 | --- | --- | --- |
 | `--tee` | `none` | `none` \| `mock` \| `nitro` |
-| `--bundle` | required | URI, repeatable |
+| `--bundle` | required unless plaintext mode | URI, repeatable |
 | `--host` | `127.0.0.1` | API bind address |
 | `--port` | `9000` | API port |
 | `--metrics`, `--metrics.port` | `false`, `8008` | Prometheus, plain HTTP |
 | `--logLevel` | `info` | |
 | `--history` | `true` | Write the signing history log (03c) |
 | `--history.retention` | `0` | Days to keep history. `0` = forever. |
+| `--dangerously-insecure` | `false` | `--tee none` only. Allows plain HTTP and an API without tokens on a non-loopback address. Testing. |
+
+### Plaintext mode
+
+No bundle: keys and settings from flags and files, as for a lodestar validator. The host and its disk are trusted. `--tee none` only; any other `--tee` refuses to start. `--bundle` together with any flag below: refuse to start.
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--importKeystores` | required | Directory or file of EIP-2335 keystores, repeatable. Same lookup as lodestar: recursive, `*.json`, `deposit_data-*.json` skipped. |
+| `--importKeystoresPassword` | required | File with the password for all keystores. No prompt. |
+| `--network` | `mainnet` | Lodestar network name: chain config, `genesisValidatorsRoot`, `genesisTime` |
+| `--paramsFile` | | Chain config YAML for a custom network; overrides `--network` values |
+| `--genesisValidatorsRoot`, `--genesisTime` | required with `--paramsFile` | |
+| `--dataDir` | required | File store: `<dataDir>/slashing`, `<dataDir>/history` (03). One signer per directory. |
+| `--api.tls.cert`, `--api.tls.key` | | PEM files. Both or neither. |
+| `--api.token.signing`, `--api.token.admin` | | File with one token, repeatable (Authentication, below) |
+
+The flags are read into the same payload object a bundle decrypts to (04); boot continues at step 3. Other store backends need a bundle.
 
 Forwarder only (not passed to the signer):
 
@@ -72,7 +90,7 @@ Rotation: run again → new TLS bundle at the same URI → restart signers one a
 The remote signer is the application around `Signer` (02). `start` handler:
 
 1. Create the `TeePlatform` from `--tee` (05).
-2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04).
+2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04). Plaintext mode: build the payload from flags and files instead.
 3. Build `ISlashingStore` and `IHistoryStore` from bundle `store`, on `platform.dial`. Connect.
 4. Create the `Clock` (08): `--tee none` → `SystemClock` (trusted host, no time I/O). Any TEE → `QuorumClock`; `await clock.start()`.
 5. `await Signer.init({network, store, history, clock, ...})` with values from the bundle. Verifies the store and the clock.
@@ -87,7 +105,7 @@ Any failure: exit 1.
 | Bundle `api` | `--tee none` | Any TEE |
 | --- | --- | --- |
 | `tls` set | HTTPS | HTTPS |
-| `tls` absent | HTTP; loopback only unless `--insecure` | Refuse to start |
+| `tls` absent | HTTP; loopback only unless `--dangerously-insecure` | Refuse to start |
 
 TLS ends in the signer on every platform (D6). Load balancers must pass TCP through.
 
@@ -148,7 +166,21 @@ Enforced by the API server before calling the `Signer` method. `Signer` has no a
 
 - An exit is irreversible and valid forever, so the credential a validator client uses every slot cannot produce one.
 - `VALIDATOR_REGISTRATION` is ordinary signing: `signing` role, content not checked.
-- How a request proves its role is not specified yet (Q11). Until it is: every request has the `signing` role, and `VOLUNTARY_EXIT` → `403`.
+
+### Authentication (Q11)
+
+Bearer token: `Authorization: Bearer <token>`. Payload `api.auth` (04) lists SHA-256 hashes of the accepted tokens per role.
+
+- Token: ≥ 32 random bytes, base64url. `remote-signer bundle create` generates them and prints each once.
+- Check: SHA-256 of the presented token, constant-time compare against every hash of every role. No match or no header → `401`. Match with a role the request is not allowed → `403`.
+- `/upcheck`, `/healthcheck` and the metrics port need no token.
+
+| Payload `api.auth` | `--tee none` | Any TEE |
+| --- | --- | --- |
+| set | Token required | Token required |
+| absent | No authentication; loopback only unless `--dangerously-insecure`. Every request has the `signing` role, `VOLUNTARY_EXIT` → `403`. | Refuse to start |
+
+Lodestar's external signer client sends no `Authorization` header (`externalSignerClient.ts`, lodestar `8bada2d599`). Until it does, a stock lodestar validator client needs a signer without `api.auth`.
 
 ### Extension: attested query (D18)
 

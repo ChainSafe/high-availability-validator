@@ -84,7 +84,7 @@ Out of scope. Not planned.
 
 Not in this draft. Planned or possible later.
 
-- API authentication mechanism. Roles are defined (D21); the mechanism is open (Q11). mTLS with a client CA in the bundle is one option.
+- Lodestar validator client flag to send the bearer token (06 Authentication).
 - Keymanager API on the remote signer. `Signer` has the methods; they are not wired to the API because a change cannot reach all N signers. When added: same bearer-token authentication as Lodestar's keymanager API; persistence in the application.
 - Post-quantum keys. The interface must allow them; not implemented.
 - Content policy for validator registrations (fee recipient allowlist, gas limit bounds, timestamp bound). Today registrations are signed for any `signing` client.
@@ -127,7 +127,7 @@ Recommendation in **bold**.
 | Q6 | Keys in bundle as EIP-2335 keystore + password (scrypt ≈ 1 s/key → ~15 min boot for 1000 keys) or raw secret key? **Support both; recommend raw, bundle encryption already protects it.** |
 | Q7 | Nitro: Node has no built-in vsock (listen + connect) or NSM access. **Small N-API addon** vs `socat` shim. See 05. |
 | Q8 | AWS credentials for S3/DynamoDB store must be signer-only → static IAM user keys in bundle. Rotation = new bundle + restart. Acceptable? |
-| Q11 | API authentication: how a request proves its role (`signing`, `admin`; 06). Lodestar's external signer client sends no credentials today. Options: bearer token, client certificates. |
+| Q11 | Answered: bearer token, hashes in the bundle (06 Authentication). Lodestar's external signer client sends no credentials today, so authentication is optional outside a TEE. |
 
 ## Language: TypeScript vs Zig
 

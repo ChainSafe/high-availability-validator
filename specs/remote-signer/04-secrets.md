@@ -2,6 +2,8 @@
 
 Remote signer only. `Signer` (02) never sees a bundle; the remote signer decrypts it and passes keys, config and stores in.
 
+Without a TEE the signer can also run in plaintext mode: keystores and settings from files and flags, no bundle (06). Everything below is the bundle path.
+
 All secrets live in an encrypted **bundle**. Stored anywhere. Decryptable only by the remote signer process.
 
 ## Envelope
@@ -30,7 +32,10 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 {
   "network": {"genesisValidatorsRoot": "0x..", "genesisTime": 1606824023, "chainConfig": "mainnet"},
   "store": {"type": "postgres", "...": "backend-specific, includes endpoint and credentials"},
-  "api": {"tls": {"cert": "<PEM chain>", "key": "<PEM>"}},
+  "api": {
+    "tls": {"cert": "<PEM chain>", "key": "<PEM>"},
+    "auth": {"signing": ["<sha256 hex of token>"], "admin": ["<sha256 hex of token>"]}
+  },
   "keys": [
     {"scheme": "bls12381", "secretKey": "0x.."},
     {"scheme": "bls12381", "keystore": {"...": "EIP-2335"}, "password": "..."}
@@ -43,7 +48,7 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 | --- | --- | --- |
 | `network` | Yes | Must match store `meta` and every request's `fork_info`. `chainConfig` = lodestar network name or inline chain config; with `genesisTime` it gives fork versions and slot / epoch start times (03 time bound). |
 | `store` | Yes | Type + config + credentials (D4). Schema per backend. |
-| `api` | In a TEE | API server TLS certificate + key (06). Rotation = new bundle + restart. |
+| `api` | In a TEE | `tls`: API server certificate + key. `auth`: SHA-256 of each accepted bearer token per role; a role may be absent or empty (06). Rotation = new bundle + restart. |
 | `keys` | Yes | Raw key or keystore + password (Q6) |
 | `interchange` | No | EIP-3076 object (Q3) |
 

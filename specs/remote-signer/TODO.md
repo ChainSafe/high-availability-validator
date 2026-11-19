@@ -11,7 +11,6 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 | # | Decision | Options | Ref |
 | --- | --- | --- | --- |
 | D-a | Credentials for KMS and the secret source on Nitro | Own IMDSv2 client through the forwarder, or the forwarder passes instance-role credentials in `LaunchConfig` (recommended; what AWS `kmstool` and Lido tee-signer do). Stock AWS credential providers bypass `dial` and cannot be used. | N5, 05a |
-| D-b | API authentication | Bearer token or client certificates | Q11 |
 | D-c | Store credentials as static IAM user keys in the bundle | Accept, or find a signer-only alternative | Q8 |
 | D-d | Nitro kernel | AWS blob (Linux 4.14.256) pinned by hash, or build a newer one. Node 24 lists kernel ≥ 4.18 as supported; 4.14 "may work". | O13, 05a O1 |
 | D-e | GCP Confidential Space launch policy | `allow_cmd_override` true or false; env allowlist for `LaunchConfig` | O3 |

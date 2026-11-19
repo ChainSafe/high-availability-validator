@@ -53,7 +53,7 @@ graph LR
 | --- | --- |
 | Key extraction from machine / disk / secret source | Keys exist in plaintext only in signer memory. Bundle key released by KMS only to matching attestation. |
 | Request for a slashable signature | Signer checks the request against the key's store record and writes the new entry before every slashable signature. |
-| Forged or replayed requests from anyone who can reach the API port | Slashable: store decides. Voluntary exit: `admin` role only (06). Other non-slashable types: allowed until API authentication exists (Q11). |
+| Forged or replayed requests from anyone who can reach the API port | Slashable: store decides. Voluntary exit: `admin` role only (06). Other non-slashable types: bearer token (06); allowed without one only when the bundle sets no `api.auth`, which a TEE refuses. |
 | Forged responses to the validator client | TLS server key exists only in the bundle. |
 | Operator points signer at an empty / fake store | Store endpoint + credentials come from the bundle, not from flags. Store `meta` record must match bundle network. |
 | Tampering with store / KMS traffic | TLS from the signer; CA roots baked in the image. |
