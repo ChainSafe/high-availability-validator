@@ -10,6 +10,7 @@ describe("@lodestar/signer entry point", () => {
     expect(typeof signer.SlashingProtection).toBe("function");
     expect(typeof signer.SystemClock).toBe("function");
     expect(typeof signer.StoreClock).toBe("function");
+    expect(typeof signer.QuorumClock).toBe("function");
     expect(signer.SignerErrorCode.SIGNING_REFUSED).toBe("SIGNING_REFUSED");
     expect(signer.SignerErrorCode.EARLY_SIGNING_ATTEMPT).toBe("EARLY_SIGNING_ATTEMPT");
     expect(signer.SignerErrorCode.STORE_CORRUPTED).toBe("STORE_CORRUPTED");

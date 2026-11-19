@@ -11,6 +11,12 @@ import {SignerError, SignerErrorCode} from "./util/errors.js";
 /** Monotonic milliseconds, e.g. `performance.now()`. Never wall-clock. */
 export type MonotonicNowMs = () => number;
 
+/** Closed interval containing Unix time at the instant of the reading. */
+export interface TimeInterval {
+  earliestMs: number;
+  latestMs: number;
+}
+
 /**
  * Slot and epoch timing from the network config.
  * Mirrors Lodestar 1.50.1 `computeTimeAtSlot` / `getCurrentSlot` (uniform `SLOT_DURATION_MS`).
@@ -47,7 +53,7 @@ export class SlotTime {
 
 /**
  * Where `Signer` gets time (08). The application selects the implementation per platform.
- * The Slashable time bound does not use it: it takes the `serverTimeMs` of its own store read (03).
+ * Bounded clocks additionally constrain Slashable signing; the store's own time bound still applies (03).
  */
 export interface Clock {
   /**
@@ -55,8 +61,10 @@ export interface Clock {
    * Rejects if no trustworthy time is available; reject with a `SignerError`, anything else becomes `INTERNAL`.
    */
   nowMs(): Promise<number>;
+  /** Optional bounded reading, width <= 2000 ms. Rejects when its accuracy contract cannot be met. */
+  nowIntervalMs?(): Promise<TimeInterval>;
   /**
-   * Best estimate without I/O, whatever its age. null if there is none yet.
+   * Best estimate without I/O. null if none is available; bounded clocks also return null when unusable.
    * Not a safety input: fork range check (02) and history retention (03c) only.
    */
   estimateNowMs(): number | null;
@@ -205,4 +213,17 @@ export class StoreClock implements Clock {
 /** Unix milliseconds in the range that can be represented without losing whole milliseconds. */
 export function isValidTimeMs(value: number): boolean {
   return Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
+}
+
+/** Validate the bounded-clock contract at the signing boundary, including the one-second error budget. */
+export function assertTimeInterval(interval: TimeInterval): void {
+  if (
+    !interval ||
+    !isValidTimeMs(interval.earliestMs) ||
+    !isValidTimeMs(interval.latestMs) ||
+    interval.earliestMs > interval.latestMs ||
+    interval.latestMs - interval.earliestMs > 2000
+  ) {
+    throw new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}, "Clock returned an invalid time interval");
+  }
 }
