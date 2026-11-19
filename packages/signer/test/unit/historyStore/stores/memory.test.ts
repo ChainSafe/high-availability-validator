@@ -2,6 +2,7 @@ import {describe, expect, it} from "vitest";
 import {segmentName} from "../../../../src/historyStore/segment.js";
 import {MemoryHistoryStore} from "../../../../src/historyStore/stores/memory.js";
 import {fromUtf8, utf8} from "../../../utils/roots.js";
+import {describeHistoryStore} from "../../../utils/storeSuites.js";
 
 describe("historyStore / stores / MemoryHistoryStore", () => {
   const A = "aaaaaaaaaaaaaaaa";
@@ -41,3 +42,5 @@ describe("historyStore / stores / MemoryHistoryStore", () => {
     expect(await Array.fromAsync(store.list())).toEqual([]);
   });
 });
+
+describeHistoryStore("memory", () => new MemoryHistoryStore());

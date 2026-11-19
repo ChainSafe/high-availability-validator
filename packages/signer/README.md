@@ -50,3 +50,15 @@ The application calls `await clock.start()` before passing the clock to `Signer.
 Slot guards use conservative interval endpoints; block and attestation checks additionally cap store time with the independent lower bound before each CAS attempt. Close the signer before calling `await clock.close()` and closing adapter transports. An injected clock can be shared: the signer never starts or closes it. The default compatibility `StoreClock` is started and closed by the signer and refreshes in the background; the former `trustElapsed: false` mode is unsupported because synchronous reads require elapsed time.
 
 Network NTS adapters and platform checks are not included; see [the clock package](../clock/README.md) and [the sourced design](../../specs/remote-signer/08-clock.md) for contracts, assumptions and deployment requirements.
+
+## Store backends
+
+One entry point per backend and store, so an application loads only what it uses. The application builds the client or connection and owns its lifetime.
+
+| Backend    | `@lodestar/signer/slashingStore/stores/<backend>`    | `@lodestar/signer/historyStore/stores/<backend>`   | Takes                                                              |
+| ---------- | ---------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------ |
+| `memory`   | `MemorySlashingStore` (from `@lodestar/signer`)      | `MemoryHistoryStore` (from `@lodestar/signer`)     | — (tests only)                                                     |
+| `file`     | `FileSlashingStore`                                  | `FileHistoryStore`                                 | `dir` (dev, single signer)                                         |
+| `s3`       | `S3SlashingStore`                                    | `S3HistoryStore`                                   | `S3Client`, `bucket`, optional `prefix`                            |
+| `dynamodb` | `DynamoDbSlashingStore`, `DYNAMODB_TABLE_SCHEMA`     | `DynamoDbHistoryStore`, `DYNAMODB_TABLE_SCHEMA`    | `DynamoDBClient`, `tableName`                                      |
+| `postgres` | `PostgresSlashingStore`, `postgresSlashingSchemaSql` | `PostgresHistoryStore`, `postgresHistorySchemaSql` | any `{query(text, values)}` (e.g. a `pg` `Pool`), optional `table` |

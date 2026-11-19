@@ -17,6 +17,46 @@
       "typescript": "./src/index.ts",
       "types": "./lib/index.d.ts",
       "import": "./lib/index.js"
+    },
+    "./slashingStore/stores/file": {
+      "typescript": "./src/slashingStore/stores/file.ts",
+      "types": "./lib/slashingStore/stores/file.d.ts",
+      "import": "./lib/slashingStore/stores/file.js"
+    },
+    "./slashingStore/stores/s3": {
+      "typescript": "./src/slashingStore/stores/s3.ts",
+      "types": "./lib/slashingStore/stores/s3.d.ts",
+      "import": "./lib/slashingStore/stores/s3.js"
+    },
+    "./slashingStore/stores/dynamodb": {
+      "typescript": "./src/slashingStore/stores/dynamodb.ts",
+      "types": "./lib/slashingStore/stores/dynamodb.d.ts",
+      "import": "./lib/slashingStore/stores/dynamodb.js"
+    },
+    "./slashingStore/stores/postgres": {
+      "typescript": "./src/slashingStore/stores/postgres.ts",
+      "types": "./lib/slashingStore/stores/postgres.d.ts",
+      "import": "./lib/slashingStore/stores/postgres.js"
+    },
+    "./historyStore/stores/file": {
+      "typescript": "./src/historyStore/stores/file.ts",
+      "types": "./lib/historyStore/stores/file.d.ts",
+      "import": "./lib/historyStore/stores/file.js"
+    },
+    "./historyStore/stores/s3": {
+      "typescript": "./src/historyStore/stores/s3.ts",
+      "types": "./lib/historyStore/stores/s3.d.ts",
+      "import": "./lib/historyStore/stores/s3.js"
+    },
+    "./historyStore/stores/dynamodb": {
+      "typescript": "./src/historyStore/stores/dynamodb.ts",
+      "types": "./lib/historyStore/stores/dynamodb.d.ts",
+      "import": "./lib/historyStore/stores/dynamodb.js"
+    },
+    "./historyStore/stores/postgres": {
+      "typescript": "./src/historyStore/stores/postgres.ts",
+      "types": "./lib/historyStore/stores/postgres.d.ts",
+      "import": "./lib/historyStore/stores/postgres.js"
     }
   },
   "files": [
@@ -49,6 +89,8 @@
     "slashing-protection"
   ],
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1169.0",
+    "@aws-sdk/client-s3": "^3.1169.0",
     "@chainsafe/blst": "^2.2.0",
     "@chainsafe/ssz": "^1.8.1",
     "@lodestar/clock": "workspace:^",
@@ -57,5 +99,8 @@
     "@lodestar/types": "catalog:",
     "@lodestar/utils": "catalog:"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1"
+  }
 }
