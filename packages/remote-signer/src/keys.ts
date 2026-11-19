@@ -62,6 +62,24 @@ export function readKeystoreFiles(files: string[], password: string): KeyPayload
   });
 }
 
+/**
+ * Keystores with one password file each, as lodestar's `--keystoresDir` / `--secretsDir`.
+ * The password file of a keystore is looked up in `secretsDir` under these names, first hit wins:
+ * `<pubkey>/voting-keystore.json` → `<pubkey>` (lodestar, Nimbus);
+ * `<name>.json` → `<name>.txt`, then `<name>` (Teku, Web3Signer).
+ */
+export function readKeystoresDir(keystoresDir: string, secretsDir: string): KeyPayload[] {
+  const files = findKeystoreFiles([keystoresDir]);
+  return files.flatMap((file) => {
+    const name = path.basename(file, ".json");
+    const parent = path.basename(path.dirname(file));
+    const candidates = [parent, `${name}.txt`, name].map((candidate) => path.join(secretsDir, candidate));
+    const passwordFile = candidates.find((candidate) => fs.statSync(candidate, {throwIfNoEntry: false})?.isFile());
+    if (passwordFile === undefined) throw new Error(`No password file in ${secretsDir} for keystore ${file}`);
+    return readKeystoreFiles([file], readPasswordFile(passwordFile));
+  });
+}
+
 /** As lodestar's `readPassphraseFile`: trailing newlines are dropped, more than one line is refused */
 export function readPasswordFile(file: string): string {
   const password = fs.readFileSync(file, "utf8").replace(/[\r\n]+$/, "");

@@ -119,7 +119,9 @@ export async function signerConfigFromArgs(args: StartArgs): Promise<SignerConfi
 
   // Plaintext mode trusts the host and its disk
   if (args.tee !== "none") throw new Error(`--tee ${args.tee} requires --bundle`);
-  if (args.importKeystores === undefined) throw new Error("--bundle or --importKeystores is required");
+  if (args.importKeystores === undefined && args.keystoresDir === undefined) {
+    throw new Error("--bundle, --importKeystores or --keystoresDir is required");
+  }
   if (args.dataDir === undefined) throw new Error("--dataDir is required without --bundle");
   return mergePayloads([{...payloadFromArgs(args, "mainnet"), store: {type: "file", dir: args.dataDir}}]);
 }

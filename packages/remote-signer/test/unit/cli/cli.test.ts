@@ -122,7 +122,7 @@ describe("cli", () => {
     it("refuses incomplete or mixed flags", async () => {
       const base = {...startDefaults, importKeystores: [keystores], importKeystoresPassword: password, dataDir: dir};
       await expect(signerConfigFromArgs({...startDefaults})).rejects.toThrow(
-        "--bundle or --importKeystores is required"
+        "--bundle, --importKeystores or --keystoresDir is required"
       );
       await expect(signerConfigFromArgs({...base, dataDir: undefined})).rejects.toThrow("--dataDir is required");
       await expect(signerConfigFromArgs({...base, importKeystoresPassword: undefined})).rejects.toThrow(
@@ -134,11 +134,55 @@ describe("cli", () => {
       const params = path.join(dir, "config.yaml");
       fs.writeFileSync(params, "SECONDS_PER_SLOT: 6\n");
       await expect(signerConfigFromArgs({...base, paramsFile: params})).rejects.toThrow(
-        "--genesisValidatorsRoot and --genesisTime are required"
+        "--genesisValidatorsRoot and --genesisTime, is required"
       );
       const shortToken = path.join(dir, "short.txt");
       fs.writeFileSync(shortToken, "short");
       await expect(signerConfigFromArgs({...base, "api.token.admin": [shortToken]})).rejects.toThrow("at least 43");
+    });
+
+    it("reads per-key passwords in the lodestar and Teku layouts", async () => {
+      const keystoreJson = fs.readFileSync(path.join(keystores, "keystore-1.json"), "utf8");
+      for (const [layout, keystoreFile, secretFile] of [
+        ["lodestar", `${pubkey}/voting-keystore.json`, pubkey],
+        ["teku", `${pubkey}.json`, `${pubkey}.txt`],
+      ]) {
+        const keystoresDir = path.join(dir, layout, "keys");
+        const secretsDir = path.join(dir, layout, "secrets");
+        fs.mkdirSync(path.dirname(path.join(keystoresDir, keystoreFile)), {recursive: true});
+        fs.mkdirSync(secretsDir, {recursive: true});
+        fs.writeFileSync(path.join(keystoresDir, keystoreFile), keystoreJson);
+        fs.writeFileSync(path.join(secretsDir, secretFile), "pass");
+        const config = await signerConfigFromArgs({...startDefaults, keystoresDir, secretsDir, dataDir: dir});
+        expect(config.keys, layout).toEqual([
+          {scheme: "bls12381", keystore: JSON.parse(keystoreJson), password: "pass"},
+        ]);
+
+        fs.rmSync(path.join(secretsDir, secretFile));
+        await expect(signerConfigFromArgs({...startDefaults, keystoresDir, secretsDir, dataDir: dir})).rejects.toThrow(
+          "No password file"
+        );
+      }
+      await expect(signerConfigFromArgs({...startDefaults, keystoresDir: dir, dataDir: dir})).rejects.toThrow(
+        "must be given together"
+      );
+    });
+
+    it("takes the genesis root and time from a genesis state file", async () => {
+      const state = Buffer.alloc(64);
+      state.writeBigUInt64LE(BigInt(GENESIS_TIME), 0);
+      Buffer.from(GVR_HEX.slice(2), "hex").copy(state, 8);
+      const genesisStateFile = path.join(dir, "genesis.ssz");
+      const paramsFile = path.join(dir, "state-config.yaml");
+      fs.writeFileSync(genesisStateFile, state);
+      fs.writeFileSync(paramsFile, "CONFIG_NAME: devnet\n");
+      const base = {...startDefaults, importKeystores: [keystores], importKeystoresPassword: password, dataDir: dir};
+      const config = await signerConfigFromArgs({...base, paramsFile, genesisStateFile});
+      expect(config.network.genesisValidatorsRoot).toBe(GVR_HEX);
+      expect(config.network.genesisTime).toBe(GENESIS_TIME);
+
+      fs.writeFileSync(genesisStateFile, state.subarray(0, 39));
+      await expect(signerConfigFromArgs({...base, paramsFile, genesisStateFile})).rejects.toThrow("too short");
     });
 
     it("starts a custom network from a params file", async () => {
@@ -177,7 +221,7 @@ describe("cli", () => {
         "--history.retention",
         "7",
       ];
-      await expect(run(argv)).rejects.toThrow("--bundle or --importKeystores is required");
+      await expect(run(argv)).rejects.toThrow("--bundle, --importKeystores or --keystoresDir is required");
       await expect(run([...argv, "--dangerously-insecure", "--tee", "sgx"])).rejects.toThrow("Invalid values");
     });
   });

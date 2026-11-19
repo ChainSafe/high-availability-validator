@@ -5,7 +5,7 @@ import {networksChainConfig} from "@lodestar/config/networks";
 import {CliCommandOptions} from "@lodestar/utils";
 import {hashToken} from "../api/auth.js";
 import {ApiPayload, BundlePayload, NetworkPayload} from "../bundle/types.js";
-import {findKeystoreFiles, readKeystoreFiles, readPasswordFile} from "../keys.js";
+import {findKeystoreFiles, readKeystoreFiles, readKeystoresDir, readPasswordFile} from "../keys.js";
 import {getNetworkGenesis, isNetworkName} from "../network.js";
 
 // Flags that describe payload content. `start` (plaintext mode) and `bundle create` share them,
@@ -14,10 +14,13 @@ import {getNetworkGenesis, isNetworkName} from "../network.js";
 export interface PayloadArgs {
   importKeystores?: string[];
   importKeystoresPassword?: string;
+  keystoresDir?: string;
+  secretsDir?: string;
   network?: string;
   paramsFile?: string;
   genesisValidatorsRoot?: string;
   genesisTime?: number;
+  genesisStateFile?: string;
   "api.tls.cert"?: string;
   "api.tls.key"?: string;
   "api.token.signing"?: string[];
@@ -35,6 +38,18 @@ export const payloadOptions: CliCommandOptions<PayloadArgs> = {
   importKeystoresPassword: {
     alias: ["passphraseFile"],
     description: "Path to a file with the password to decrypt all keystores from `importKeystores`",
+    type: "string",
+    group: "keys",
+  },
+  keystoresDir: {
+    description:
+      "Directory of validator keystores with one password file each in `secretsDir`. " +
+      "Layouts: <pubkey>/voting-keystore.json + <pubkey> (lodestar), <name>.json + <name>.txt (Teku)",
+    type: "string",
+    group: "keys",
+  },
+  secretsDir: {
+    description: "Directory of the password files for `keystoresDir`",
     type: "string",
     group: "keys",
   },
@@ -57,6 +72,11 @@ export const payloadOptions: CliCommandOptions<PayloadArgs> = {
   genesisTime: {
     description: "Genesis time, Unix seconds. Required with `paramsFile` unless `network` is set",
     type: "number",
+    group: "network",
+  },
+  genesisStateFile: {
+    description: "SSZ genesis state of a custom network: source of the genesis validators root and genesis time",
+    type: "string",
     group: "network",
   },
   "api.tls.cert": {
@@ -107,24 +127,39 @@ export function payloadFromArgs(args: PayloadArgs, defaultNetwork?: string): Bun
     payload.keys = readKeystoreFiles(files, readPasswordFile(args.importKeystoresPassword));
   }
 
+  if ((args.keystoresDir === undefined) !== (args.secretsDir === undefined)) {
+    throw new Error("--keystoresDir and --secretsDir must be given together");
+  }
+  if (args.keystoresDir !== undefined && args.secretsDir !== undefined) {
+    const keys = readKeystoresDir(args.keystoresDir, args.secretsDir);
+    if (keys.length === 0) throw new Error(`No keystores found in ${args.keystoresDir}`);
+    payload.keys = [...(payload.keys ?? []), ...keys];
+  }
+
   return payload;
 }
 
 function networkFromArgs(args: PayloadArgs, defaultNetwork?: string): NetworkPayload | undefined {
   const name = args.network ?? (args.paramsFile === undefined ? defaultNetwork : undefined);
   if (name === undefined && args.paramsFile === undefined) {
-    if (args.genesisValidatorsRoot !== undefined || args.genesisTime !== undefined) {
-      throw new Error("--genesisValidatorsRoot and --genesisTime need --network or --paramsFile");
+    if (
+      args.genesisValidatorsRoot !== undefined ||
+      args.genesisTime !== undefined ||
+      args.genesisStateFile !== undefined
+    ) {
+      throw new Error("--genesisValidatorsRoot, --genesisTime and --genesisStateFile need --network or --paramsFile");
     }
     return undefined;
   }
   if (name !== undefined && !isNetworkName(name)) throw new Error(`Unknown network: ${name}`);
 
   const named = name === undefined ? undefined : getNetworkGenesis(name);
-  const genesisValidatorsRoot = args.genesisValidatorsRoot?.toLowerCase() ?? named?.genesisValidatorsRoot;
-  const genesisTime = args.genesisTime ?? named?.genesisTime;
+  const fromState = args.genesisStateFile === undefined ? undefined : readGenesisState(args.genesisStateFile);
+  const genesisValidatorsRoot =
+    args.genesisValidatorsRoot?.toLowerCase() ?? fromState?.genesisValidatorsRoot ?? named?.genesisValidatorsRoot;
+  const genesisTime = args.genesisTime ?? fromState?.genesisTime ?? named?.genesisTime;
   if (genesisValidatorsRoot === undefined || genesisTime === undefined) {
-    throw new Error("--genesisValidatorsRoot and --genesisTime are required with --paramsFile");
+    throw new Error("--genesisStateFile, or --genesisValidatorsRoot and --genesisTime, is required with --paramsFile");
   }
 
   let chainConfig: NetworkPayload["chainConfig"];
@@ -137,6 +172,24 @@ function networkFromArgs(args: PayloadArgs, defaultNetwork?: string): NetworkPay
     };
   }
   return {genesisValidatorsRoot, genesisTime, chainConfig};
+}
+
+/**
+ * `BeaconState` starts with `genesis_time: uint64` and `genesis_validators_root: Bytes32` in every
+ * fork, both fixed-size, so they are the first 40 bytes of the SSZ encoding.
+ */
+export function readGenesisState(file: string): {genesisValidatorsRoot: string; genesisTime: number} {
+  const head = Buffer.alloc(40);
+  const fd = fs.openSync(file, "r");
+  try {
+    if (fs.readSync(fd, head, 0, 40, 0) !== 40) throw new Error(`Genesis state file ${file} is too short`);
+  } finally {
+    fs.closeSync(fd);
+  }
+  const genesisTime = head.readBigUInt64LE(0);
+  if (genesisTime > BigInt(Number.MAX_SAFE_INTEGER))
+    throw new Error(`Genesis state file ${file} is not a beacon state`);
+  return {genesisValidatorsRoot: `0x${head.subarray(8, 40).toString("hex")}`, genesisTime: Number(genesisTime)};
 }
 
 /** As lodestar: every YAML scalar stays a string, the chain config parser converts them */
