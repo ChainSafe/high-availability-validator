@@ -1,4 +1,4 @@
-/** False where there is no Nitro Secure Module driver (anything but Linux). */
+/** Linux builds only. Attestation also requires access to `/dev/nsm`. */
 export declare const supported: boolean;
 
 export interface AttestOptions {
@@ -16,7 +16,7 @@ export interface AttestOptions {
  * Resolves with the document: CBOR-encoded COSE_Sign1 bytes, unverified and unparsed.
  *
  * Throws `InputTooLarge` when the fields cannot fit one request (4096 bytes encoded).
- * Rejects with an `Error` whose message names the failure: `Unsupported`, `DeviceNotFound`
+ * Rejects with an `Error` whose message names the failure: `DeviceNotFound`
  * (not inside an enclave), `PermissionDenied`, `DeviceFailed`, `MalformedResponse`, or a
  * module error such as `NsmInvalidArgument` or `NsmInputTooLarge`.
  */

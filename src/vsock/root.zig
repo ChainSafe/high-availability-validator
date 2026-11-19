@@ -4,7 +4,6 @@
 //! See `bridge.zig` for why a vsock descriptor cannot be handed to Node directly.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const c = std.c;
 
 const bridge = @import("bridge.zig");
@@ -19,8 +18,8 @@ pub const CID_HYPERVISOR: u32 = 0;
 pub const CID_LOCAL: u32 = 1;
 pub const CID_HOST: u32 = 2;
 
-/// False where the kernel has no `AF_VSOCK` this module can use.
-pub const supported = builtin.os.tag == .linux;
+/// This module is built only for Linux. A vsock transport must also be available.
+pub const supported = true;
 
 /// Size of one message on a listener's control socket: the descriptor of an accepted
 /// connection, little-endian.
@@ -33,21 +32,18 @@ pub const backlog = 128;
 ///
 /// Blocks until the connection is established or refused; call it off the JS thread.
 pub fn connect(allocator: std.mem.Allocator, cid: u32, port: u32) Error!fd_t {
-    if (!supported) return error.Unsupported;
     const addr: c.sockaddr.vm = .{ .port = port, .cid = cid, .flags = 0 };
     return connectAddress(allocator, c.AF.VSOCK, @ptrCast(&addr), @sizeOf(c.sockaddr.vm));
 }
 
 /// Listens on `(cid, port)` and returns the control descriptor Node adopts.
 ///
-/// For each accepted connection the control socket carries one `control_message_size`
-/// message: the descriptor Node adopts for that connection. Closing the control socket
-/// stops the listener. The listener closing its end of the control socket means it failed.
-///
-/// A descriptor written to the control socket but never read is not closed until its
-/// remote peer disconnects.
+/// For each accepted connection the control socket offers one descriptor as a
+/// `control_message_size` message. The reader must duplicate it before acknowledging
+/// with one byte (1), and adopt only the duplicate. The listener retains the offered
+/// descriptor until acknowledgment or control closure, so unread offers cannot leak.
+/// Only one offer is outstanding at a time. Closing the control socket stops the listener.
 pub fn listen(allocator: std.mem.Allocator, cid: u32, port: u32) Error!fd_t {
-    if (!supported) return error.Unsupported;
     const addr: c.sockaddr.vm = .{ .port = port, .cid = cid, .flags = 0 };
     return listenAddress(allocator, c.AF.VSOCK, @ptrCast(&addr), @sizeOf(c.sockaddr.vm));
 }
@@ -96,7 +92,8 @@ pub fn listenAddress(
     return control[0];
 }
 
-const accept_stack_size = 256 * 1024;
+// Leave room for glibc's static TLS as well as the accept loop's call frames.
+const accept_stack_size = 1024 * 1024;
 /// Pause after an accept failure that may clear by itself, such as descriptor exhaustion.
 const accept_retry_ms = 100;
 
@@ -111,7 +108,7 @@ fn acceptLoop(allocator: std.mem.Allocator, listener: fd_t, control: fd_t) void 
             .{ .fd = control, .events = c.POLL.IN, .revents = 0 },
         };
         sys.poll(&fds, -1) catch return;
-        // Node never writes to the control socket, so any event on it is a close.
+        // Acknowledgments are consumed below before polling for the next connection.
         if (fds[1].revents != 0) return;
         if (fds[0].revents & c.POLL.IN == 0) return;
 
@@ -128,14 +125,13 @@ fn acceptLoop(allocator: std.mem.Allocator, listener: fd_t, control: fd_t) void 
             sys.close(conn);
             continue;
         };
+        defer sys.close(local);
 
         var message: [control_message_size]u8 = undefined;
         std.mem.writeInt(u32, &message, @intCast(local), .little);
-        sys.writeAll(control, &message) catch {
-            // Node is gone; closing `local` ends the bridge.
-            sys.close(local);
-            return;
-        };
+        sys.writeAll(control, &message) catch return;
+        var ack: [1]u8 = undefined;
+        if ((sys.read(control, &ack) catch return) != 1 or ack[0] != 1) return;
     }
 }
 

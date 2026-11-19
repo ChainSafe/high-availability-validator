@@ -1,7 +1,7 @@
 import type {Socket} from "node:net";
 import type {Server} from "./sockets.js";
 
-/** False where the kernel has no `AF_VSOCK` the addon can use (anything but Linux). */
+/** Linux builds only. Connections also require an available vsock transport. */
 export declare const supported: boolean;
 
 /** Any address: binds a listener to every local CID. */

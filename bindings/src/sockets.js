@@ -1,12 +1,19 @@
 import {EventEmitter} from "node:events";
+import {closeSync} from "node:fs";
 import net from "node:net";
+import bindings from "./bindings.js";
 
 /**
  * Adopts a descriptor the addon returned for one connection.
  * @param {number} fd
  */
 export function adoptSocket(fd) {
-  return new net.Socket({fd, readable: true, writable: true});
+  try {
+    return new net.Socket({fd, readable: true, writable: true});
+  } catch (error) {
+    closeSync(fd);
+    throw error;
+  }
 }
 
 /**
@@ -17,6 +24,7 @@ export class Server extends EventEmitter {
   #control;
   #pending = Buffer.alloc(0);
   #closed = false;
+  #closePromise;
 
   /**
    * @param {number} controlFd
@@ -24,13 +32,24 @@ export class Server extends EventEmitter {
    */
   constructor(controlFd, messageSize) {
     super();
-    this.#control = new net.Socket({fd: controlFd, readable: true, writable: false});
+    this.#control = adoptSocket(controlFd);
     this.#control.on("data", (chunk) => {
       this.#pending = Buffer.concat([this.#pending, chunk]);
       while (this.#pending.length >= messageSize) {
+        // close() may have been called by a connection handler in this same chunk.
+        // Unclaimed offers remain owned by the accept thread.
+        if (this.#closed) return;
         const fd = this.#pending.readUInt32LE(0);
         this.#pending = this.#pending.subarray(messageSize);
-        this.emit("connection", adoptSocket(fd));
+        let socket;
+        try {
+          socket = adoptSocket(bindings.vsock.duplicate(fd));
+        } catch (error) {
+          this.#control.destroy(error);
+          return;
+        }
+        this.#control.write(Buffer.from([1]));
+        if (!this.emit("connection", socket)) socket.destroy();
       }
     });
     this.#control.on("error", (e) => this.emit("error", e));
@@ -50,11 +69,13 @@ export class Server extends EventEmitter {
 
   /** Stops accepting. Connections already delivered stay open. */
   close() {
+    if (this.#closePromise) return this.#closePromise;
     if (this.#closed) return Promise.resolve();
     this.#closed = true;
-    return new Promise((resolve) => {
+    this.#closePromise = new Promise((resolve) => {
       this.#control.once("close", () => resolve());
       this.#control.destroy();
     });
+    return this.#closePromise;
   }
 }

@@ -58,6 +58,14 @@ pub fn listen(cid: js.Number, port: js.Number) !js.Number {
     return js.Number.from(try vsock.listen(js.allocator(), try cid.toU32Exact(), try port.toU32Exact()));
 }
 
+/// Duplicate an offered descriptor while the control socket is still open, then
+/// acknowledge it. The accept thread owns and closes the original descriptor.
+pub fn duplicate(fd: js.Number) !js.Number {
+    const value = try fd.toU32Exact();
+    if (value > std.math.maxInt(vsock.fd_t)) return error.InvalidDescriptor;
+    return js.Number.from(try vsock.sys.duplicate(@intCast(value)));
+}
+
 /// The same bridge and listener over unix socket paths, so the JS wrapper can be tested on
 /// hosts without a vsock transport. Not re-exported by the JS wrapper.
 pub const testing = struct {
@@ -74,7 +82,6 @@ pub const testing = struct {
 fn unixAddress(path: js.String) !c.sockaddr.un {
     var addr = std.mem.zeroes(c.sockaddr.un);
     addr.family = c.AF.UNIX;
-    if (@hasField(c.sockaddr.un, "len")) addr.len = @intCast(@sizeOf(c.sockaddr.un));
     // Leave room for the terminating zero.
     const slice = path.toSlice(addr.path[0 .. addr.path.len - 1]) catch return error.PathTooLong;
     if (slice.len == 0) return error.PathEmpty;

@@ -3,7 +3,6 @@
 //! Every helper retries `EINTR` where POSIX allows it and maps `errno` to `Error`.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const c = std.c;
 
 pub const fd_t = c.fd_t;
@@ -21,11 +20,6 @@ pub const Error = error{
     Unsupported,
     Unexpected,
 };
-
-const is_linux = builtin.os.tag == .linux;
-
-/// `MSG_NOSIGNAL` where it exists; elsewhere the caller ignores `SIGPIPE` (Node does).
-const send_flags: u32 = if (is_linux) c.MSG.NOSIGNAL else 0;
 
 pub fn fromErrno(e: c.E) Error {
     return switch (e) {
@@ -48,36 +42,29 @@ pub fn close(fd: fd_t) void {
     _ = c.close(fd);
 }
 
+/// A separately owned descriptor for the same socket, with close-on-exec set.
+pub fn duplicate(fd: fd_t) Error!fd_t {
+    while (true) {
+        const copy = c.fcntl(fd, c.F.DUPFD_CLOEXEC, @as(c_int, 0));
+        if (copy >= 0) return copy;
+        const e = c.errno(copy);
+        if (e != .INTR) return fromErrno(e);
+    }
+}
+
 /// Stream socket with close-on-exec set.
 pub fn socket(domain: u32) Error!fd_t {
-    const sock_type: u32 = if (is_linux) c.SOCK.STREAM | c.SOCK.CLOEXEC else c.SOCK.STREAM;
-    const fd = c.socket(domain, sock_type, 0);
+    const fd = c.socket(domain, c.SOCK.STREAM | c.SOCK.CLOEXEC, 0);
     if (fd < 0) return fromErrno(c.errno(fd));
-    errdefer close(fd);
-    if (!is_linux) try setCloexec(fd);
     return fd;
 }
 
 /// Connected pair of unix stream sockets with close-on-exec set.
 pub fn socketpair() Error![2]fd_t {
-    const sock_type: u32 = if (is_linux) c.SOCK.STREAM | c.SOCK.CLOEXEC else c.SOCK.STREAM;
     var pair: [2]fd_t = undefined;
-    const rc = c.socketpair(c.AF.UNIX, sock_type, 0, &pair);
+    const rc = c.socketpair(c.AF.UNIX, c.SOCK.STREAM | c.SOCK.CLOEXEC, 0, &pair);
     if (rc != 0) return fromErrno(c.errno(rc));
-    errdefer {
-        close(pair[0]);
-        close(pair[1]);
-    }
-    if (!is_linux) {
-        try setCloexec(pair[0]);
-        try setCloexec(pair[1]);
-    }
     return pair;
-}
-
-fn setCloexec(fd: fd_t) Error!void {
-    const rc = c.fcntl(fd, c.F.SETFD, @as(c_int, c.FD_CLOEXEC));
-    if (rc < 0) return fromErrno(c.errno(rc));
 }
 
 pub fn connect(fd: fd_t, addr: *const c.sockaddr, len: c.socklen_t) Error!void {
@@ -98,14 +85,12 @@ pub fn listen(fd: fd_t, backlog: u31) Error!void {
 /// Accepted connection with close-on-exec set.
 pub fn accept(fd: fd_t) Error!fd_t {
     while (true) {
-        const conn = if (is_linux) c.accept4(fd, null, null, c.SOCK.CLOEXEC) else c.accept(fd, null, null);
+        const conn = c.accept4(fd, null, null, c.SOCK.CLOEXEC);
         if (conn < 0) {
             const e = c.errno(conn);
             if (e == .INTR) continue;
             return fromErrno(e);
         }
-        errdefer close(conn);
-        if (!is_linux) try setCloexec(conn);
         return conn;
     }
 }
@@ -126,7 +111,7 @@ pub fn read(fd: fd_t, buf: []u8) Error!usize {
 pub fn writeAll(fd: fd_t, bytes: []const u8) Error!void {
     var sent: usize = 0;
     while (sent < bytes.len) {
-        const n = c.send(fd, bytes.ptr + sent, bytes.len - sent, send_flags);
+        const n = c.send(fd, bytes.ptr + sent, bytes.len - sent, c.MSG.NOSIGNAL);
         if (n < 0) {
             const e = c.errno(n);
             if (e == .INTR) continue;

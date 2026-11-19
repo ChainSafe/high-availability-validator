@@ -107,8 +107,3 @@ test "attest surfaces a module error" {
     var response: [nsm.response_max_size]u8 = undefined;
     try std.testing.expectError(error.NsmInvalidIndex, nsm.attest(&device, .{}, &response));
 }
-
-test "the device is unsupported off Linux" {
-    if (nsm.supported) return error.SkipZigTest;
-    try std.testing.expectError(error.Unsupported, nsm.Device.open());
-}

@@ -22,6 +22,8 @@ Zig sources live in `src/`, the Node.js addon in `bindings/` (`@lodestar/native-
 lodestar's layout. Run Zig commands from the repository root.
 
 - Use Zig 0.16.0.
+- Native modules and bindings support Linux only (x86_64/aarch64, glibc/musl).
+  Run native tests on Linux; other hosts must cross-compile with an explicit Linux target.
 - Bound loops and allocations, avoid recursion, assert invariants, and fail fast.
 - Pair allocations with cleanup immediately and cover partial initialization errors.
 - Validate JavaScript-controlled lengths, indexes, encodings, and ownership at NAPI boundaries.

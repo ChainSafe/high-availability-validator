@@ -16,7 +16,6 @@ pub const Address = struct {
         un.family = c.AF.UNIX;
         const id = counter.fetchAdd(1, .monotonic);
         const path = std.fmt.bufPrintZ(&un.path, "/tmp/hav-vsock-{d}-{d}.sock", .{ c.getpid(), id }) catch unreachable;
-        if (@hasField(c.sockaddr.un, "len")) un.len = @intCast(@sizeOf(c.sockaddr.un));
         _ = c.unlink(path.ptr);
         return .{ .un = un };
     }

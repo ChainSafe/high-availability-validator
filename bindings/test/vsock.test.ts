@@ -6,7 +6,6 @@ const PORT = 52_717;
 
 /** True when the kernel has the `vsock_loopback` transport (`modprobe vsock_loopback`). */
 async function hasLoopback(): Promise<boolean> {
-  if (!vsock.supported) return false;
   try {
     const server = vsock.listen(PORT + 1, vsock.CID_LOCAL);
     try {
@@ -29,11 +28,6 @@ describe("vsock", () => {
     expect(() => vsock.listen(2 ** 32)).toThrow();
     expect(() => vsock.listen(1.5)).toThrow();
     await expect(vsock.connect(-1, 1)).rejects.toThrow();
-  });
-
-  it.skipIf(vsock.supported)("is unsupported off Linux", async () => {
-    await expect(vsock.connect(vsock.CID_LOCAL, PORT)).rejects.toThrow("Unsupported");
-    expect(() => vsock.listen(PORT)).toThrow("Unsupported");
   });
 
   it.runIf(loopback)("connects and listens over the loopback transport", async () => {

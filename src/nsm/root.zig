@@ -6,15 +6,14 @@
 //! - https://github.com/aws/aws-nitro-enclaves-nsm-api/blob/5378eca8694deecba7d98ac773cc6acc2bc44ddf/src/api/mod.rs
 
 const std = @import("std");
-const builtin = @import("builtin");
 const c = std.c;
 const cbor = @import("cbor.zig");
 
 pub const request_max_size = 0x1000;
 pub const response_max_size = 0x3000;
 
-/// False where there is no NSM device driver.
-pub const supported = builtin.os.tag == .linux;
+/// This module is built only for Linux. Attestation also requires `/dev/nsm`.
+pub const supported = true;
 
 /// Optional fields the module copies into the signed attestation document.
 pub const AttestationParams = struct {
@@ -43,7 +42,6 @@ pub const DecodeError = ModuleError || error{
 };
 
 pub const DeviceError = error{
-    Unsupported,
     DeviceNotFound,
     PermissionDenied,
     InputTooLarge,
@@ -135,7 +133,6 @@ pub const Device = struct {
     const magic = 0x0A;
 
     pub fn open() DeviceError!Device {
-        if (!supported) return error.Unsupported;
         const fd = c.open(path, .{ .ACCMODE = .RDWR, .CLOEXEC = true });
         if (fd < 0) return switch (c.errno(fd)) {
             .NOENT, .NODEV, .NXIO => error.DeviceNotFound,
@@ -151,7 +148,6 @@ pub const Device = struct {
 
     /// Sends `request` and returns the response bytes written into `response`.
     pub fn exchange(self: Device, request: []const u8, response: *[response_max_size]u8) DeviceError![]u8 {
-        if (!supported) return error.Unsupported;
         std.debug.assert(request.len <= request_max_size);
 
         var message: RawMessage = .{

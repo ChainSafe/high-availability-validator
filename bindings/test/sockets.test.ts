@@ -4,7 +4,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import {afterEach, beforeEach, describe, expect, it} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import bindings from "../src/bindings.js";
 import {Server, adoptSocket} from "../src/sockets.js";
 
@@ -56,6 +56,24 @@ describe("sockets", () => {
 
     it("rejects with the failure name when nothing listens", async () => {
       await expect(native.testing.connectUnix(socketPath)).rejects.toThrow("ConnectionRefused");
+    });
+
+    it("closes the descriptor if Node cannot adopt it", async () => {
+      await plainServer((remote) => {
+        remote.resume();
+        remote.on("end", () => remote.end());
+      });
+      const fd = await native.testing.connectUnix(socketPath);
+      // biome-ignore lint/complexity/useArrowFunction: the mock must be constructible with new.
+      const socketConstructor = vi.spyOn(net, "Socket").mockImplementation(function () {
+        throw new Error("Cannot adopt socket");
+      });
+      try {
+        expect(() => adoptSocket(fd)).toThrow("Cannot adopt socket");
+      } finally {
+        socketConstructor.mockRestore();
+      }
+      expect(() => fs.fstatSync(fd)).toThrow(/EBADF/);
     });
 
     it("ends the remote side when the socket is destroyed", async () => {
@@ -110,6 +128,25 @@ describe("sockets", () => {
     it("throws with the failure name when the address is in use", async () => {
       await plainServer((remote) => remote.destroy());
       expect(() => native.testing.listenUnix(socketPath)).toThrow("AddressInUse");
+    });
+
+    it("closes connections when there is no connection handler", async () => {
+      listen();
+      const client = net.connect(socketPath);
+      cleanup.push(() => client.destroy());
+      expect(await readAll(client)).toHaveLength(0);
+    });
+
+    it("waits for the close event on every concurrent close call", async () => {
+      const server = listen();
+      let closed = false;
+      server.on("close", () => {
+        closed = true;
+      });
+      const first = server.close();
+      await server.close();
+      expect(closed).toBe(true);
+      await first;
     });
 
     it("stops accepting after close and keeps delivered connections open", async () => {

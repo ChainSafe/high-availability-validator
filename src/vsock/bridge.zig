@@ -14,7 +14,9 @@ const fd_t = sys.fd_t;
 
 /// One blocking thread per direction, so a stalled direction never blocks the other.
 const buffer_size = 16 * 1024;
-const stack_size = 256 * 1024;
+// glibc places static TLS on pthread stacks. Zig's runtime alone needs about
+// 256 KiB of TLS in standalone binaries, before the pump's buffer and call frames.
+const stack_size = 1024 * 1024;
 
 comptime {
     std.debug.assert(stack_size >= buffer_size * 4);
@@ -83,6 +85,17 @@ fn pump(bridge: *Bridge, direction: Direction) void {
 
     var buf: [buffer_size]u8 = undefined;
     while (true) {
+        if (direction == .remote_to_local) {
+            // The other pump may already have exited on a half-close. Keep watching
+            // Node's socket so a later destroy also wakes an idle remote read.
+            var fds = [_]std.c.pollfd{
+                .{ .fd = from, .events = std.c.POLL.IN, .revents = 0 },
+                .{ .fd = bridge.local, .events = 0, .revents = 0 },
+            };
+            sys.poll(&fds, -1) catch return bridge.abort();
+            if (fds[1].revents != 0) return bridge.abort();
+            if (fds[0].revents == 0) continue;
+        }
         const n = sys.read(from, &buf) catch return bridge.abort();
         if (n == 0) break;
         sys.writeAll(to, buf[0..n]) catch return bridge.abort();

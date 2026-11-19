@@ -23,10 +23,17 @@ fn plainConnect(address: *const util.Address) !sys.fd_t {
     return fd;
 }
 
-fn readControl(control: sys.fd_t) !sys.fd_t {
+fn readOffer(control: sys.fd_t) !sys.fd_t {
     var message: [vsock.control_message_size]u8 = undefined;
     try util.readExact(control, &message);
     return @intCast(std.mem.readInt(u32, &message, .little));
+}
+
+fn readControl(control: sys.fd_t) !sys.fd_t {
+    const local = try sys.duplicate(try readOffer(control));
+    errdefer sys.close(local);
+    try sys.writeAll(control, &.{1});
+    return local;
 }
 
 test "connectAddress bridges to the remote listener" {
@@ -112,8 +119,23 @@ test "closing the control socket stops the listener" {
     return error.ListenerStillAccepting;
 }
 
-test "connect and listen are unsupported without AF_VSOCK" {
-    if (vsock.supported) return error.SkipZigTest;
-    try std.testing.expectError(error.Unsupported, vsock.connect(allocator, vsock.CID_LOCAL, 1));
-    try std.testing.expectError(error.Unsupported, vsock.listen(allocator, vsock.CID_ANY, 1));
+test "closing the control socket reclaims an unclaimed connection" {
+    const address = util.Address.init();
+    defer address.deinit();
+    const control = try vsock.listenAddress(allocator, c.AF.UNIX, address.ptr(), util.Address.len);
+    const remote = try plainConnect(&address);
+    defer sys.close(remote);
+    // Read the offer without adopting it, as when Node closes with buffered data.
+    const offered = try readOffer(control);
+    sys.close(control);
+
+    for (0..200) |_| {
+        const rc = c.fcntl(offered, c.F.GETFD);
+        if (rc < 0) {
+            try std.testing.expectEqual(c.E.BADF, c.errno(rc));
+            return;
+        }
+        sys.sleepMs(10);
+    }
+    return error.UnclaimedDescriptorLeaked;
 }

@@ -58,6 +58,22 @@ test "closing one side ends the other" {
     try std.testing.expectEqual(0, try sys.read(f.b, &buf));
 }
 
+test "closing the local socket after a half-close releases an idle bridge" {
+    const f = try Fixture.init();
+    defer sys.close(f.a);
+
+    sys.shutdown(f.b, .write);
+    var buf: [1]u8 = undefined;
+    try std.testing.expectEqual(0, try sys.read(f.a, &buf));
+    sys.close(f.b);
+
+    for (0..200) |_| {
+        if (sys.peerClosed(f.a)) return;
+        sys.sleepMs(10);
+    }
+    return error.BridgeStillOpen;
+}
+
 const Writer = struct {
     fn run(fd: sys.fd_t, bytes: []const u8) void {
         sys.writeAll(fd, bytes) catch {};

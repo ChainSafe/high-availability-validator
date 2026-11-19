@@ -4,7 +4,9 @@ Native access to what a signer inside an AWS Nitro enclave cannot reach from Nod
 `AF_VSOCK` sockets and the Nitro Secure Module (`/dev/nsm`). Implemented in Zig and exposed
 through NAPI bindings with [zapi](https://github.com/ChainSafe/zapi).
 
-Linux only. On other platforms the addon loads and every call fails with `Unsupported`.
+Linux only (x86_64 and aarch64, glibc and musl). Installation and loading on other
+platforms are unsupported. A vsock transport is required for sockets; attestation
+requires access to `/dev/nsm` inside a Nitro enclave.
 
 ## Usage
 
@@ -29,7 +31,7 @@ const document = await nsm.attest({publicKey, nonce, userData});
 | --- | --- |
 | vsock in Node | Node cannot adopt an `AF_VSOCK` descriptor (libuv accepts only `AF_INET`, `AF_INET6`, `AF_UNIX`). Each vsock connection is bridged inside the addon to one end of a unix socket pair; Node adopts the other end as an ordinary `net.Socket`. |
 | Bridge | Two blocking threads per connection, one per direction. Copies bytes, never inspects them. Passes half-close on; a destroyed socket ends both directions. |
-| Listener | One thread accepts and writes each new connection's descriptor to a control socket that the JS `Server` reads. Closing the control socket stops the listener. |
+| Listener | One thread offers a connection descriptor over a control socket. JS duplicates it before acknowledging; the thread closes its copy after the acknowledgment or on shutdown. One outstanding offer bounds pending resources. Closing the control socket stops the listener. |
 | NSM | One `ioctl` per request. Request and response are CBOR; the addon implements only the subset the attestation exchange uses and rejects any other response shape. |
 | Blocking calls | `connect` and `attest` run on the libuv pool. No NAPI calls are made from addon threads. |
 
@@ -48,7 +50,7 @@ bindings/test/             # binding tests (vitest)
 
 ## Development
 
-Requires Zig 0.16.0. From the repository root:
+Requires Linux and Zig 0.16.0. From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -59,15 +61,21 @@ zig build test:nsm
 pnpm lint:zig && pnpm lint:native
 ```
 
-What the tests cover, by host:
+Cross-compilation from another host is supported with an explicit Linux target:
 
-| Test | macOS | Linux | Linux + `vsock_loopback` | Nitro enclave |
-| --- | --- | --- | --- | --- |
-| Bridge, listener (over unix sockets) | Yes | Yes | Yes | |
-| CBOR, attestation encode / decode (NSM API vectors, fake device) | Yes | Yes | Yes | |
-| JS wrappers (over unix sockets) | Yes | Yes | Yes | |
-| `AF_VSOCK` connect / listen | | | Yes (`modprobe vsock_loopback`) | Not automated |
-| `/dev/nsm` `ioctl` | | | | Not automated |
+```sh
+zig build build-lib:bindings -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseSafe -Dcpu=baseline --prefix bindings/zig-out
+```
+
+Run the resulting addon and tests on Linux. What the tests cover:
+
+| Test | Linux | Linux + `vsock_loopback` | Nitro enclave |
+| --- | --- | --- | --- |
+| Bridge, listener (over unix sockets) | Yes | Yes | |
+| CBOR, attestation encode / decode (NSM API vectors, fake device) | Yes | Yes | |
+| JS wrappers (over unix sockets) | Yes | Yes | |
+| `AF_VSOCK` connect / listen | | Yes (`modprobe vsock_loopback`) | Not automated |
+| `/dev/nsm` `ioctl` | | | Not automated |
 
 ## License
 
