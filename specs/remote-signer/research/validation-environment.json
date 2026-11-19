@@ -23,6 +23,7 @@
     "Image IDs identify local images, not published registry manifests.",
     "Probe UTC run labels come from the local system and are not an independent UTC reference.",
     "NTS probe error bounds assume the server's reference error and a 500 ppm counter rate bound.",
-    "The recipe extends the dependency download timeout and verifies Biome at build time so a silently omitted binary is detected."
+    "The recipe extends the dependency download timeout and verifies Biome at build time so a silently omitted binary is detected.",
+    "A subsequent clean image rebuild stalled during pnpm dependency download and was cancelled after the complete checks above had passed in the recorded validation image. The final recipe was not verified from scratch end to end."
   ]
 }
