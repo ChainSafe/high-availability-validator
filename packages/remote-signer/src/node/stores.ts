@@ -1,0 +1,29 @@
+import path from "node:path";
+import {IHistoryStore, ISlashingStore, MemoryHistoryStore, MemorySlashingStore} from "@lodestar/signer";
+import {FileHistoryStore} from "@lodestar/signer/historyStore/stores/file";
+import {FileSlashingStore} from "@lodestar/signer/slashingStore/stores/file";
+import {StorePayload} from "../bundle/types.js";
+
+export interface Stores {
+  slashing: ISlashingStore;
+  history: IHistoryStore;
+}
+
+/**
+ * Boot step 3 (06). `memory` and `file` do no network I/O; a networked backend added here
+ * must take its connections from `platform.dial`.
+ */
+export function createStores(store: StorePayload, tee: string): Stores {
+  switch (store.type) {
+    case "memory":
+      return {slashing: new MemorySlashingStore(), history: new MemoryHistoryStore()};
+    case "file":
+      // 03: the file backend trusts the local clock and file system
+      if (tee !== "none") throw new Error(`Store type file is not available with --tee ${tee}`);
+      return {
+        slashing: new FileSlashingStore({dir: path.join(store.dir, "slashing")}),
+        // Writes under `<dir>/history`
+        history: new FileHistoryStore({dir: store.dir}),
+      };
+  }
+}
