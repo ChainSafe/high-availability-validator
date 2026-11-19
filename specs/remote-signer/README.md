@@ -177,7 +177,7 @@ Tradeoffs:
 | No memory safety | The signer parses HTTP, TLS and JSON from untrusted clients inside the TEE (D19). A memory bug there is a key-extraction bug; JavaScript rules that class out. Mitigation: the fuzzing harness and the Zig rules in lodestar `AGENTS.md`. |
 | Infrastructure to build | TLS server via a C library; KMS, store and secret-source clients; RSA unwrap; keystore decryption |
 | Pre-1.0 language | Breaking changes each release. Cost already carried by the Lodestar team. |
-| Repo layout | This repo mirrors the TypeScript `packages/` layout only; a Zig signer needs the `build.zig` + `src/` layout as well |
+| Repo layout | TypeScript packages live in `packages/`; Zig modules live in `packages-zig/` and use the root `build.zig` + `build.zig.zon` |
 | HA validator | No validator client exists in Zig. It stays TypeScript, or is a full rewrite. |
 | Shared signer core | Embedded use in a TypeScript validator goes through the existing binding pattern (`bindings/`) |
 

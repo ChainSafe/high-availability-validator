@@ -16,12 +16,31 @@ The repo mirrors the monorepo setup of [ChainSafe/lodestar](https://github.com/C
 - Depend on packages in this repo with `"workspace:^"`.
 - CLI packages are named `@chainsafe/*`, library packages `@lodestar/*`.
 
+## Zig and native bindings
+
+Zig sources live in `packages-zig/`, the Node.js addon in `bindings/` (`@lodestar/native-nitro`).
+Run Zig commands from the repository root.
+
+- Use Zig 0.16.0.
+- Native modules and bindings support Linux only (x86_64/aarch64, glibc/musl).
+  Run native tests on Linux; other hosts must cross-compile with an explicit Linux target.
+- Bound loops and allocations, avoid recursion, assert invariants, and fail fast.
+- Pair allocations with cleanup immediately and cover partial initialization errors.
+- Validate JavaScript-controlled lengths, indexes, encodings, and ownership at NAPI boundaries.
+- Keep JavaScript wrappers and declarations synchronized with native exports.
+- A module has at most one `test` block. Move additional tests to a sibling
+  `<module>_test.zig`, imported from the owning module.
+- Run `pnpm lint:zig`, `zig build test:vsock`, `zig build test:nsm`, `pnpm lint:native` and
+  `pnpm test:native` before pushing Zig or binding changes. `pnpm build:native` rebuilds the addon.
+
 ## Directory structure
 
 ```
 packages/
   ha-validator/    # @chainsafe/ha-validator - high availability validator client
   remote-signer/   # @chainsafe/remote-signer - high availability remote signer
+packages-zig/      # Zig modules (vsock, nsm)
+bindings/          # @lodestar/native-nitro - Zig NAPI bindings, wrappers, and binding tests
 config/            # vitest project definitions and setup files (config/vitest), ambient type declarations (config/types)
 specs/             # research and specifications
 ```

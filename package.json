@@ -6,11 +6,12 @@
   },
   "packageManager": "pnpm@11.0.0+sha512.5bd187500e49cc6c3d891d973b432c02b844a5eb7209172c90a517a3ef4f579ed5c23d409b699e6a9dc418ff7b2b1890e63f6d74f1d3fc49848f37779c89c84c",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "bindings"
   ],
   "scripts": {
-    "clean": "rm -rf ./packages/*/lib ./packages/*/*.tsbuildinfo",
-    "clean:nm": "rm -rf ./packages/*/node_modules ./node_modules",
+    "clean": "rm -rf ./packages/*/lib ./packages/*/*.tsbuildinfo ./bindings/zig-out",
+    "clean:nm": "rm -rf ./packages/*/node_modules ./bindings/node_modules ./node_modules",
     "build": "pnpm -r build",
     "build:watch": "pnpm -r --parallel exec pnpm run build:watch",
     "lint": "biome check",
@@ -22,7 +23,11 @@
     "test:e2e": "vitest run --project e2e --project e2e-mainnet",
     "docs:serve": "pnpm --dir docs install && pnpm --dir docs start",
     "docs:build": "pnpm --dir docs install && pnpm --dir docs build",
-    "docs:version": "pnpm --dir docs install && pnpm --dir docs exec docusaurus docs:version $(node -p \"require('./packages/remote-signer/package.json').version\")"
+    "docs:version": "pnpm --dir docs install && pnpm --dir docs exec docusaurus docs:version $(node -p \"require('./packages/remote-signer/package.json').version\")",
+    "lint:zig": "zig fmt --check build.zig build.zig.zon packages-zig bindings/napi",
+    "build:native": "pnpm --filter @lodestar/native-nitro build",
+    "test:native": "pnpm --filter @lodestar/native-nitro test",
+    "lint:native": "pnpm --filter @lodestar/native-nitro lint"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.3",

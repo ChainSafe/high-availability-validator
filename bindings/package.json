@@ -1,0 +1,71 @@
+{
+  "name": "@lodestar/native-nitro",
+  "version": "0.1.0",
+  "description": "Native vsock and AWS Nitro Secure Module access for Node.js",
+  "files": [
+    "src/"
+  ],
+  "type": "module",
+  "os": [
+    "linux"
+  ],
+  "engines": {
+    "node": "^24.22.1"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./vsock": {
+      "types": "./src/vsock.d.ts",
+      "import": "./src/vsock.js"
+    },
+    "./nsm": {
+      "types": "./src/nsm.d.ts",
+      "import": "./src/nsm.js"
+    }
+  },
+  "scripts": {
+    "build": "cd .. && zig build build-lib:bindings -Doptimize=ReleaseSafe -Dcpu=baseline --prefix bindings/zig-out",
+    "build:watch": "pnpm run build --watch",
+    "build:release": "pnpm clean && pnpm build",
+    "clean": "rm -rf zig-out",
+    "check-build": "node -e \"import('./src/index.js')\"",
+    "lint": "biome check",
+    "test": "vitest run",
+    "prepack": "zapi prepublish --main-only"
+  },
+  "keywords": [
+    "ethereum",
+    "nitro-enclaves",
+    "vsock"
+  ],
+  "author": "ChainSafe Systems",
+  "license": "Apache-2.0",
+  "bugs": {
+    "url": "https://github.com/ChainSafe/high-availability-validator/issues"
+  },
+  "homepage": "https://github.com/ChainSafe/high-availability-validator#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com:ChainSafe/high-availability-validator.git",
+    "directory": "bindings"
+  },
+  "zapi": {
+    "binaryName": "bindings",
+    "step": "build-lib:bindings",
+    "targets": [
+      "aarch64-unknown-linux-gnu",
+      "aarch64-unknown-linux-musl",
+      "x86_64-unknown-linux-gnu",
+      "x86_64-unknown-linux-musl"
+    ]
+  },
+  "dependencies": {
+    "@chainsafe/zapi": "4.3.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
