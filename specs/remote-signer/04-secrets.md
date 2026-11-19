@@ -47,10 +47,12 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 | Field | Required | Notes |
 | --- | --- | --- |
 | `network` | Yes | Must match store `meta` and every request's `fork_info`. `chainConfig` = lodestar network name or inline chain config; with `genesisTime` it gives fork versions and slot / epoch start times (03 time bound). |
-| `store` | Yes | Type + config + credentials (D4). Schema per backend. |
+| `store` | Yes | Type + config + credentials (D4). Schema per backend. Built so far: `{"type": "memory"}`, `{"type": "file", "dir": ".."}` (slashing records in `<dir>/slashing`, history in `<dir>/history`). |
 | `api` | In a TEE | `tls`: API server certificate + key. `auth`: SHA-256 of each accepted bearer token per role; a role may be absent or empty (06). Rotation = new bundle + restart. |
 | `keys` | Yes | Raw key or keystore + password (Q6) |
-| `interchange` | No | EIP-3076 object (Q3) |
+| `interchange` | No | EIP-3076 object (Q3). Not built: a non-null value refuses to start. |
+
+Unknown fields anywhere in the payload refuse to start.
 
 Multiple bundles allowed (Secrets Manager caps a secret at 64 KiB). Every payload field is optional in a single bundle. Across all bundles:
 
@@ -100,6 +102,15 @@ Selected by bundle header `keyRelease.type` + platform:
 Any other combination: refuse to start. The KMS key policy, not the signer, is what enforces attestation.
 
 Cloud API credentials (KMS, secret source): from the instance metadata service through `platform.dial`. Not secret from the operator; useless without the attestation. Store credentials are different: bundle only (D4).
+
+### `passphrase`
+
+Dev and test. Whoever has the passphrase and the bundle has the keys.
+
+- Header: `{"type": "passphrase", "kdf": "scrypt", "salt": "<base64, 32 bytes>", "logN": 17, "r": 8, "p": 1}`.
+- Wrapping key = scrypt(NFKC(passphrase), salt, N = 2^logN, r, p) → 32 bytes. The header is untrusted: `logN` outside 14..20, `r` ≠ 8 or `p` ≠ 1 is refused.
+- `encryptedDataKey` = nonce (12 bytes) ‖ AES-256-GCM(data key) ‖ tag, same AAD as the bundle.
+- Passphrase from the environment variable `REMOTE_SIGNER_PASSPHRASE`.
 
 ### `aws-kms-nitro`
 
