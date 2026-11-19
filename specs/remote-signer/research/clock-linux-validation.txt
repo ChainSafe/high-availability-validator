@@ -1,0 +1,95 @@
+{"node":"v24.22.1","platform":"linux","arch":"arm64"}
+$ vitest run --project unit --project unit-minimal --reporter=dot
+[MIXED_EXPORTS] Entry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[MIXED_EXPORTS] Entry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+[MIXED_EXPORTS] Entry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[MIXED_EXPORTS] Entry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[MIXED_EXPORTS] Entry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (configs/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /work
+
+···································································································································································································································································································································································································································································
+
+ Test Files  25 passed (25)
+      Tests  451 passed (451)
+   Start at  03:18:36
+   Duration  778ms (transform 2.14s, setup 1.21s, import 3.47s, tests 811ms, environment 2ms)
+
+$ pnpm -r check-types
+Scope: 3 of 4 workspace projects
+packages/ha-validator check-types$ tsc
+packages/signer check-types$ tsc
+packages/remote-signer check-types$ tsc
+packages/ha-validator check-types: Done
+packages/remote-signer check-types: Done
+packages/signer check-types: Done
+$ biome check
+/work/node_modules/.pnpm/@chainsafe+biomejs-config@1.0.0_@biomejs+biome@2.6.6/node_modules/@chainsafe/biomejs-config/src/index.jsonc:87:13 deserialize  DEPRECATED  ━━━━━━━━━━
+
+  i The use of the recommended field has been deprecated, and will removed in the next major version of Biome. Use preset instead.
+
+    85 │     }
+    86 │   },
+  > 87 │   "linter": {
+       │             ^
+  > 88 │     "enabled": true,
+  > 89 │     "rules": {
+  > 90 │       "recommended": true
+  > 91 │     }
+  > 92 │   },
+       │   ^
+    93 │   "root": false,
+    94 │   "vcs": {
+
+  i Migrate the configuration with the proper command
+
+  $ biome migrate
+
+
+Checked 69 files in 116ms. No fixes applied.
+$ pnpm -r build
+Scope: 3 of 4 workspace projects
+packages/ha-validator build$ tsc -p tsconfig.build.json
+packages/remote-signer build$ tsc -p tsconfig.build.json
+packages/signer build$ tsc -p tsconfig.build.json
+packages/ha-validator build: Done
+packages/remote-signer build: Done
+packages/signer build: Done
+$ pnpm -r check-build
+Scope: 3 of 4 workspace projects
+packages/ha-validator check-build$ node -e "(async function() { await import('./lib/index.js') })()"
+packages/remote-signer check-build$ node -e "(async function() { await import('./lib/index.js') })()"
+packages/signer check-build$ node -e "(async function() { await import('./lib/index.js') })()"
+packages/ha-validator check-build: Done
+packages/remote-signer check-build: Done
+packages/signer check-build: Done

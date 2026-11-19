@@ -74,10 +74,11 @@ The remote signer is the application around `Signer` (02). `start` handler:
 1. Create the `TeePlatform` from `--tee` (05).
 2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04).
 3. Build `ISlashingStore` and `IHistoryStore` from bundle `store`, on `platform.dial`. Connect.
-4. `await Signer.init({network, store, history, ...})` with values from the bundle. Verifies the store.
-5. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
-6. If the bundle has `interchange`: `new SlashingInterchange({store, genesisValidatorsRoot}).import(...)` (03, Q3).
-7. Start the API server on `platform.listen` with bundle `api.tls`.
+4. Create the `Clock` (08): `--tee none` → `SystemClock` (trusted host, no time I/O). Any TEE → `QuorumClock`; `await clock.start()`.
+5. `await Signer.init({network, store, history, clock, ...})` with values from the bundle. Verifies the store and the clock.
+6. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
+7. If the bundle has `interchange`: `new SlashingInterchange({store, genesisValidatorsRoot}).import(...)` (03, Q3).
+8. Start the API server on `platform.listen` with bundle `api.tls`.
 
 Any failure: exit 1.
 
@@ -130,6 +131,7 @@ Sign response mapping:
 | Role not allowed for this `type` | `403` | |
 | `SIGNING_REFUSED`, `EARLY_SIGNING_ATTEMPT` | `412` | |
 | `STORE_UNAVAILABLE`, `STORE_CORRUPTED`, `INTERNAL` | `500` | |
+| `TIME_UNAVAILABLE` | `503` | No usable bounded time; retry after recovery |
 
 Request handling: body ≤ 1 MiB, JSON parse, pick the `Signer` method for `type` (02, Methods table; unknown `type` → `400`), convert the payload to that method's typed arguments with lodestar `fromJson` (failure → `400`), pass `fork_info` and `signingRoot` as the method's arguments, call the method. `fork_info` missing for a type that requires it → `400`. JSON field names and `version` wrappers per type mirror Lodestar's `externalSignerClient.ts`.
 

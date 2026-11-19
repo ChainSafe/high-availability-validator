@@ -53,13 +53,29 @@ Backend requirements:
 
 ## Backends
 
-| Backend | `get` | `put` condition | `serverTimeMs` | Notes |
-| --- | --- | --- | --- | --- |
-| `memory` | Map | Map | Local clock | Tests only |
-| `file` | Read file | Lock + rename | Local clock | Dev, single signer, `--tee none` only |
-| `s3` | `GetObject` | `PutObject` + `If-None-Match: *` / `If-Match: <etag>` | `Date` header | One bucket, one region |
-| `dynamodb` | `GetItem`, `ConsistentRead` | `PutItem` + `ConditionExpression` on version | `Date` header | No multi-writer global tables |
-| `postgres` | `SELECT value, version, now()` | `INSERT ... ON CONFLICT DO NOTHING` / `UPDATE ... WHERE version = $n` | `now()` | Primary only |
+| Backend | `get` | `put` condition | `Version` | `serverTimeMs` | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `memory` | Map | Map | Counter | Local clock | Tests only |
+| `file` | Read file | Lock file + temp file + rename | SHA-256 of the value | Local clock | Dev, single signer, `--tee none` only |
+| `s3` | `GetObject` | `PutObject` + `If-None-Match: *` / `If-Match: <etag>` | ETag | `Date` header | One general purpose bucket, one region |
+| `dynamodb` | `GetItem`, `ConsistentRead` | `PutItem` + `attribute_not_exists(pk)` / `v = :expected` | Counter attribute `v` | `Date` header | No multi-writer global tables. Item ≤ 400 KB. |
+| `postgres` | One `SELECT`: `clock_timestamp()`, `pg_is_in_recovery()`, record | `INSERT ... ON CONFLICT DO NOTHING` / `UPDATE ... WHERE version = $n` | Counter column | `clock_timestamp()` | Primary only: a standby is refused |
+
+Per backend:
+
+| Backend | Detail |
+| --- | --- |
+| all | Keys are `/`-separated segments of `[A-Za-z0-9._-]`; anything else is rejected. The application builds the client or connection and passes it in. |
+| `file` | One file per key; the file content is the value. Lock file holds the owner pid; a lock whose owner no longer exists is removed. |
+| `s3` | One object per key, optional key prefix. `put` → null on `412`, on `409`, and on `NoSuchKey` for `If-Match`. `get` → absent only on `NoSuchKey` (a missing bucket is an error). |
+| `dynamodb` | Table key schema `pk` (HASH, S) + `sk` (RANGE, S). Record item: `pk` = key, `sk` = `record`, `d` = value (B), `v` = version (N). `put` → null on `ConditionalCheckFailedException`. |
+| `postgres` | Table `slashing_records(key text COLLATE "C" PRIMARY KEY, value bytea, version bigint)`. Single statements, autocommit, Read Committed. No driver import: any object with `query(text, values)`. |
+
+`file` and `s3` versions are derived from the value. That is sound because record contents never repeat: every write adds an entry or raises `lowerBound`.
+
+`now()` is not used for `postgres`: it is the transaction start time, not the current instant.
+
+Unit tests run every backend against the same contract suite. `s3` and `dynamodb` run the real SDK against an in-memory service at the HTTP layer; `postgres` runs against a stand-in that does not parse SQL. Not yet run against real services.
 
 v1 order: `memory`, `file`, then one cloud backend (TBD), then the rest.
 
@@ -148,7 +164,7 @@ Evaluated top to bottom; first match wins. Inside the window: exact protocol rul
 
 ### Time bound (both duties)
 
-`now` = `serverTimeMs` of the `get` in the same attempt. Slot and epoch start times from bundle `network`.
+`now` = lower endpoint of `clock.nowIntervalMs()` (02, 08), read in the same attempt. Slot and epoch start times from bundle `network`.
 
 | Duty | Refuse if |
 | --- | --- |
@@ -192,7 +208,7 @@ Safety of pruning: recorded history is surround-free, so every pruned entry has 
 
 ```ts
 class SlashingProtection {
-  /** Throws SIGNING_REFUSED | EARLY_SIGNING_ATTEMPT | STORE_UNAVAILABLE | STORE_CORRUPTED */
+  /** Throws SIGNING_REFUSED | EARLY_SIGNING_ATTEMPT | STORE_UNAVAILABLE | STORE_CORRUPTED | TIME_UNAVAILABLE */
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult>;
   checkAndSetAttestation(pubkey: PubkeyHex, source: Epoch, target: Epoch, signingRoot: Root): Promise<CheckAndSetResult>;
   /** Read-only. Throws STORE_UNAVAILABLE | STORE_CORRUPTED. */
@@ -226,9 +242,10 @@ Sign path:
 ```
 floor[key] = highest (slot | targetEpoch), entries and lowerBound included, this signer has read or written
 loop (max 3 attempts):
-  {record, serverTimeMs} = store.get(key)
+  {record} = store.get(key)
   if high(record) < floor[key]: throw STORE_CORRUPTED        # rollback detected
   floor[key] = high(record)
+  now = clock.nowIntervalMs().earliestMs                     # synchronous; TIME_UNAVAILABLE on failure
   if time bound fails: throw EARLY_SIGNING_ATTEMPT
   decision = rule(request, record)
   refuse         → throw SIGNING_REFUSED
@@ -240,6 +257,7 @@ throw STORE_UNAVAILABLE
 ```
 
 - Every store error or timeout → `STORE_UNAVAILABLE`. Never sign on uncertainty.
+- The clock (08) is read synchronously before each CAS attempt, without clock I/O. A failed clock read causes no write and returns `TIME_UNAVAILABLE`. `serverTimeMs` of the read is not a signing input; it only feeds a `StoreClock`, if that is the injected clock.
 - Rollback detected → `STORE_CORRUPTED`.
 - Store timeout: `storeTimeoutMs` per call, default 2 s (02).
 - One in-process lock per record key (`block/<pubkey>`, `attestation/<pubkey>`), as a queue of waiting calls in call order (`LockQueue`; same effect as Lodestar's `checkAndInsert*` promise chain): the `get` / `put` loop for a record runs one request at a time, so the floor always sees that record's reads and writes in order. Different records run concurrently. Compare-and-swap remains the guarantee across signers.

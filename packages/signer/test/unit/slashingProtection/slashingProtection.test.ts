@@ -33,6 +33,7 @@ describe("slashingProtection / SlashingProtection", () => {
       store: new SlashingStore(store, TIMEOUT_MS, getMockLogger()),
       logger: getMockLogger(),
       slotStartTimeMs: (slot) => slot * SLOT_MS,
+      getTimeLowerBoundMs: () => nowMs,
     });
   }
 
@@ -46,6 +47,24 @@ describe("slashingProtection / SlashingProtection", () => {
     nowMs = 10_000 * SLOT_MS;
     memory = new MemorySlashingStore({nowMs: () => nowMs});
     stub = new StubSlashingStore(memory);
+  });
+
+  it("refuses invalid lower bounds when used directly, before any block or attestation write", async () => {
+    for (const lowerBoundMs of [Number.NaN, Infinity, -Infinity, -1, Number.MAX_SAFE_INTEGER + 1]) {
+      const protection = new SlashingProtection({
+        store: new SlashingStore(stub, TIMEOUT_MS, getMockLogger()),
+        logger: getMockLogger(),
+        slotStartTimeMs: (slot) => slot * SLOT_MS,
+        getTimeLowerBoundMs: () => lowerBoundMs,
+      });
+      await expect(protection.checkAndSetBlock(PUBKEY_A, 100, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.TIME_UNAVAILABLE,
+      });
+      await expect(protection.checkAndSetAttestation(PUBKEY_A, 5, 6, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.TIME_UNAVAILABLE,
+      });
+    }
+    expect(stub.count("put")).toBe(0);
   });
 
   describe("happy path", () => {
@@ -351,8 +370,28 @@ describe("slashingProtection / SlashingProtection", () => {
       });
     });
 
-    it("uses the server time of the read in the same attempt", async () => {
-      // First attempt passes the time bound and loses the race; the retry read reports an earlier time
+    it("does not use the store time", async () => {
+      const slot = 10_000;
+      const lowerBoundMs = nowMs;
+      const protection = (): SlashingProtection =>
+        new SlashingProtection({
+          store: new SlashingStore(stub, TIMEOUT_MS, getMockLogger()),
+          logger: getMockLogger(),
+          slotStartTimeMs: (s) => s * SLOT_MS,
+          getTimeLowerBoundMs: () => lowerBoundMs,
+        });
+      // Store far ahead: does not allow an early block
+      nowMs += 1000 * SLOT_MS;
+      await expect(protection().checkAndSetBlock(PUBKEY_A, slot + 500, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.EARLY_SIGNING_ATTEMPT,
+      });
+      // Store far behind: does not refuse a current block
+      nowMs -= 2000 * SLOT_MS;
+      await expect(protection().checkAndSetBlock(PUBKEY_A, slot, R1)).resolves.toEqual({wrote: true});
+    });
+
+    it("reads the time bound again in every attempt", async () => {
+      // First attempt passes the time bound and loses the race; the retry sees an earlier time
       let first = true;
       stub.putHook = async (_k, _v, _e, next) => {
         if (first) {

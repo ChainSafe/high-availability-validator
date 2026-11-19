@@ -1,303 +1,226 @@
 # 08 — Clock
 
-Where the signer gets time on each platform, what can make it wrong, and what the design must do about it.
+Reviewed against PR #3 (`be03c22`), primary specifications, implementation documentation, deterministic fault tests, and live probes. Research began 2026-11-18; probe files record their actual UTC run times.
 
-Status: research + proposed design. 02 and 03 still describe the current behaviour (store time everywhere). Every factual claim cites a source (S-numbers, bottom). Anything not backed by a primary source is listed under Open items and is not relied on.
+## Decision and implementation status
 
-## What uses time
+Use authenticated NTP (NTS) from **five independently operated sources**, with a fixed allowance of **one faulty operator**, and expose an **interval containing time**. Serve its midpoint only while the interval's radius is at most **1000 ms**. Use conservative interval endpoints for signing. HTTPS `Date`, store time, and platform time are separate cross-checks; agreement between them is useful evidence, but does not create a precision guarantee.
 
-| Check | Doc | Unsafe if the signer's clock is | Effect |
-| --- | --- | --- | --- |
-| Time bound (Slashable) | 03 | Ahead | Far-future block / attestation signed: key lockout, latent surround vote (03b) |
-| Not future (Guarded) | 02 | Ahead | Payload envelope / payload attestation signed for a future slot |
-| Future only (Guarded) | 02 | Behind | Proposer preferences signed for a current or past slot. Not slashable. |
-| Fork range | 02 | Either | Wrong set of forks accepted. Domain still comes from config. |
+The guarantee is conditional: at most one selected operator lies or violates its advertised error bound; the other sources' intervals contain UTC; cryptographic verification is correct; and the local elapsed counter has a verified rate bound and advances during relevant pauses. This is an error budget, not a measured probability such as “99.99% confidence”. An adversary can always deny time by withholding traffic.
 
-The check that protects funds fails only when the clock is **ahead**. A clock that is behind refuses valid duties (liveness), same as dropping requests.
+**Built in this PR:** a separate [`@lodestar/clock`](../../packages/clock/README.md) package with asynchronous startup/background synchronization and synchronous reads; interval quorum and exchange-bound calculation; sample ageing, timeout, retry, shutdown and continuity checks; clock status; corrected store sampling; one `Clock` interface for Guarded and Slashable signing, with `SystemClock` for trusted hosts; adversarial tests. `QuorumClock` is transport independent and takes trusted `TimeSource` adapters. It has no dependency on Ethereum, stores or the signer.
 
-## How a clock works
+**Still required for production:** an authenticated NTS adapter/helper inside the trusted boundary, platform counter qualification, certificate bootstrap, provider policy configuration, Linux/TEE deployment measurements, and application integration of health reporting. There is no default clock: the application injects one per platform. `SystemClock` and `StoreClock` make **no ±1 s claim**. The remote-signer application is currently a stub; this PR does not introduce a production NTS network stack or claim that the default application already satisfies the target.
 
-`now = start value + elapsed`.
+The [original research snapshot](https://github.com/ChainSafe/high-availability-validator/blob/be03c22fda935afe474199f0646763c2d957aac1/specs/remote-signer/08-clock.md) preserves the earlier platform and other-signer survey. Claims below distinguish what was independently checked from what remains unresolved.
 
-| Part | Linux | Node |
+## Review findings and corrections
+
+| Finding | Evidence and consequence | Resolution |
 | --- | --- | --- |
-| Wall time | `CLOCK_REALTIME`: settable, jumps when set [S12] | `Date.now()` → `gettimeofday` [S14] |
-| Elapsed | `CLOCK_MONOTONIC`: not settable, no jumps, rate still follows frequency adjustments [S12] | `performance.now()` → `uv_hrtime` → `clock_gettime(CLOCK_MONOTONIC)` [S13] |
+| Failed `StoreClock` refresh publishes time before validating `meta` | The wrapper invoked `onStoreTime` before `verifyMeta` completed. After a mismatching/corrupt record rejected the first call, a second call could use the cached timestamp. | Publish only after validation; test repeated failures. |
+| Injected clocks can return invalid numbers | Unlike store reads, the injected boundary did not validate time. `NaN`/infinities must never reach comparisons used for signing. | Validate every interval reading; tests cover it. |
+| A better injected clock did not protect blocks/attestations | Slashable writes used only store time. A quorum on Guarded flows alone leaves the central early-signing decision dependent on one provider. | The injected clock's lower endpoint is the time bound inside the CAS loop, before each attempted write. |
+| HTTP resolution was treated as an accuracy bound | RFC 9110 specifies a seconds-format timestamp and approximate origination time, without a numerical UTC-error SLA. Caching/proxies add other uncertainty. | Do not use generic `Date` headers as ±1 s quorum voters. [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1) |
+| “Behind, never ahead” omitted assumptions | A timestamp can be ahead if its source is wrong; an extrapolation can also run ahead because of counter drift. Delays make a raw correct timestamp older but do not bound its age. | Distinguish a one-sided safety argument from a two-sided accuracy guarantee. |
+| Fresh reads without trusted elapsed time were presented as a clock solution | A host can pause a process, delay a response and slow its apparent timeout. A nonce proves request association, not a maximum response age. | No bounded-clock mode on an unqualified counter. The synchronous compatibility `StoreClock` also rejects `trustElapsed: false`. |
+| The quorum policy did not define outages precisely | “3 agree” is incomplete unless the fault budget, eligible observations, and missing-source policy are fixed. | Define `F`, `minSources`, and `m-F` below; never reduce `F` after failures. |
+| SecureTSC caveat was too broad | The cited paper demonstrates host-selected frequency **at launch** and says the host cannot change it afterwards (Fig. 3); its attack concerns co-location. | Verify the conversion to elapsed seconds; do not cite this paper as a runtime rate-manipulation demonstration. [Paper](https://gruss.cc/files/securetsc.pdf) |
+| PostgreSQL transaction timestamp caveat is real | `now()` is transaction-start time; `clock_timestamp()` is current time. Neither itself proves synchronization to UTC. | Resolved in the PostgreSQL backend: reads use `clock_timestamp()` (03). This avoids transaction-start staleness but does not establish UTC accuracy. [PostgreSQL §9.9.5](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT) |
 
-Both read the kernel's current clocksource (`kvm-clock` or `tsc` in a VM). Three ways to be wrong:
+## What consumes time
 
-| Failure | Cause |
-| --- | --- |
-| Wrong start value | Whoever supplies wall time at boot lies or is wrong |
-| Wrong rate (drift) | Counter frequency error; nothing corrects it without a sync |
-| Manipulation | Whoever supplies the counter or the wall time changes it at runtime |
+| Decision | Required conservative time | Failure effect |
+| --- | --- | --- |
+| Block slot / attestation target epoch may have started | Interval **lower** endpoint | Prevent far-future signing and watermark advancement |
+| Payload envelope / payload attestation may have started | Lower endpoint | Refuse if the interval does not yet allow the duty |
+| Proposer preferences must remain in the future | Interval **upper** endpoint | Refuse when any possible current time has reached the slot |
+| Fork range / history retention | Interval midpoint (fork range), non-throwing estimate (retention); not a slashing-safety input | Wrong time can affect accepted forks or retention |
 
-## Platform facts
+The existing 2000 ms early tolerance is **not increased** by clock uncertainty:
 
-### `none`, embedded, `mock`
-
-Machine and operator are trusted (README, `--tee none`). System clock, kept by the operator's NTP. `mock` is a child process on the same machine.
-
-### Nitro
-
-| Fact | Source |
-| --- | --- |
-| The hypervisor is the root of trust. The parent instance has no access to the enclave's vCPUs and memory. | S1 |
-| The enclave kernel has `kvm-clock` and `tsc`; `kvm-clock` is the default. | S3 |
-| `kvm-clock` data (wall clock at boot, running system time) is written into guest memory by the hypervisor. | S5 |
-| Enclave kernel config has `CONFIG_PTP_1588_CLOCK_KVM=y`, no RTC class driver. | S4 |
-| `ptp_kvm` reads the hypervisor's `CLOCK_REALTIME` through the `KVM_HC_CLOCK_PAIRING` hypercall. | S6 |
-| The enclave clock is not synchronised after start and drifts about 1 s/day; AWS support suggested syncing to `/dev/ptp0`. | S7 (vendor blog relaying AWS support) |
-| An open-source enclave runtime requires `/dev/ptp0` in the enclave and syncs to it. | S8 (third party) |
-| The attestation document carries `timestamp`: "UTC time when document was created, in milliseconds since UNIX epoch". The document is generated and signed by the hypervisor. | S2 |
-| An attacker who controls enclave time can make expired certificates valid and replay. | S3 |
-| AWS publishes nothing on whether the parent instance can influence enclave time. A direct question on AWS re:Post has no AWS answer. | S9 |
-
-Conclusion: every time input of the enclave (`kvm-clock`, `ptp_kvm`, NSM) is a hypervisor interface, and the hypervisor is already trusted (A1). Parent-independence follows from the architecture but is **not stated by AWS**. Treated as open (O1).
-
-### Intel TDX
-
-| Fact | Source |
-| --- | --- |
-| "The TSC inside a TD is guaranteed to be synchronized and monotonous, but not necessarily matching real time." | S10 |
-| `kvmclock` "uses untrusted input from the host"; must be disabled with `no-kvmclock`. The kernel command line is measured and attestable. | S10 |
-| The RTC is not hardened; wall time from it is "a potential security threat". | S10 |
-| Recommended wall time source: a remote authenticated time server. | S10 |
-| The guest kernel forces `X86_FEATURE_TSC_RELIABLE` ("TSC is the only reliable clock in TDX guest"). | S11 |
-| `kvmclock` has no TDX-specific skip in the mainline kernel; only `no-kvmclock` or the rating rule removes it. | S11 |
-
-Conclusion: elapsed time is trustworthy only when the clocksource is `tsc`. Wall time from the system clock is host-controlled.
-
-### AMD SEV-SNP
-
-| Fact | Source |
-| --- | --- |
-| Without Secure TSC the hypervisor controls TSC calculation: it can stop guest time, roll it back, or run it fast. | S15 |
-| Secure TSC lets the guest use `RDTSC` securely; parameters come from the AMD security processor. | S15 |
-| Guest support is in Linux 6.14 (absent in 6.13). KVM host support is in Linux 6.18 (absent in 6.17). | S11 |
-| A paper argues the hypervisor can still influence the Secure TSC frequency. | S16 |
-
-Conclusion: elapsed time is trustworthy only with Secure TSC, with a published caveat. Wall time from the system clock is host-controlled, as on TDX.
-
-### Later platforms
-
-| Platform | Hardware | Source | Clock |
-| --- | --- | --- | --- |
-| GCP Confidential Space | AMD SEV or Intel TDX Confidential VM; hardened Container-Optimized OS image | S17 | Docs say nothing about time. TDX rows above apply. SEV (non-SNP) not researched. Guest kernel is Google's (O4). |
-| Azure confidential containers (ACI) | AMD SEV-SNP, Hyper-V isolated | S18 | Docs say nothing about time. SNP rows above apply. Guest kernel is Microsoft's (O4). |
-| Bare metal SEV-SNP / TDX | As above | — | Rows above apply; we control the kernel command line. |
-
-## Time sources
-
-| Source | Authenticated to the signer | Who must be honest | Resolution | Available |
-| --- | --- | --- | --- | --- |
-| System clock | No | Whoever feeds the guest clock (hypervisor / host) + image | ns | Everywhere |
-| System clock + `/dev/ptp0` sync | No | Hypervisor | ns | Nitro (S7, S8) |
-| NSM attestation `timestamp` | Yes (hypervisor signature) | Nitro hypervisor | 1 ms | Nitro |
-| Store server time | Yes (TLS ended in the signer) | Store operator (already A5, A6) | Per backend, below | Everywhere a network store is used |
-| NTS (RFC 8915) | Yes | NTS server | Not researched | Needs an extra outbound dependency |
-
-Store server time per backend:
-
-| Backend | Value | Resolution | Source |
-| --- | --- | --- | --- |
-| `s3`, `dynamodb` | HTTP `Date` header. Present on live responses of both services. An origin server with a clock must send it on 2xx / 3xx / 4xx. | 1 s (`IMF-fixdate` has no fractions) | S19, S20 |
-| `postgres` | `now()` = start of the current transaction, not the current instant. `clock_timestamp()` is the current instant. | µs | S21 |
-| `memory`, `file` | Local system clock | ms | 03 |
-
-## Authenticated sample + elapsed counter
-
-`estimate(t) = sample + elapsed since the sample was received`.
-
-- The server stamps the sample before sending; the signer receives it later. With a correct server clock (A6) and an honest elapsed counter, `estimate ≤ true time + resolution error`.
-- Resolution error: < 1 s for `Date`. RFC 9110 does not say whether servers truncate or round, so it can be in either direction. Covered by `FUTURE_TOLERANCE_MS`.
-- Response delay only moves the estimate back. A host that delays the response makes the signer refuse more, never less.
-- So beyond the resolution error the estimate can be **behind, never ahead**: the direction that refuses, not the direction that signs far-future messages.
-- The same bound holds for any authenticated source; RFC 8915 states that delay attacks cannot be fully prevented by cryptography and bounds their error by half the round-trip delay [S22].
-- The Slashable flow uses the raw sample of its own read, with no elapsed term. It holds even when the elapsed counter is untrusted.
-- Drift over a sample's life is negligible: 60 s (`TIME_SAMPLE_MAX_AGE_MS`) at 1 s/day ≈ 0.7 ms.
-- A one-time sample at startup is not enough: at 1 s/day the 2 s tolerance is used up in two days.
-
-## Design (proposed)
-
-`Signer` takes time through an injected clock and does not know its source. The application selects per platform.
-
-```ts
-interface Clock {
-  /** Unix ms. May refresh its source. Rejects if no trustworthy time is available. */
-  nowMs(): Promise<number>;
-}
+```text
+not future: slotStart <= earliest + 2000
+future only: slotStart > latest
+slashable: slotStart <= earliest + 2000
 ```
 
-| Platform | Wall time | Elapsed | Conditions |
+All intervals returned through `Clock.nowIntervalMs()` are validated as finite, ordered Unix milliseconds with width at most 2000 ms. A malformed/unavailable bounded reading produces `TIME_UNAVAILABLE`; failure occurs before signing and before the next slashing-store write. Each CAS retry rechecks time. Already-safe early checks remain safe if execution is delayed afterwards; future-only decisions inherently need timely execution after checking.
+
+### Clock per platform
+
+| Platform | Clock | Interval | Time I/O |
 | --- | --- | --- | --- |
-| `none`, embedded, `mock` | System clock | — | Operator runs NTP |
-| `nitro` | Store time (today). System clock + `/dev/ptp0` sync, or NSM `timestamp`, once O1 / O2 are closed. | `kvm-clock` | Boot check: `current_clocksource` = `kvm-clock` (S3) |
-| TDX | Store time | TSC | `no-kvmclock` on the measured command line, or boot check: `current_clocksource` = `tsc` |
-| SEV-SNP with Secure TSC | Store time | TSC | Boot check: Secure TSC active, clocksource `tsc`; S16 caveat accepted |
-| SEV-SNP without Secure TSC | Store time, fresh sample per check | None | No elapsed term anywhere: Guarded flows read the store each time |
+| Trusted host: known operator and OS, no TEE (`--tee none`) | `SystemClock` | Zero width at `Date.now()` | None |
+| Untrusted host: TEE | `QuorumClock` | Measured, radius <= 1000 ms | Background source rounds only |
+| Single-source compatibility | `StoreClock` | Zero width at store sample + elapsed | Background `meta` read only |
 
-Unchanged: the Slashable time bound keeps using the `serverTimeMs` of its own read (03) on every platform. It costs nothing and does not depend on the injected clock.
+`Clock` is one interface; the signer has one code path and no default. The injected clock is its only time authority: store time is not a signing input, except through a `StoreClock`. A zero-width interval is an assertion by the application that the source is trusted, not a measurement and not a ±1 s claim. `SystemClock` requires a trusted operator and operating system with host time synchronization monitored outside it; it has no startup, timers or sources. `StoreClock` refreshes in the background once started, with synchronous reads that refuse expired time. The application owns every clock's lifecycle.
 
-## Other signers
+## Time measurement and uncertainty
 
-Read from source at the commits below.
+[NTS (RFC 8915)](https://datatracker.ietf.org/doc/html/rfc8915) authenticates NTP exchanges. Its §8.6 explains why authentication cannot eliminate asymmetric network delay. A successful TLS/ALPN key exchange is **not** an authenticated NTP time measurement: the subsequent UDP reply must also be verified. NTP's timestamps and reference-error fields are described in [RFC 5905](https://www.rfc-editor.org/rfc/rfc5905.html).
 
-| Signer | Runs in a TEE | Time check on signing | Time source |
-| --- | --- | --- | --- |
-| Lido tee-signer | Yes (Nitro, Azure, GCP) | Yes | Own trusted clock: NTS quorum, HTTPS `Date` quorum as coarse check |
-| Puffer secure-signer | Yes (SGX) | None | — |
-| Dirk | No | None | — |
-| Web3Signer | No | None | — |
-| Nimbus signing node | No | None (no slashing protection either) | — |
-| tmkms, Horcrux (Cosmos) | No | None; height / round / step only | — |
+The following conservative derivation is our design, not an assumption of symmetric paths. For a response timestamp `T` generated during the authenticated request:
 
-Signers without a time check accept a far-future slot or epoch if it passes the slashing rules: Dirk and secure-signer compare against the stored watermark only (`rules/standard/signbeaconattestation.go`; `src/eth2/slash_protection.rs`), Web3Signer against its database. Their `time.Now` / `Instant` uses are tracing, metrics, certificate display and nonce expiry.
+```text
+r = local receive counter - local send counter
+rho = bound on abs(local counter rate / real rate - 1)
+e = bound on the server timestamp's UTC error
 
-tee-signer, the only one with a time check:
+real round trip <= r / (1 - rho)
+UTC at receipt is in [T - e, T + e + r / (1 - rho)]
+```
 
-| Aspect | Behaviour | File |
+`timeSampleFromExchange()` implements this and rounds outwards to milliseconds. It includes the entire measured round trip, including server processing and local scheduling delays. It deliberately avoids subtracting remote processing time; that optimization is unnecessary for a 1 s target and would require more error accounting. For NTS, `T` can be the authenticated transmit timestamp. The adapter must derive `e` from validated root delay/dispersion, precision, and any time-scale conversion allowance. Advertising “stratum 1” is insufficient.
+
+A sample at counter `m0` is projected to `m` as:
+
+```text
+a = m - m0
+[earliest + a / (1 + rho), latest + a / (1 - rho)]
+```
+
+The reciprocal terms matter: `a * rho` is a convenient approximation, not the exact worst-case allowance. Production sources must use the **same counter and epoch** as the quorum engine. Cached adapter observations retain their original sample instant; reading a cache does not make it fresh.
+
+Illustrative budget, not measured deployment performance: RTT 400 ms, server error 20 ms, `rho = 500 ppm`, sample age 64 s gives about **253 ms radius**, including outward rounding. At 128 s it is about 285 ms. This leaves substantial margin to the 1000 ms ceiling. Real measurements must validate the selected server-error and counter-rate assumptions; the engine refuses samples or results whose budget is exhausted.
+
+## Quorum policy and correctness argument
+
+Configure five operators where possible. Default policy is `F = 1`, `minSources = 4`. Multiple machines/IPs of one operator count as one source, including S3 and DynamoDB under AWS. Independent names do not prove independent clocks, CAs, infrastructure, GNSS receivers or administration; audit those dependencies in the deployment manifest.
+
+For each round:
+
+1. Query configured adapters concurrently with deadlines. Keep only authenticated, well-formed, sufficiently fresh, sufficiently narrow samples. Authentication is an adapter responsibility, never an assertion accepted from an untrusted network JSON response.
+2. Project every eligible sample to the same local counter instant. Require at least four distinct operator observations. Do not lower the minimum after network failures.
+3. Let `m` be the number of eligible observations. Keep **all points covered by at least `m-F` intervals**. Thus five observations require four-way coverage; four observations require three-way coverage. `F` remains one in both cases.
+4. Take the hull of the complete feasible set, including disconnected components. Reject an empty set or a hull wider than 2000 ms. Return the midpoint for display and the two endpoints for safety decisions.
+
+Proof: at most `F` of the `m` observations are wrong. Every honest observation contains true time at the common instant, so true time occurs in at least `m-F` intervals and belongs to the feasible set and its hull. The midpoint is at most half the hull width from any point inside it. A short interval chosen from just one convenient cluster would not have this property.
+
+For example, `[0,10], [0,10], [0,2], [8,10]` with one allowed fault has feasible pieces `[0,2]` and `[8,10]`. Returning only one piece is unjustified. Our result is `[0,10]`. Quorum endpoints can touch; the intervals are closed.
+
+This is fault-tolerant estimation, not a distributed consensus protocol with leader election or replicated state. With five configured sources it supports one silent source **and** one incorrect responding source, provided the remaining honest intervals meet the error budget. With only three usable responses it refuses even if those responses agree. Two compromised operators are outside this policy; a larger fixed fault budget requires more operators.
+
+## Clock lifecycle
+
+`QuorumClock` has no implicit platform counter and no fallback to `Date.now()` or store time. The application must provide `monotonicNowMs` and `maxDriftPpm` after qualifying the platform.
+
+| Setting | Default | Meaning |
 | --- | --- | --- |
-| System clock | Treated as host-set on all three TEEs. A release build refuses to start on `nitro`, `azure` or `gcp` with the system clock. | `tee-signer/docs/runner.md`, `trusted-time/docs/nts.md` |
-| Signing clock | NTS (RFC 8915) to servers of distinct operators, pinned roots, TLS ended in the TEE. At least 3 must agree. | `trusted-time/docs/nts.md` |
-| Fail closed | No time if the error bound exceeds 100 ms, or the oldest sample of the quorum is over 60–90 s old | same |
-| Elapsed | `CLOCK_MONOTONIC_RAW`; bound aged at 500 ppm; drift over 500 ppm against a 17-minute-old quorum refuses | same |
-| Coarse check | Median of HTTPS `Date` readings, every 15 s, advance capped at 5 intervals, never goes back. NTS time must be within −30 s / +31 s of it. Signing never reads it. | `trusted-time/clock/clock.go`, `httpsdate.go` |
-| Slot rule | Block, attestation, PTC vote, payload envelope: slot must have started, margin 2 s. Other types: epoch ≤ clock epoch + `max_epochs_ahead`. | `signer-core/README.md` |
-| Nitro transport | NTS-KE through `vsock-proxy`, NTP through a UDP relay on the parent | `platform-aws/deploy/README.md` |
-| Nitro counter | States that the parent cannot run the enclave's counter because the hypervisor keeps it. No AWS source cited (same gap as O1). | same |
-| SNP without Secure TSC | Named as a platform where the host can slow the counter | `trusted-time/docs/nts.md` |
+| Maximum midpoint error | 1000 ms | Configurable only downwards |
+| Maximum original sample age | 128 s of local elapsed time | Includes time cached by adapters; uncertainty still grows |
+| Refresh interval | 64 s | Background delay after a successful round completes, plus 0–10% jitter |
+| Adapter deadline | 2 s | Query from an established association or a local helper; use separate bounded startup NTS-KE handling |
+| Failed-round retry backoff | 1 s | Background delay plus 0–10% jitter; adapters also enforce operator polling limits |
+| Counter drift | No default | 500 ppm is an example design allowance, not a hardware fact |
 
-Takeaways:
+The application calls `await clock.start()` before `Signer.init({clock, ...})`. This establishes an application UTC estimate anchored to the qualified elapsed counter; it does not set the OS clock. Concurrent startup calls share one round. Failed startup rejects and stops polling; retry `start()` explicitly. After successful startup, polling runs independently of signing traffic. Successful rounds schedule the next refresh; failed rounds immediately invalidate the serving snapshot and schedule a retry. Only a successful consistent background round restores service.
 
-- Only tee-signer defends against far-future signing, and it does not use the system clock in any TEE.
-- Its sources are independent of the slashing store. Ours is the store itself: no new party, but one source and no quorum.
-- Its 2 s slot margin equals our `FUTURE_TOLERANCE_MS`.
-- Its 1 s `Date` resolution is used only as a coarse check; ours is the signing clock on S3 / DynamoDB (F1).
+`nowMs()`, `nowIntervalMs()`, `estimateNowMs()` and `status()` are synchronous and never query a source or schedule a refresh. Every read projects the interval, checks original sample age and enforces the error budget. Expiration immediately refuses time even if CPU starvation delayed the polling timer; `estimateNowMs()` returns null. The signer maps unavailable bounded time to `TIME_UNAVAILABLE` and reports not ready. Startup calibration alone cannot provide indefinite confidence: counter uncertainty grows and background synchronization must renew it.
 
-| Repo | Commit |
-| --- | --- |
-| lidofinance/tee-signer | `557558c` (2026-11-12, pre-release) |
-| PufferFinance/secure-signer | `e016932` (2024-04-23) |
-| attestantio/dirk | `9429ac8` (2026-08-27) |
-| Consensys/web3signer | `b881527` (2026-10-30) |
-| status-im/nimbus-eth2 | `0abc0dd` (2026-10-23), `beacon_chain/nimbus_signing_node.nim` |
-| iqlusioninc/tmkms | `8178cb9` (2026-09-17) |
-| strangelove-ventures/horcrux | `fb49be9` (2025-03-07) |
+Counter rollback, invalid/throwing reads and disjoint successive quorum intervals latch refusal until explicit reconstruction after diagnosis. Continuity evidence survives failed rounds. No persisted wall-time sample is reused after restart. `status()` reports lifecycle state, current interval, oldest usable observation age, eligible operators and the last synchronization/fatal error, without I/O. These fields support application health reporting; they are not a statistical confidence score.
 
-## External time sources
+Rounds never overlap. Deadlines abort source queries; a transport which ignores cancellation is quarantined until its original promise settles, so retries cannot accumulate more calls to that source. Late results cannot update the quorum. Response handling also checks the elapsed deadline, because an event-loop pause can delay timeout callbacks. `close()` immediately invalidates time, clears polling, aborts queries and prevents late publication. Shutdown is terminal and does not wait for an uncooperative underlying transport; the application must close adapter resources. Stop all clock consumers before closing a shared injected clock. Closing a signer only closes its own default compatibility clock.
 
-Free, public sources the signer can authenticate itself, for a quorum independent of the slashing store. "Live" = answered an NTS key exchange (TLS 1.3, ALPN `ntske/1`, port 4460, valid certificate) from a test machine on 2026-11-13.
+## Linux and TEE requirements
 
-### NTS (RFC 8915): authenticated NTP
+`CLOCK_MONOTONIC` avoids wall-clock steps but may be frequency-adjusted and excludes suspended time; `CLOCK_MONOTONIC_RAW` avoids frequency adjustments but also excludes suspend. `CLOCK_BOOTTIME` includes suspend, with other kernel-clock properties still relevant. A clock API name alone is not a trust argument. [Linux clock_gettime](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)
 
-| # | Operator | Host | Kind | Terms (operator's page) | Live |
-| --- | --- | --- | --- | --- | --- |
-| 1 | PTB, Germany | `ptbtime1.ptb.de` … `ptbtime4.ptb.de` | National metrology institute; servers fed by PTB's atomic clocks over fibre, independent of GPS | Free, no registration [T1] | Yes (1, 2) |
-| 2 | BEV, Austria | `bevtime1.metrologie.at`, `bevtime2.metrologie.at` | National metrology institute; stratum 1, "directly connected to the atomic clocks" | Open to all users; no liability for outages [T2] | Yes |
-| 3 | NIC.br, Brazil | `a.st1.ntp.br`, `gps.ntp.br` | Uses the atomic clocks of the National Observatory, independent of GPS | "Publicly and freely available"; foreign access may be blocked temporarily under load [T3] | Yes |
-| 4 | Netnod, Sweden | `nts.netnod.se` + 10 site hosts | Internet exchange operator | "A free service available to anyone, anywhere in the world" [T4] | Yes |
-| 5 | Cloudflare | `time.cloudflare.com` | Anycast CDN | Documented service; page states no terms or limits [T5] | Yes |
-| 6 | Meta | `nts.meta.com` | Company | "Live and free" [T6] | Yes |
-
-Also answered live, terms not researched: `ohio.time.system76.com`, `ntppool1.time.nl` (TimeNL; tee-signer's catalog records a fair-use poll interval of 1024 s).
-
-Not usable:
-
-| Source | Why |
-| --- | --- |
-| NIST (`time.nist.gov`) | No NTS ("Not yet"). Authenticated NTP uses a symmetric key requested by postal mail or fax and bound to up to four static IPv4 addresses [T7]. No answer on port 4460. |
-| Ubuntu (`ntp.ubuntu.com`) | No answer on port 4460 in the live test |
-
-### Other protocols
-
-| Source | How it is authenticated | Resolution | Notes |
-| --- | --- | --- | --- |
-| HTTPS `Date` header of any TLS site | Server certificate | 1 s | Works over plain TCP. Read live from `cloudflare.com`, `google.com`, `nist.gov`, `ptb.de`, `sts.us-east-1.amazonaws.com`: all within 1 s of each other. No operator offers it as a time service. tee-signer uses its cloud's own endpoints (KMS, STS) as a coarse check. |
-| Roughtime (`roughtime.cloudflare.com:2003`) | Signed timestamp, published public key [T8] | Target "within 10 seconds of real time" [T8] | Too coarse for a 2 s tolerance. Protocol status not researched. |
-
-### Quorum
-
-As tee-signer does (previous section):
-
-- Each sample gives an interval: server time ± (half the round trip + the server's stated error). RFC 8915 bounds a delay attack by half the round-trip delay [S22].
-- `n` sources from distinct operators; tolerate `F` wrong ones; need `2F + 1`, and never fewer than 3 in agreement. Result = the range covered by at least `n − F` intervals.
-- Between rounds: elapsed counter (platform table above). Fail closed when samples are too old or the bound is too wide.
-- No quorum → no time → refuse to sign.
-
-### What it costs us
-
-| Item | NTS | HTTPS `Date` |
+| Platform | Verified basis | Remaining requirement for ±1 s |
 | --- | --- | --- |
-| Transport | TLS to port 4460, then **UDP** 123 (Netnod: 4123). `TeePlatform.dial` is TCP only; Nitro needs a UDP relay in the forwarder. | TCP 443 through the existing `dial` |
-| Client code | NTS-KE + NTPv4 + AES-SIV. No Node implementation identified (O7). | A `HEAD` request |
-| Trust anchors | Pinned root per operator in the image | Same |
-| Egress | 3+ extra hosts on the forwarder allowlist | Same |
-| Precision | ms | 1 s, direction unspecified |
+| Trusted Linux (`none`, embedded) | Operator controls the kernel and time discipline | Monitor synchronization, include slew in rate budget; disable suspend or invalidate samples on resume |
+| Intel TDX | Intel recommends authenticated remote time and disabling host-fed `kvmclock`; it describes the TSC as monotonic but not necessarily real time | Measured command line/current clocksource, trusted conversion and rate bound, pause/migration tests. `tsc` alone does not establish a particular ppm bound. [Intel specification](https://intel.github.io/ccc-linux-guest-hardening-docs/security-spec.html#tsc-and-other-timers) |
+| SEV-SNP with SecureTSC | SecureTSC frequency is selected at launch and then fixed in the cited measurements | Check activation, firmware/kernel versions, authenticated frequency parameters and their use by the guest. Do not interpret raw ticks as seconds without calibration. [SecureTSC paper §2.3/Fig. 3](https://gruss.cc/files/securetsc.pdf) |
+| SEV-SNP without a trustworthy counter | Original research identifies host control of elapsed time | Unsupported for a two-sided ±1 s claim; live requests alone cannot solve unbounded hidden delay |
+| Nitro | AWS documents a signed attestation timestamp in Unix milliseconds | Millisecond representation is not a published UTC-error bound. Parent-independence, `/dev/ptp0` availability, drift and pauses still need provider/hardware evidence. [AWS attestation format](https://docs.aws.amazon.com/enclaves/latest/user/verify-root.html) |
+| GCP Confidential Space / Azure ACI | Service-level attestation is not a clock-rate guarantee | Verify actual guest hardware, kernel and clocksource per deployment; do not inherit a blanket trust conclusion from the provider name |
 
-Suggested path: keep store time for the Slashable time bound (free, already there). Add a quorum clock behind the injected `Clock` for TEE platforms. First step HTTPS `Date` quorum (no new transport, enough to cross-check the store's time); NTS quorum as the target once O7 is closed.
+The earlier kernel-version claims and third-party Nitro drift reports remain historical research leads, not deployment prerequisites proven by this review. No TDX/SNP/Nitro hardware was available for verification here. A Linux Docker test validates code and network behavior, **not** these TEE security properties.
 
-| # | Terms source |
-| --- | --- |
-| T1 | PTB — https://time.ptb.de/index.html ; https://www.ptb.de/cms/en/ptb/fachabteilungen/abt4/fb-44/ag-442/dissemination-of-legal-time/time-dissemination-via-the-internet.html |
-| T2 | BEV — https://www.bev.gv.at/Themen/Mess-und-Eichwesen/Messtechnische-Fachbereiche/Zeitdienste/Zeitsynchronisation-Internet.html |
-| T3 | NTP.br — https://ntp.br/faq/ |
-| T4 | Netnod — https://www.netnod.se/nts/network-time-security |
-| T5 | Cloudflare — https://developers.cloudflare.com/time-services/nts/ |
-| T6 | Meta — https://engineering.fb.com/2026/10/06/production-engineering/nts-authenticated-time-at-meta/ |
-| T7 | NIST — https://www.nist.gov/pml/time-and-frequency-division/time-services/nist-authenticated-ntp-service |
-| T8 | Cloudflare Roughtime — https://developers.cloudflare.com/time-services/roughtime/ |
+## Sources and independent checks
 
-## Findings against the current spec
+Candidate operators, with current primary service descriptions:
 
-| # | Finding | Where |
+| Operator | Candidate NTS-KE host | Service/policy source |
 | --- | --- | --- |
-| F1 | `Date`-header backends give 1 s resolution, in an unspecified direction, against `FUTURE_TOLERANCE_MS` = 2000. About 1 s of the tolerance is spent on resolution; the rest covers the round trip and early requests. | 03 |
-| F2 | `postgres` `now()` is the transaction start. Correct only if the read is the first statement of its transaction; `clock_timestamp()` has no such condition. | 03 |
-| F3 | The elapsed counter is trusted on every platform today. Not valid on TDX with `kvmclock`, nor on SNP without Secure TSC. | 02, `clock.ts` |
-| F4 | `--tee none` and embedded use pay for store time (extra read, store coupling) with no trust gain. | 02 |
-| F5 | 03b lists the Nitro clock as unverified. Now: mechanism verified, parent-independence still undocumented (O1). | 03b |
+| PTB | `ptbtime1.ptb.de` (alternates 2–4, same operator) | [PTB service table](https://time.ptb.de/index.html) |
+| BEV | `bevtime1.metrologie.at` (alternate 2, same operator) | [BEV time service](https://www.bev.gv.at/Themen/Mess-und-Eichwesen/Messtechnische-Fachbereiche/Zeitdienste/Zeitsynchronisation-Internet.html) |
+| Netnod | `nts.netnod.se` | [Public free NTS service](https://www.netnod.se/nts/network-time-security), [setup/ports](https://www.netnod.se/netnod-time/how-to-use-nts) |
+| Cloudflare | `time.cloudflare.com` | [NTS](https://developers.cloudflare.com/time-services/nts/), [applicable terms](https://developers.cloudflare.com/time-services/tos/) |
+| NIC.br | `a.st1.ntp.br` | [NTP.br FAQ](https://ntp.br/faq/); check foreign-access/load policy |
+| Meta | `nts.meta.com` | [Service and open-source client announcement](https://engineering.fb.com/2026/10/06/production-engineering/nts-authenticated-time-at-meta/); qualify leap policy before combining |
 
-## Open items
+This is a candidate catalog, **not a hardcoded or region-qualified production set**. Failures from one test location do not prove global outages. Count an operator once even when using several failover hosts. Terms and reachability can change; monitor both. TimeNL's [fair-use policy](https://time.nl/index_en.html) gives 1024 s as an example poll interval, so it cannot casually join a 64 s polling set. Respect per-provider limits and introduce jitter; a fleet should not independently burst every public service on startup.
 
-Not relied on until closed.
+Use additional methods for different purposes:
 
-| # | Item | How to close |
+| Method | Appropriate use | Limitation |
 | --- | --- | --- |
-| O1 | Nitro: can the parent instance influence the enclave's `kvm-clock`, `/dev/ptp0` or NSM `timestamp`? | AWS statement, or test on hardware: step the parent clock, compare the three inside the enclave |
-| O2 | Nitro: is `/dev/ptp0` present in an enclave built from the current AWS kernel, in every region? Cost of one NSM attestation call? | Test on hardware |
-| O3 | Do AWS, GCP and Azure enable Secure TSC for SNP guests? | Provider docs or guest test (`dmesg`, `SEV_STATUS`) |
-| O4 | GCP Confidential Space / Azure ACI: which clocksource does the provider's guest kernel use, and is it visible in the attestation? | Provider docs or test |
-| O5 | Measured drift of a Nitro enclave under our load | Test on hardware |
-| O6 | Accuracy of the `Date` header of S3 / DynamoDB (A6). AWS publishes no bound. | AWS statement; otherwise remains an assumption |
-| O7 | Is there a maintained NTS client usable from Node, or do we write one (NTS-KE, NTPv4, AES-SIV-CMAC)? UDP support in `TeePlatform` and the forwarder. | Library survey; design in 05 |
-| O8 | Usage terms and rate limits of Cloudflare and Meta time services; reachability of every chosen host from our deployment regions | Operator terms; measurement |
+| NTS operator quorum | Primary bounded time | Authentication cannot prevent delay; bounds and quorum are mandatory |
+| HTTPS `Date` from unrelated origins | Coarse discrepancy alarm, e.g. tens of seconds; log RTT, cache headers and origin | No numerical accuracy contract; never narrow the NTS interval or silently replace it |
+| Store time | Retain the existing conservative signing gate and compare for operational diagnosis | Same provider is one failure domain, not several votes |
+| Nitro NSM timestamp / PTP / trusted OS clock | Platform cross-check, or qualified bootstrap input | Trust, accuracy, time scale and read delay must be established separately |
+| Roughtime | Candidate for authenticated coarse startup time using pinned signing keys | Cloudflare's “within 10 s” motivation is not a universal protocol resolution limit; inspect each reply radius and protocol version |
 
-## Sources
+Cloudflare still documents [Roughtime on port 2003](https://developers.cloudflare.com/time-services/roughtime/usage/); its [deprecation notice](https://developers.cloudflare.com/time-services/roughtime/deprecation/) concerns **port 2002**. Do not conclude that the whole service is deprecated, or that every Roughtime implementation is inherently too coarse.
 
-Retrieved 2026-11-12.
+## NTS implementation and bootstrap recommendation
 
-| # | Source |
-| --- | --- |
-| S1 | AWS, "What is Nitro Enclaves?" — https://docs.aws.amazon.com/enclaves/latest/user/nitro-enclave.html |
-| S2 | AWS, "Verifying the root of trust" (attestation document) — https://docs.aws.amazon.com/enclaves/latest/user/verify-root.html |
-| S3 | Trail of Bits, "A few notes on AWS Nitro Enclaves: Attack surface" — https://blog.trailofbits.com/2024/09/24/notes-on-aws-nitro-enclaves-attack-surface/ |
-| S4 | AWS enclave kernel config — https://github.com/aws/aws-nitro-enclaves-sdk-bootstrap/blob/main/kernel/microvm-kernel-config-x86_64 |
-| S5 | Linux, `Documentation/virt/kvm/x86/msr.rst` (`MSR_KVM_WALL_CLOCK_NEW`, `MSR_KVM_SYSTEM_TIME_NEW`) |
-| S6 | Linux, `Documentation/virt/kvm/x86/hypercalls.rst` (`KVM_HC_CLOCK_PAIRING`) |
-| S7 | Evervault, "Resolving clock drift in Nitro Enclaves" — https://evervault.com/blog/how-we-built-enclaves-resolving-clock-drift-in-nitro-enclaves |
-| S8 | ArkLabs enclave runtime README — https://github.com/ArkLabsHQ/enclave |
-| S9 | AWS re:Post, "Is the Nitro Enclave system clock secure?" — https://repost.aws/questions/QULNomPP3QT12AlDfueSV3_A/is-the-nitro-enclave-system-clock-secure |
-| S10 | Intel, TDX Linux guest kernel security specification, "TSC and other timers" — https://intel.github.io/ccc-linux-guest-hardening-docs/security-spec.html |
-| S11 | Linux source: `arch/x86/coco/tdx/tdx.c`, `arch/x86/kernel/kvmclock.c` (master); `arch/x86/coco/sev/core.c` at v6.13 / v6.14; `arch/x86/kvm/svm/sev.c` at v6.17 / v6.18 |
-| S12 | `clock_gettime(2)` — https://man7.org/linux/man-pages/man2/clock_gettime.2.html |
-| S13 | Node `src/node_perf.cc` (v24.x); libuv `src/unix/linux.c` `uv__hrtime` (v1.x) |
-| S14 | V8 `src/base/platform/time.cc`, `Time::Now` (POSIX) |
-| S15 | AMD, "Secure TSC for AMD SEV-SNP guests", Linux Plumbers 2023 — https://lpc.events/event/17/contributions/1525/ |
-| S16 | Juffinger, Neela, Gruss, "Not So Secure TSC" — https://gruss.cc/files/securetsc.pdf |
-| S17 | Google, Confidential Space overview — https://docs.cloud.google.com/confidential-computing/confidential-space/docs/confidential-space-overview |
-| S18 | Microsoft, Confidential containers on ACI — https://learn.microsoft.com/en-us/azure/container-instances/container-instances-confidential-overview |
-| S19 | RFC 9110 §5.6.7, §6.6.1 — https://www.rfc-editor.org/rfc/rfc9110 |
-| S20 | AWS, DynamoDB low-level API (response format); live `HEAD` / `POST` to `s3.us-east-1` and `dynamodb.us-east-1` endpoints |
-| S21 | PostgreSQL, "Date/Time Functions", §9.9.5 — https://www.postgresql.org/docs/current/functions-datetime.html |
-| S22 | RFC 8915 §8.6 — https://www.rfc-editor.org/rfc/rfc8915 |
+Prefer a mature NTS implementation running **inside the same trusted Linux/TEE boundary**. [chrony](https://chrony-project.org/doc/4.8/chrony.conf.html) and [ntpd-rs](https://docs.ntpd-rs.pendulum-project.org/) implement NTS. [Meta's Go implementation](https://github.com/facebook/time/tree/62fc415c683e157653af71e4ac34216eedaf5879/ntp) provides another integration/probing candidate. This survey did not establish a maintained, audited Node NTS client; that is not proof none exists. Avoid adding a new JavaScript cryptographic implementation just to fit the application language.
+
+For a host-trusted Linux deployment, chrony with independent NTS servers and `minsources` is a practical OS discipline layer. Its [tracking documentation](https://chrony-project.org/doc/4.8/chronyc.html#tracking) gives an error estimate involving system offset, root dispersion and half root delay, conditional on the reference clock. Monitor those values and freshness; `Date.now()` alone does not expose synchronization health. `minsources` does not automatically reproduce this PR's fixed-fault-budget interval policy.
+
+For the TEE deployment, use a helper that exports **per-operator authenticated observations**, including original measurement instants and error components, to `TimeSource` adapters over enclave-local IPC. Do not count multiple outputs of a single fused chrony clock as independent sources. A host-side helper's unsigned JSON is not trustworthy. The existing TCP dialer can carry NTS-KE; Nitro also needs an untrusted UDP relay to the negotiated NTP server/port. Authenticate replies inside the enclave. The relay may delay or drop packets, so include its entire delay in the interval.
+
+The adapter must reject authentication/nonce mismatches, duplicates/replays, unsynchronized replies, bad strata, invalid era conversion, nonfinite/error fields and rate-limited replies. Respect NTS-KE's negotiated target and port within policy. A build-time era pivot is a sanity bound, not current time. Establish associations before entering the normal two-second sample deadline; observed cold TLS exchanges can exceed it.
+
+Certificate bootstrap is a separate dependency. RFC 8915 §8.5 discusses the circular dependency between accurate time and certificate validity. Pinning a CA does not remove expiration checks, and globally disabling certificate validation is unacceptable. Provision a bounded coarse time from an appropriately trusted platform source or an independently authenticated pinned-key service; check certificate validity across that interval, then require the NTS quorum before signing. Define key rotation and expired-image recovery. The production bootstrap mechanism remains open.
+
+Use one documented time scale. [RFC 8633](https://www.rfc-editor.org/rfc/rfc8633.html) warns against mixing smear policies. [AWS](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/set-time.html) distinguishes smeared NTP from its PTP clock; [Google](https://developers.google.com/time/smear) documents its smear. Either select compatible unsmeared sources with an explicit UTC-to-Unix leap policy, or explicitly convert and include conversion uncertainty. Detect leap-window ambiguity and stop if the bound cannot be maintained. Agreement among sources sharing one smear mistake is not independent validation.
+
+## Verification and reproducibility
+
+Three different methods support the proposal:
+
+1. **Primary-source audit:** protocol specifications, Linux/TEE documentation, the SecureTSC paper, operator policies, PostgreSQL semantics and implementation sources. The [Lido design at the originally cited commit](https://github.com/lidofinance/tee-signer/blob/557558c4ace8dd1c4cc713998e511bc32670e1e4/trusted-time/docs/nts.md) was checked and does describe authenticated interval selection and coarse checks. It is useful comparison material, not a proof of our platform assumptions. The remaining signer survey was not independently re-audited.
+2. **Independent mathematical/fault checks:** the unit suite exhaustively checks **419,664** combinations of three honest intervals and one arbitrary interval against a separately chosen true instant. Another **162** cases vary path asymmetry, processing time, server error and counter rate. Tests exercise suppressed responses, disagreement, disconnected regions, stale caches, timeout/cancellation, counter rollback, discontinuities, failure backoff, poisoned metadata and pre-write signing behavior.
+3. **Live transport probes:** `research/clock-probe.mjs` performs one HTTPS request and one NTS-KE request per endpoint, with certificate validation, deadlines, no redirects and no credentials. It reports cached-response indicators and RTT. It does not verify an NTS UDP timestamp or establish absolute accuracy. Separately, `research/nts-probe.go` uses the pinned Meta implementation to verify NTS UDP authentication, unique identifiers and origin timestamps. The unmodified upstream `ntsketest` provides an additional client check. Both successes and failures are retained below.
+
+The first exploratory macOS run (`2026-11-19T01:14:44Z`) found valid NTS-KE negotiations with Cloudflare, Netnod, BEV and Meta; PTB and NIC.br disconnected before TLS completed. HTTP request RTTs ranged from 241 to 3538 ms, and header offsets relative to the local midpoint ranged from approximately -1137 to +1282 ms. This machine was not a calibrated UTC reference. These results illustrate the latency and resolution costs of a cross-site `Date` comparison; they do not establish absolute UTC accuracy or that any provider clock was wrong. Raw exploratory data is retained in `research/clock-probe-macos.json`.
+
+The Linux/arm64 IPv4 probe (`research/clock-probe-linux.json`, Node 24.22.0) completed NTS-KE with Cloudflare, PTB, Netnod, NIC.br and Meta; BEV disconnected before TLS completed. Netnod negotiated UDP port 4123. KE durations were 1965–3233 ms. HTTPS RTTs were 2476–3089 ms. An initial automatic-address-family run timed out; explicitly selecting IPv4 resolved that in this environment. IPv6 reachability is not qualified by these results.
+
+The authenticated Linux UDP probe (`research/nts-probe-linux.json`, Go 1.26.0) succeeded with **Netnod on port 4123**, with a 190 ms RTT and **95.5 ms conditional interval radius**. This radius assumes the advertised reference error and a 500 ppm local-counter bound; it is not a calibrated measurement of UTC accuracy. The unmodified Meta CLI independently completed a Netnod exchange and exited successfully (`research/ntsketest-netnod-linux.txt`); the two probes share Meta's cryptographic library, so this is a separate client path, not independent cryptographic implementation verification. Cloudflare, PTB, NIC.br and Meta passed key exchange but timed out on UDP port 123; BEV failed key exchange. The unmodified Meta CLI also passed Cloudflare key exchange and timed out on its UDP reply (`research/ntsketest-linux.txt`). This pattern is consistent with a path restriction on UDP/123, but does not identify its cause. One usable operator is insufficient: **this environment must refuse quorum time**. TLS reachability alone would have hidden that deployment failure.
+
+The earlier signer implementation passed **451 unit tests across 25 files**, type checking, Biome lint, the TypeScript build and built-package imports in **Linux/arm64 with Node 24.22.1**. Historical output is retained in `research/clock-linux-validation.txt`. The checks include direct use of the public slashing-protection API, where an invalid lower-bound callback must also fail before writing.
+
+The separate clock package and synchronous signer integration passed **463 unit tests across 26 files** and all four workspace packages passed type checks, lint, builds and built-package imports in the same Linux runtime. New tests cover shared startup, background recovery, immediate expiration without I/O, delayed timeout callbacks, cancellation-ignoring source quarantine, terminal shutdown, overflowing observations, signer readiness and shared-clock ownership. The first full run found only two Markdown formatting errors after tests and types passed; after formatting, lint/build/import checks passed. Both runs are retained in `research/clock-package-linux-validation.txt`, with exact code and local image revisions in `research/clock-package-validation-environment.json`. Existing upstream configuration warnings remain visible.
+
+Linux is the target runtime. Build the isolated research image from this worktree (no Go/client installation on the host):
+
+```sh
+docker build -f specs/remote-signer/research/clock.Dockerfile -t ha-validator-clock-research .
+docker run --rm ha-validator-clock-research
+docker run --rm ha-validator-clock-research pnpm check-types
+docker run --rm ha-validator-clock-research pnpm lint
+docker run --rm ha-validator-clock-research pnpm build
+docker run --rm ha-validator-clock-research pnpm check-build
+docker run --rm ha-validator-clock-research node specs/remote-signer/research/clock-probe.mjs
+docker run --rm ha-validator-clock-research ntsketest --addr time.cloudflare.com:4460 --requests 1 --timeout 5s
+docker run --rm ha-validator-clock-research ntsketest --addr nts.netnod.se:4460 --requests 1 --timeout 5s
+docker run --rm ha-validator-clock-research ntsprobe
+```
+
+The image pins Node 24.22.1, Go 1.26.0, pnpm 11.0.0 and the Meta client source revision, and installs the repository lockfile. It verifies the Go archive against the official release-manifest SHA-256. The cached `node:24` base can be selected with `--build-arg NODE_IMAGE=node:24`; the image still installs the exact required Node binary inside the container. The `tests` build target omits the Go diagnostics. The commands above use no host mounts or elevated capabilities and cannot set the host clock. It is a diagnostic/test image, not a proposed signer runtime image. Local image IDs, source revision and the validation setup are recorded in `research/validation-environment.json`.
+
+The package refactor added no external dependencies. Its Linux validation reused the recorded container dependency image, checked the workspace lockfile offline, linked the new local package and rebuilt all packages. Reproduce that incremental validation where the local base image is available:
+
+```sh
+docker build -f specs/remote-signer/research/clock-package-validation.Dockerfile -t ha-validator-clock-package-verified .
+docker run --rm ha-validator-clock-package-verified
+```
+
+The incremental recipe disables pnpm's automatic dependency reinstall before scripts and uses no host dependencies. The clean recipe above now includes the clock manifest and builds workspace exports before testing. A fresh full dependency download was not rerun; the earlier registry-download limitation remains recorded. The live transport probes and hardware qualification limits are unchanged by this refactor.
+
+Production acceptance still requires repeated authenticated measurements in every intended region, explicit provider poll policies, trustworthy Linux counter qualification, restart/partition/rate-limit tests, asymmetric delay injection, host clock steps, CPU starvation, suspend/migration tests and an independent calibrated reference. A successful Docker test cannot close those hardware questions. Report healthy/degraded/unavailable state, interval radius, oldest observation age, participating operators, rejected-source reasons, and disagreement with coarse/store/platform time. Start with an operational warning at 500 ms radius and refuse at 1000 ms; do not advertise a statistical SLA until measurements support one.
