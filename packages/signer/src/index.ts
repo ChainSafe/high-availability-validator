@@ -1,12 +1,15 @@
 export {
   type AuthenticatedTimeExchange,
+  type Clock,
   QuorumClock,
   type QuorumClockOptions,
+  SystemClock,
+  type TimeInterval,
   type TimeSample,
   type TimeSource,
   timeSampleFromExchange,
-} from "./clock/quorum.js";
-export {type Clock, StoreClock, type StoreClockOptions, SystemClock, type TimeInterval} from "./clock.js";
+} from "@lodestar/clock";
+export {StoreClock, type StoreClockOptions} from "./clock.js";
 export * from "./constants.js";
 export type {IHistoryStore} from "./historyStore/interface.js";
 export {MemoryHistoryStore} from "./historyStore/stores/memory.js";

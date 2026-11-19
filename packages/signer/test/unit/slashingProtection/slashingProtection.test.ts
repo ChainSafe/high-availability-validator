@@ -54,7 +54,7 @@ describe("slashingProtection / SlashingProtection", () => {
         store: new SlashingStore(stub, TIMEOUT_MS, getMockLogger()),
         logger: getMockLogger(),
         slotStartTimeMs: (slot) => slot * SLOT_MS,
-        getTimeLowerBoundMs: async () => lowerBoundMs,
+        getTimeLowerBoundMs: () => lowerBoundMs,
       });
       await expect(protection.checkAndSetBlock(PUBKEY_A, 100, R1)).rejects.toMatchObject({
         code: SignerErrorCode.TIME_UNAVAILABLE,

@@ -1,5 +1,6 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {SecretKey} from "@chainsafe/blst";
+import {ClockUnavailableError, QuorumClock} from "@lodestar/clock";
 import {createChainConfig} from "@lodestar/config";
 import {
   DOMAIN_AGGREGATE_AND_PROOF,
@@ -9,6 +10,7 @@ import {
   SLOTS_PER_EPOCH,
 } from "@lodestar/params";
 import {gloas, phase0, ssz} from "@lodestar/types";
+import {StoreClock} from "../../../src/clock.js";
 import {FUTURE_TOLERANCE_MS, META_KEY, TIME_SAMPLE_MAX_AGE_MS} from "../../../src/constants.js";
 import {IHistoryStore} from "../../../src/historyStore/interface.js";
 import {InterchangeV5} from "../../../src/historyStore/segment.js";
@@ -341,15 +343,14 @@ describe("Signer / flows", () => {
       expect(stub.count("get")).toBe(reads);
     });
 
-    it("expired sample is refreshed by reading meta, and the new store time is used", async () => {
-      const {signer, pubkey, stub, advanceMonotonic, setStoreTimeMs, slotStartMs} = await setup();
-      // Monotonic says 61 s passed (≈ 5 slots); the store says only 1 slot passed
+    it("an expired sample refuses synchronously without reading meta during signing", async () => {
+      const {signer, pubkey, stub, advanceMonotonic} = await setup();
       advanceMonotonic(TIME_SAMPLE_MAX_AGE_MS + 1);
-      setStoreTimeMs(slotStartMs(SLOT + 1));
       const before = stub.calls.length;
-      const fi = forkInfoAt(config, SLOT);
-      await expect(signer.signProposerPreferences(pubkey, prefs(SLOT + 2), fi)).resolves.toHaveLength(96);
-      expect(stub.calls.slice(before)).toEqual([{op: "get", key: META_KEY}]);
+      await expect(
+        signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), forkInfoAt(config, SLOT))
+      ).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
+      expect(stub.calls.slice(before)).toEqual([]);
     });
 
     it("refresh failure → STORE_UNAVAILABLE", async () => {
@@ -397,13 +398,14 @@ describe("Signer / flows", () => {
     });
 
     it("refresh finding a different meta → STORE_UNAVAILABLE", async () => {
-      const {signer, pubkey, stub, advanceMonotonic} = await setup();
+      const {signer, clock, pubkey, stub, advanceMonotonic} = await setup();
       advanceMonotonic(TIME_SAMPLE_MAX_AGE_MS + 1);
       stub.getHook = async (key, next) => {
         const read = await next();
         if (key !== META_KEY) return read;
         return {...read, record: {value: encodeMetaRecord({version: 1, genesisValidatorsRoot: root(1)}), version: "x"}};
       };
+      await expect((clock as StoreClock).refresh()).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
       await expect(
         signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), forkInfoAt(config, SLOT))
       ).rejects.toMatchObject({code: SignerErrorCode.STORE_UNAVAILABLE});
@@ -424,8 +426,60 @@ describe("Signer / flows", () => {
   });
 
   describe("injected clock (08)", () => {
+    it("uses an already started clock, refuses expired time without I/O and recovers only in the background", async () => {
+      vi.useFakeTimers();
+      let mono = 0;
+      const anchor = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
+      const sample = vi.fn(async () => ({earliestMs: anchor + mono, latestMs: anchor + mono + 10, monotonicMs: mono}));
+      const clock = new QuorumClock({
+        sources: Array.from({length: 5}, (_, i) => ({operatorId: `${i}`, sample})),
+        monotonicNowMs: () => mono,
+        maxDriftPpm: 500,
+        maxSampleAgeMs: 2000,
+        refreshIntervalMs: 1000,
+        sourceTimeoutMs: 100,
+        jitterRatio: 0,
+      });
+      try {
+        await expect(setup({clock})).rejects.toMatchObject({code: SignerErrorCode.TIME_UNAVAILABLE});
+        expect(sample).not.toHaveBeenCalled(); // Signer.init does not start an application-owned clock.
+        await clock.start();
+        const {signer, pubkey, stub} = await setup({clock});
+        try {
+          const fi = forkInfoAt(config, SLOT);
+          await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).resolves.toHaveLength(96);
+          await expect(signer.signBlock(pubkey, header(SLOT), fi)).resolves.toHaveLength(96);
+          expect(sample).toHaveBeenCalledTimes(5);
+          mono = 2001; // Expire the anchor without running the background timer.
+          expect(signer.status().ready).toBe(false);
+          const before = stub.calls.length;
+          await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).rejects.toMatchObject({
+            code: SignerErrorCode.TIME_UNAVAILABLE,
+          });
+          await expect(signer.signAggregationSlot(pubkey, SLOT, fi)).rejects.toMatchObject({
+            code: SignerErrorCode.TIME_UNAVAILABLE,
+          });
+          await expect(signer.signBlock(pubkey, header(SLOT), fi)).rejects.toMatchObject({
+            code: SignerErrorCode.TIME_UNAVAILABLE,
+          });
+          expect(stub.calls).toHaveLength(before);
+          expect(sample).toHaveBeenCalledTimes(5);
+          await vi.advanceTimersByTimeAsync(1000);
+          expect(sample).toHaveBeenCalledTimes(10);
+          expect(signer.status().ready).toBe(true);
+          await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).resolves.toHaveLength(96);
+        } finally {
+          await signer.close();
+        }
+        expect(clock.status().state).toBe("ready"); // Shared clocks are closed by their owner.
+      } finally {
+        await clock.close();
+      }
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     function fixedClock(ms: () => number) {
-      return {nowMs: vi.fn(async () => ms()), estimateNowMs: vi.fn(() => ms())};
+      return {nowMs: vi.fn(() => ms()), estimateNowMs: vi.fn(() => ms())};
     }
 
     it("Guarded and Standard flows take time from the clock and never read the store", async () => {
@@ -475,18 +529,22 @@ describe("Signer / flows", () => {
       clock.estimateNowMs.mockReturnValue(slotStartMs(SLOT));
       const fi = forkInfoAt(config, SLOT);
 
-      clock.nowMs.mockRejectedValueOnce(new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "no time"));
+      clock.nowMs.mockImplementationOnce(() => {
+        throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "no time");
+      });
       await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).rejects.toMatchObject({
         code: SignerErrorCode.STORE_UNAVAILABLE,
       });
-      clock.nowMs.mockRejectedValueOnce(Error("no quorum"));
+      clock.nowMs.mockImplementationOnce(() => {
+        throw Error("no quorum");
+      });
       await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).rejects.toMatchObject({
         code: SignerErrorCode.INTERNAL,
       });
     });
 
     it("no estimate → INTERNAL", async () => {
-      const clock = {nowMs: async () => 0, estimateNowMs: () => null};
+      const clock = {nowMs: () => 0, estimateNowMs: () => null};
       const {signer, pubkey} = await setup({clock});
       await expect(signer.signAggregationSlot(pubkey, SLOT, forkInfoAt(config, SLOT))).rejects.toMatchObject({
         code: SignerErrorCode.INTERNAL,
@@ -497,7 +555,7 @@ describe("Signer / flows", () => {
       let time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
       const clock = {
         ...fixedClock(() => time),
-        nowIntervalMs: vi.fn(async () => ({earliestMs: time - 500, latestMs: time + 500})),
+        nowIntervalMs: vi.fn(() => ({earliestMs: time - 500, latestMs: time + 500})),
       };
       const {signer, pubkey, slotStartMs} = await setup({clock});
       const fi = forkInfoAt(config, SLOT);
@@ -519,7 +577,7 @@ describe("Signer / flows", () => {
       let time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
       const clock = {
         ...fixedClock(() => time),
-        nowIntervalMs: vi.fn(async () => ({earliestMs: time - 100, latestMs: time + 100})),
+        nowIntervalMs: vi.fn(() => ({earliestMs: time - 100, latestMs: time + 100})),
       };
       const {signer, pubkey, stub, slotStartMs, setStoreTimeMs} = await setup({clock});
       const before = stub.count("put");
@@ -546,32 +604,36 @@ describe("Signer / flows", () => {
       const time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
       const clock = {
         ...fixedClock(() => time),
-        nowIntervalMs: vi.fn(async () => ({earliestMs: time, latestMs: time + 100})),
+        nowIntervalMs: vi.fn(() => ({earliestMs: time, latestMs: time + 100})),
       };
       const {signer, pubkey, stub, memory} = await setup({clock});
       stub.putHook = async () => {
-        clock.nowIntervalMs.mockRejectedValue(new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}));
+        clock.nowIntervalMs.mockImplementation(() => {
+          throw new ClockUnavailableError("No quorum");
+        });
         return null;
       };
       await expect(signer.signBlock(pubkey, header(SLOT), forkInfoAt(config, SLOT))).rejects.toMatchObject({
         code: SignerErrorCode.TIME_UNAVAILABLE,
       });
       expect((await memory.get(blockKey(pubkey))).record).toBeNull();
-      expect(clock.nowIntervalMs).toHaveBeenCalledTimes(3); // startup + two attempts
+      expect(clock.nowIntervalMs).toHaveBeenCalledTimes(4); // startup + fork check + two CAS attempts
     });
 
-    it("refreshes an expired bounded estimate before fork checks after an idle period", async () => {
+    it("reads bounded time synchronously for fork checks and refuses unavailable readings", async () => {
       const time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
       const clock = {
-        nowMs: async () => time,
+        nowMs: () => time,
         estimateNowMs: () => null,
-        nowIntervalMs: vi.fn(async () => ({earliestMs: time, latestMs: time + 100})),
+        nowIntervalMs: vi.fn(() => ({earliestMs: time, latestMs: time + 100})),
       };
       const {signer, pubkey} = await setup({clock});
       const fi = forkInfoAt(config, SLOT);
       await expect(signer.signBlock(pubkey, header(SLOT), fi)).resolves.toHaveLength(96);
       await expect(signer.signAggregationSlot(pubkey, SLOT, fi)).resolves.toHaveLength(96);
-      clock.nowIntervalMs.mockRejectedValue(new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}));
+      clock.nowIntervalMs.mockImplementation(() => {
+        throw new ClockUnavailableError("No quorum");
+      });
       await expect(signer.signBlock(pubkey, header(SLOT), fi)).rejects.toMatchObject({
         code: SignerErrorCode.TIME_UNAVAILABLE,
       });
@@ -582,7 +644,7 @@ describe("Signer / flows", () => {
       {earliestMs: 2, latestMs: 1},
       {earliestMs: 0, latestMs: 2001},
     ])("rejects malformed bounded clocks at startup: %j", async (interval) => {
-      const clock = {...fixedClock(() => 0), nowIntervalMs: async () => interval};
+      const clock = {...fixedClock(() => 0), nowIntervalMs: () => interval};
       await expect(setup({clock})).rejects.toMatchObject({code: SignerErrorCode.TIME_UNAVAILABLE});
     });
 
@@ -597,24 +659,8 @@ describe("Signer / flows", () => {
       });
     });
 
-    it("StoreClock without a trusted elapsed counter reads meta for every Guarded request", async () => {
-      const {signer, pubkey, stub, advanceMonotonic, setStoreTimeMs, slotStartMs} = await setup({trustElapsed: false});
-      const fi = forkInfoAt(config, SLOT);
-      const before = stub.calls.length;
-      await signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi);
-      await signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi);
-      expect(stub.calls.slice(before)).toEqual([
-        {op: "get", key: META_KEY},
-        {op: "get", key: META_KEY},
-      ]);
-
-      // Elapsed time is ignored: only a new store time moves `now`
-      advanceMonotonic(10 * SLOT_MS);
-      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT + 5), fi)).rejects.toMatchObject({
-        code: SignerErrorCode.BAD_REQUEST,
-      });
-      setStoreTimeMs(slotStartMs(SLOT + 5));
-      await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT + 5), fi)).resolves.toHaveLength(96);
+    it("refuses the old read-per-request mode without a trusted elapsed counter", async () => {
+      await expect(setup({trustElapsed: false})).rejects.toThrow("trusted elapsed counter");
     });
   });
 

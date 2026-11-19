@@ -1,7 +1,7 @@
+import {isValidTimeMs} from "@lodestar/clock";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {Logger} from "@lodestar/utils";
-import {isValidTimeMs} from "../clock.js";
 import {FUTURE_TOLERANCE_MS, MAX_CAS_ATTEMPTS} from "../constants.js";
 import {LockQueueMetrics} from "../metrics.js";
 import {SlashingStore} from "../slashingStore/slashingStore.js";
@@ -31,7 +31,7 @@ export interface SlashingProtectionOptions {
   /** Start time of `slot` in unix ms, from the network config */
   slotStartTimeMs: (slot: Slot) => number;
   /** Optional independent bounded clock. Evaluated inside the lock on every CAS attempt, before any write. */
-  getTimeLowerBoundMs?: () => Promise<number>;
+  getTimeLowerBoundMs?: () => number;
   logger: Logger;
   metrics?: LockQueueMetrics;
 }
@@ -62,7 +62,7 @@ const attestationCodec: RecordCodec<AttestationRecord> = {
 export class SlashingProtection {
   private readonly store: SlashingStore;
   private readonly slotStartTimeMs: (slot: Slot) => number;
-  private readonly getTimeLowerBoundMs?: () => Promise<number>;
+  private readonly getTimeLowerBoundMs?: () => number;
   private readonly logger: Logger;
   private readonly lock: LockQueue;
   /** Highest slot / target epoch this signer has read or written, per record key */
@@ -135,7 +135,7 @@ export class SlashingProtection {
         // Retaining the store bound also prevents a new clock from weakening the existing check.
         let nowMs = serverTimeMs;
         if (this.getTimeLowerBoundMs !== undefined) {
-          const lowerBoundMs = await this.getTimeLowerBoundMs();
+          const lowerBoundMs = this.getTimeLowerBoundMs();
           if (!isValidTimeMs(lowerBoundMs)) {
             throw new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}, "Invalid time lower bound");
           }

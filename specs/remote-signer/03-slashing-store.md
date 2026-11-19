@@ -242,7 +242,7 @@ throw STORE_UNAVAILABLE
 ```
 
 - Every store error or timeout → `STORE_UNAVAILABLE`. Never sign on uncertainty.
-- A configured bounded clock (08) is rechecked before each CAS attempt; its lower endpoint caps store time. A failed clock check causes no write and returns `TIME_UNAVAILABLE`. Scalar clocks leave the existing store-only time bound unchanged.
+- A configured bounded clock (08) is rechecked synchronously before each CAS attempt, without clock I/O; its lower endpoint caps store time. A failed clock check causes no write and returns `TIME_UNAVAILABLE`. Scalar clocks leave the existing store-only time bound unchanged.
 - Rollback detected → `STORE_CORRUPTED`.
 - Store timeout: `storeTimeoutMs` per call, default 2 s (02).
 - One in-process lock per record key (`block/<pubkey>`, `attestation/<pubkey>`), as a queue of waiting calls in call order (`LockQueue`; same effect as Lodestar's `checkAndInsert*` promise chain): the `get` / `put` loop for a record runs one request at a time, so the floor always sees that record's reads and writes in order. Different records run concurrently. Compare-and-swap remains the guarantee across signers.

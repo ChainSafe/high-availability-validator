@@ -78,6 +78,9 @@ importers:
       '@chainsafe/ssz':
         specifier: ^1.8.1
         version: 1.9.0
+      '@lodestar/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@lodestar/config':
         specifier: 'catalog:'
         version: 1.50.1

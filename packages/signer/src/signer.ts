@@ -1,4 +1,5 @@
 import {SecretKey} from "@chainsafe/blst";
+import {Clock, ClockUnavailableError, assertTimeInterval, isValidTimeMs} from "@lodestar/clock";
 import {BeaconConfig, ChainConfig, createBeaconConfig} from "@lodestar/config";
 import {
   DOMAIN_AGGREGATE_AND_PROOF,
@@ -35,7 +36,7 @@ import {
   ssz,
 } from "@lodestar/types";
 import {Logger, byteArrayEquals, toPubkeyHex} from "@lodestar/utils";
-import {Clock, SlotTime, StoreClock, assertTimeInterval, isValidTimeMs} from "./clock.js";
+import {SlotTime, StoreClock} from "./clock.js";
 import {DEFAULT_STORE_TIMEOUT_MS, FORK_VERSION_BYTES, ROOT_BYTES, ZERO_HASH} from "./constants.js";
 import {HistoryStore} from "./historyStore/historyStore.js";
 import {IHistoryStore} from "./historyStore/interface.js";
@@ -58,7 +59,7 @@ export interface SignerOptions {
   history?: {store: IHistoryStore; retentionDays: number};
   /** Per store call. Default 2000. */
   storeTimeoutMs?: number;
-  /** Time for guards/fork range (08). Bounded clocks also constrain Slashable signing. Default: `StoreClock`. */
+  /** Ready synchronous clock, owned by the application. Start it before init; close it after the signer. Default: legacy StoreClock. */
   clock?: Clock;
   logger: Logger;
   metrics?: SignerMetrics;
@@ -68,6 +69,7 @@ interface SignerModules {
   config: BeaconConfig;
   slotTime: SlotTime;
   clock: Clock;
+  ownedClock: StoreClock | null;
   slashing: SlashingProtection;
   historyStore: HistoryStore | null;
   logger: Logger;
@@ -81,6 +83,7 @@ export class Signer {
   private readonly config: BeaconConfig;
   private readonly slotTime: SlotTime;
   private readonly clock: Clock;
+  private readonly ownedClock: StoreClock | null;
   private readonly slashing: SlashingProtection;
   private readonly historyStore: HistoryStore | null;
   private readonly logger: Logger;
@@ -95,6 +98,7 @@ export class Signer {
     this.config = modules.config;
     this.slotTime = modules.slotTime;
     this.clock = modules.clock;
+    this.ownedClock = modules.ownedClock;
     this.slashing = modules.slashing;
     this.historyStore = modules.historyStore;
     this.logger = modules.logger;
@@ -122,15 +126,26 @@ export class Signer {
         storeTimeoutMs,
         logger,
       });
-    // Every store read is reported to the clock as a time sample
-    const timedStore = new SlashingStore(opts.store, storeTimeoutMs, logger, (t) => clock.onStoreTime?.(t));
+    const ownedClock = opts.clock === undefined && clock instanceof StoreClock ? clock : null;
+    // Store observations belong to the store adapter, never to the independent quorum clock.
+    const timedStore = new SlashingStore(
+      opts.store,
+      storeTimeoutMs,
+      logger,
+      clock instanceof StoreClock ? (t) => clock.onStoreTime(t) : undefined
+    );
 
     // Also the first time sample
     await verifyMeta(timedStore, network.genesisValidatorsRoot);
 
-    // A bounded clock must establish time before a signer can serve requests (including unguarded flows).
+    // The application must already have started an injected bounded clock. This check never does I/O.
     const nowIntervalMs = clock.nowIntervalMs?.bind(clock);
-    if (nowIntervalMs !== undefined) assertTimeInterval(await nowIntervalMs());
+    try {
+      if (nowIntervalMs !== undefined) assertTimeInterval(nowIntervalMs());
+    } catch (error) {
+      if (error instanceof ClockUnavailableError) throw signerTimeError(error);
+      throw error;
+    }
 
     const slashing = new SlashingProtection({
       store: timedStore,
@@ -140,8 +155,8 @@ export class Signer {
       getTimeLowerBoundMs:
         nowIntervalMs === undefined
           ? undefined
-          : async () => {
-              const interval = await nowIntervalMs();
+          : () => {
+              const interval = nowIntervalMs();
               assertTimeInterval(interval);
               return interval.earliestMs;
             },
@@ -162,11 +177,13 @@ export class Signer {
         logger,
         metrics: opts.metrics,
       });
-      historyStore.start();
     }
 
+    // Only the default clock is owned by this signer. Injected/shared clocks are application-owned.
+    await ownedClock?.start();
+    historyStore?.start();
     logger.info("Signer initialized", {history: historyStore !== null});
-    return new Signer({config, slotTime, clock, slashing, historyStore, logger});
+    return new Signer({config, slotTime, clock, ownedClock, slashing, historyStore, logger});
   }
 
   /** Reject new calls, wait for in-flight calls, final history flush, stop timers. Does not close the stores. */
@@ -176,7 +193,15 @@ export class Signer {
   }
 
   status(): SignerStatus {
-    return {ready: !this.closed, keyCount: this.secretKeys.size};
+    let ready = !this.closed;
+    if (ready && this.clock.nowIntervalMs !== undefined) {
+      try {
+        assertTimeInterval(this.clock.nowIntervalMs());
+      } catch {
+        ready = false;
+      }
+    }
+    return {ready, keyCount: this.secretKeys.size};
   }
 
   /**
@@ -236,7 +261,7 @@ export class Signer {
           claimedSigningRoot: signingRoot,
           computeRoot: (domain) => computeSigningRoot(ssz.phase0.BeaconBlockHeader, header, domain),
         },
-        await this.estimatedNowMs()
+        this.estimatedNowMs()
       );
       const {wrote} = await this.slashing.checkAndSetBlock(pubkey, slot, root);
       const signature = signRoot(secretKey, root);
@@ -264,7 +289,7 @@ export class Signer {
           claimedSigningRoot: signingRoot,
           computeRoot: (domain) => computeSigningRoot(ssz.phase0.AttestationData, data, domain),
         },
-        await this.estimatedNowMs()
+        this.estimatedNowMs()
       );
       const {wrote} = await this.slashing.checkAndSetAttestation(pubkey, sourceEpoch, targetEpoch, root);
       const signature = signRoot(secretKey, root);
@@ -504,12 +529,12 @@ export class Signer {
       const secretKey = this.getSecretKey(pubkey);
       let nowMs: number;
       if (this.clock.nowIntervalMs !== undefined) {
-        const interval = await this.clock.nowIntervalMs();
+        const interval = this.clock.nowIntervalMs();
         assertTimeInterval(interval);
         // Both guards must hold for every possible instant, not just the midpoint.
         nowMs = assertSlot === assertFutureOnly ? interval.latestMs : interval.earliestMs;
       } else {
-        nowMs = await this.clock.nowMs();
+        nowMs = this.clock.nowMs();
       }
       const signingRoot = this.prepare(args, nowMs);
       assertSlot(args.signingSlot, nowMs, this.slotTime);
@@ -521,7 +546,7 @@ export class Signer {
   private signStandard(pubkey: PubkeyHex, args: SlotMessage): Promise<Signature> {
     return this.track(async () => {
       const secretKey = this.getSecretKey(pubkey);
-      return signRoot(secretKey, this.prepare(args, await this.estimatedNowMs()));
+      return signRoot(secretKey, this.prepare(args, this.estimatedNowMs()));
     });
   }
 
@@ -563,18 +588,18 @@ export class Signer {
   }
 
   /**
-   * Reuse the estimate for fork range checks. Scalar clocks never do extra I/O here.
-   * A bounded clock may have discarded an expired estimate: refresh it so the first request after
-   * idle time or an outage can recover. Slashable still rechecks the bound inside its CAS loop.
+   * Bounded time is read synchronously, including freshness and error checks. An unavailable clock
+   * refuses immediately; only its background service can recover it. Legacy scalar estimates remain
+   * non-safety inputs for fork range checks. Slashable rechecks bounded time inside its CAS loop.
    */
-  private async estimatedNowMs(): Promise<number> {
+  private estimatedNowMs(): number {
+    if (this.clock.nowIntervalMs !== undefined) {
+      const interval = this.clock.nowIntervalMs();
+      assertTimeInterval(interval);
+      return interval.earliestMs + (interval.latestMs - interval.earliestMs) / 2;
+    }
     const nowMs = this.clock.estimateNowMs();
     if (nowMs === null) {
-      if (this.clock.nowIntervalMs !== undefined) {
-        const interval = await this.clock.nowIntervalMs();
-        assertTimeInterval(interval);
-        return interval.earliestMs + (interval.latestMs - interval.earliestMs) / 2;
-      }
       // A `StoreClock` has the sample of the `meta` read in `init`
       throw new SignerError({code: SignerErrorCode.INTERNAL}, "No time estimate");
     }
@@ -600,6 +625,7 @@ export class Signer {
         return await fn();
       } catch (e) {
         if (e instanceof SignerError) throw e;
+        if (e instanceof ClockUnavailableError) throw signerTimeError(e);
         this.logger.error("Unexpected signer error", {}, asError(e));
         throw new SignerError({code: SignerErrorCode.INTERNAL}, "Internal error", {cause: e});
       }
@@ -621,9 +647,17 @@ export class Signer {
   private async doClose(): Promise<void> {
     this.closed = true;
     await Promise.allSettled(Array.from(this.inFlight));
-    await this.historyStore?.close();
+    try {
+      await this.historyStore?.close();
+    } finally {
+      await this.ownedClock?.close();
+    }
     this.logger.info("Signer closed");
   }
+}
+
+function signerTimeError(error: ClockUnavailableError): SignerError {
+  return new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}, error.message, {cause: error});
 }
 
 interface SlotMessage {

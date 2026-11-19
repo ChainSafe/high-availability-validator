@@ -51,6 +51,7 @@
   "dependencies": {
     "@chainsafe/blst": "^2.2.0",
     "@chainsafe/ssz": "^1.8.1",
+    "@lodestar/clock": "workspace:^",
     "@lodestar/config": "catalog:",
     "@lodestar/params": "catalog:",
     "@lodestar/types": "catalog:",

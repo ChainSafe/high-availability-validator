@@ -141,7 +141,7 @@ interface SignerOptions {
   history?: {store: IHistoryStore; retentionDays: number};
   /** Per store call. Default 2000. */
   storeTimeoutMs?: number;
-  /** Time for slot guards/fork range; bounded clocks also constrain Slashable signing (08). Default: `StoreClock`. */
+  /** Ready synchronous clock, owned by the application. Start before init; close after the signer. Default: `StoreClock`. */
   clock?: Clock;
   logger: Logger;
   metrics?: SignerMetrics;
@@ -161,11 +161,13 @@ class Signer {
 
 ## Lifecycle
 
-1. Application builds and connects the stores.
-2. `await Signer.init(opts)`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Start the history flush timer. An instance exists only for a verified store.
+1. Application builds and connects the stores and starts its injected clock, if any.
+2. `await Signer.init(opts)`: read store `meta` (03); must equal `network.genesisValidatorsRoot`, else reject. Check that injected bounded time is available synchronously. Start the default compatibility clock's background polling and the history flush timer. An instance exists only for a verified store and usable bounded clock, if configured.
 3. `addKey` / `removeKey` / `sign*` / `attested`: any time until `close()`.
-4. `close()`: reject new calls with `INTERNAL`, wait for in-flight calls, final history flush, stop timers.
-5. Application closes the stores.
+4. `close()`: reject new calls with `INTERNAL`, wait for in-flight calls, final history flush, stop owned timers including the default clock. An injected clock remains application-owned.
+5. Application closes the injected clock after all its consumers stop, then its transports and the stores.
+
+`status().ready` is false when closed or when an injected bounded clock cannot supply a valid interval. Checking status performs no network I/O.
 
 ## Keys
 
@@ -271,7 +273,7 @@ Methods: `signValidatorRegistration`, `signBuilderRequestAuth`, `signDeposit`.
 
 `signingRoot` (all flows): optional, as in the Web3Signer API. Present → must equal the computed signing root.
 
-Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`. Current fork = the fork active at `clock.estimateNowMs()`. Scalar clocks make no extra I/O for this check; no estimate → `INTERNAL`. If a bounded clock has discarded its estimate, refresh its interval so a request after idle time or an outage can recover; failure → `TIME_UNAVAILABLE`.
+Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`. Current fork = the fork active at the midpoint of a fresh `clock.nowIntervalMs()` for bounded clocks, or `clock.estimateNowMs()` for scalar clocks. All reads are synchronous. An unavailable bounded interval → `TIME_UNAVAILABLE`; only background synchronization can restore it. A scalar clock with no estimate → `INTERNAL`.
 
 Slot guards (Guarded):
 
@@ -280,16 +282,15 @@ Slot guards (Guarded):
 | Not future | `startTimeMs(slot) > now + FUTURE_TOLERANCE_MS` |
 | Future only | `slot <= currentSlot`, where `currentSlot` = the slot containing `now`. No tolerance: the current slot is always refused, as in Lodestar (`proposalSlot <= currentSlot`). |
 
-`now` for scalar clock slot guards: `clock.nowMs()` (08), validated as finite, nonnegative Unix milliseconds. A rejection that is a `SignerError` is passed on; anything else → `INTERNAL`. When `clock.nowIntervalMs()` is supplied, startup establishes an interval; Not future uses its lower endpoint and Future only uses its upper endpoint. Malformed intervals or loss of bounded time → `TIME_UNAVAILABLE`. The Slashable flow retains its store-time check and additionally caps time by the bounded clock's lower endpoint inside every CAS attempt, before writing (03). Scalar clocks retain the original store-only Slashable behavior.
+`now` for scalar clock slot guards: synchronous `clock.nowMs()` (08), validated as finite, nonnegative Unix milliseconds. A `SignerError` is passed on; `ClockUnavailableError` maps to `TIME_UNAVAILABLE`; other errors → `INTERNAL`. When `clock.nowIntervalMs()` is supplied, the application establishes an interval before signer initialization; Not future uses its lower endpoint and Future only uses its upper endpoint. Malformed intervals or loss of bounded time → `TIME_UNAVAILABLE`. The Slashable flow retains its store-time check and additionally caps time by the bounded clock's lower endpoint synchronously inside every CAS attempt, before writing (03). Scalar clocks retain the original store-only Slashable behavior.
 
 | Clock | `nowMs()` | `estimateNowMs()` |
 | --- | --- | --- |
 | `SystemClock` | `Date.now()` | `Date.now()` |
-| `StoreClock` (default) | Latest store time sample + monotonic time elapsed since it. Every store read gives a sample (03); `init()` gives the first. Sample older than `TIME_SAMPLE_MAX_AGE_MS` (60000) → read and verify `meta` to refresh; failure → `STORE_UNAVAILABLE` (`meta` unparseable → `STORE_CORRUPTED`). | Latest sample + elapsed, any age |
-| `StoreClock`, `trustElapsed: false` | Reads and verifies `meta` on every call; raw `serverTimeMs`, no elapsed term | Latest raw sample |
-| `QuorumClock` | Midpoint of an authenticated-source interval with radius <= 1000 ms; signing uses `nowIntervalMs()` instead | Bounded estimate while usable, otherwise null |
+| `StoreClock` (default) | Latest store time sample + monotonic time elapsed since it. Every store read gives a sample (03); `init()` gives the first. Background polling verifies `meta` every 30 s. An expired sample (default 60 s) fails immediately with `STORE_UNAVAILABLE`; a failed refresh preserves its error until a successful refresh. | Latest sample + elapsed, any age; null after a failed refresh or close |
+| `QuorumClock` (`@lodestar/clock`) | Synchronous midpoint of an authenticated-source interval with radius <= 1000 ms; signing uses `nowIntervalMs()` instead. Never queries sources on a read. | Bounded estimate while usable, otherwise null |
 
-`StoreClock` publishes a refresh sample only after successful metadata validation. Neither scalar clock makes a ±1 s accuracy claim. `QuorumClock` requires application-supplied authenticated source adapters and a qualified elapsed counter; its implementation and conditional guarantee are specified in 08.
+`StoreClock` publishes a refresh sample only after successful metadata validation. Its former `trustElapsed: false` option is rejected: synchronous reads require elapsed-time extrapolation. Neither scalar clock makes a ±1 s accuracy claim. `QuorumClock` requires application-supplied authenticated source adapters and a qualified elapsed counter; its lifecycle, implementation and conditional guarantee are specified in 08.
 
 ### Notes
 

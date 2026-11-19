@@ -35,6 +35,28 @@ describe("Signer", () => {
       expect(signer.status()).toEqual({ready: true, keyCount: 0});
     });
 
+    it("owns background polling for its default store clock and stops it on close", async () => {
+      vi.useFakeTimers();
+      const store = new MemorySlashingStore();
+      await initSlashingStore(store, GVR);
+      const stub = new StubSlashingStore(store);
+      const signer = await Signer.init(baseOpts(stub));
+      expect(stub.count("get")).toBe(1); // Init's verified sample is reused at clock startup.
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(stub.count("get")).toBe(2);
+      await signer.close();
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(stub.count("get")).toBe(2);
+    });
+
+    it("does not leave a clock timer running when initialization fails", async () => {
+      vi.useFakeTimers();
+      await expect(Signer.init(baseOpts(new MemorySlashingStore()))).rejects.toBeDefined();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it("rejects when meta is absent", async () => {
       await expect(Signer.init(baseOpts(new MemorySlashingStore()))).rejects.toMatchObject({
         code: SignerErrorCode.INTERNAL,

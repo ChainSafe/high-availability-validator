@@ -32,6 +32,7 @@ export function secretKeyBytes(n: number): Uint8Array {
 
 export interface TestSignerContext {
   signer: Signer;
+  clock: Clock;
   stub: StubSlashingStore;
   memory: MemorySlashingStore;
   logger: ReturnType<typeof getMockLogger>;
@@ -65,7 +66,7 @@ export async function createTestSigner(opts: TestSignerOptions = {}): Promise<Te
   const stub = new StubSlashingStore(memory);
   const logger = getMockLogger();
   const store = opts.wrapStore ? opts.wrapStore(stub) : stub;
-  const signerOpts: SignerOptions = {
+  const signerOpts = {
     network: {genesisValidatorsRoot: GVR, genesisTime: GENESIS_TIME, chainConfig},
     store,
     history: opts.history,
@@ -81,10 +82,11 @@ export async function createTestSigner(opts: TestSignerOptions = {}): Promise<Te
         monotonicNowMs: () => mono,
       }),
     logger,
-  };
+  } satisfies SignerOptions;
   const signer = await Signer.init(signerOpts);
   return {
     signer,
+    clock: signerOpts.clock,
     stub,
     memory,
     logger,

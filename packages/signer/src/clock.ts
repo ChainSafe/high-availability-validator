@@ -1,21 +1,15 @@
+import {Clock, MonotonicNowMs, isValidTimeMs} from "@lodestar/clock";
 import {ChainConfig} from "@lodestar/config";
 import {SLOTS_PER_EPOCH} from "@lodestar/params";
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {Logger} from "@lodestar/utils";
 import {DEFAULT_STORE_TIMEOUT_MS, TIME_SAMPLE_MAX_AGE_MS} from "./constants.js";
 import {verifyMeta} from "./slashingStore/init.js";
-import {ISlashingStore} from "./slashingStore/interface.js";
+import {ISlashingStore, StoreRead} from "./slashingStore/interface.js";
 import {SlashingStore} from "./slashingStore/slashingStore.js";
 import {SignerError, SignerErrorCode} from "./util/errors.js";
 
-/** Monotonic milliseconds, e.g. `performance.now()`. Never wall-clock. */
-export type MonotonicNowMs = () => number;
-
-/** Closed interval containing Unix time at the instant of the reading. */
-export interface TimeInterval {
-  earliestMs: number;
-  latestMs: number;
-}
+export {type Clock, type MonotonicNowMs, SystemClock, type TimeInterval} from "@lodestar/clock";
 
 /**
  * Slot and epoch timing from the network config.
@@ -51,151 +45,184 @@ export class SlotTime {
   }
 }
 
-/**
- * Where `Signer` gets time (08). The application selects the implementation per platform.
- * Bounded clocks additionally constrain Slashable signing; the store's own time bound still applies (03).
- */
-export interface Clock {
-  /**
-   * Unix ms, for slot guards (02). May refresh its source.
-   * Rejects if no trustworthy time is available; reject with a `SignerError`, anything else becomes `INTERNAL`.
-   */
-  nowMs(): Promise<number>;
-  /** Optional bounded reading, width <= 2000 ms. Rejects when its accuracy contract cannot be met. */
-  nowIntervalMs?(): Promise<TimeInterval>;
-  /**
-   * Best estimate without I/O. null if none is available; bounded clocks also return null when unusable.
-   * Not a safety input: fork range check (02) and history retention (03c) only.
-   */
-  estimateNowMs(): number | null;
-  /** `Signer` reports the `serverTimeMs` of every slashing store read. Optional. */
-  onStoreTime?(serverTimeMs: number): void;
-}
-
-/**
- * System clock (08: `none`, embedded, `mock`). Trusts the machine and its operator's NTP.
- * Not for a TEE: there the system clock is set by the host.
- */
-export class SystemClock implements Clock {
-  async nowMs(): Promise<number> {
-    return Date.now();
-  }
-
-  estimateNowMs(): number {
-    return Date.now();
-  }
-}
-
 export interface StoreClockOptions {
-  /** The slashing store given to `Signer`. Read (`meta`) only to refresh the time sample. */
   store: ISlashingStore;
-  /** The `meta` read by a refresh is checked against it, as in `Signer.init` */
   genesisValidatorsRoot: Root;
-  /** Per store call. Default 2000. */
   storeTimeoutMs?: number;
   logger: Logger;
-  /**
-   * Whether the platform's elapsed counter is trusted (08 "Design"). Default true.
-   * false (SEV-SNP without Secure TSC): no elapsed term; `nowMs()` reads the store on every call.
-   */
+  /** false is unsupported: synchronous cached reads require a trusted elapsed counter. */
   trustElapsed?: boolean;
-  /** Optional, internal test seam. Default `performance.now`. */
+  /** Legacy host-trusted mode only; bounded time requires QuorumClock and an explicitly qualified counter. */
   monotonicNowMs?: MonotonicNowMs;
-  /** Default `TIME_SAMPLE_MAX_AGE_MS` */
   maxSampleAgeMs?: number;
+  /** Background polling after startup. Default half the maximum sample age. */
+  refreshIntervalMs?: number;
 }
 
 /**
- * Store time (08): latest store time sample + monotonic time elapsed since it.
- * Wall-clock time comes only from store `serverTimeMs`, never from the local clock.
- * This is a single-source estimate, without an accuracy bound. Source error and counter drift can advance it.
+ * Legacy single-source time, without an accuracy bound. Store-specific code stays in the signer.
+ * Reads are synchronous and never refresh. start()/refresh() perform I/O outside signing requests.
+ * Only a trusted elapsed counter is supported. Inject QuorumClock for the conditional ±1 s guarantee.
  */
 export class StoreClock implements Clock {
   private readonly store: SlashingStore;
   private readonly genesisValidatorsRoot: Root;
-  private readonly logger: Logger;
-  private readonly trustElapsed: boolean;
   private readonly monotonicNowMs: MonotonicNowMs;
   private readonly maxSampleAgeMs: number;
+  private readonly refreshIntervalMs: number;
   private sample: {serverTimeMs: number; monotonicMs: number} | null = null;
   private refreshing: Promise<void> | null = null;
+  private starting: Promise<void> | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private running = false;
+  private closed = false;
+  private lastError: unknown = null;
 
   constructor(opts: StoreClockOptions) {
-    this.logger = opts.logger;
+    if (opts.trustElapsed === false) throw new Error("Synchronous StoreClock requires a trusted elapsed counter");
     this.genesisValidatorsRoot = opts.genesisValidatorsRoot;
-    this.trustElapsed = opts.trustElapsed ?? true;
     this.monotonicNowMs = opts.monotonicNowMs ?? (() => performance.now());
     this.maxSampleAgeMs = opts.maxSampleAgeMs ?? TIME_SAMPLE_MAX_AGE_MS;
+    this.refreshIntervalMs = opts.refreshIntervalMs ?? this.maxSampleAgeMs / 2;
     const timeoutMs = opts.storeTimeoutMs ?? DEFAULT_STORE_TIMEOUT_MS;
-    if (!Number.isFinite(this.maxSampleAgeMs) || this.maxSampleAgeMs < 0) {
-      throw new Error("maxSampleAgeMs must be finite and non-negative");
-    }
-    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-      throw new Error("storeTimeoutMs must be finite and positive");
-    }
-    // Timeout, error mapping to STORE_UNAVAILABLE and server time validation come from the wrapper
-    // Publish a refresh sample only after meta validation succeeds.
-    this.store = new SlashingStore(opts.store, timeoutMs, opts.logger);
+    if (!Number.isFinite(this.maxSampleAgeMs) || this.maxSampleAgeMs <= 0)
+      throw new Error("maxSampleAgeMs must be finite and positive");
+    if (
+      !Number.isFinite(this.refreshIntervalMs) ||
+      this.refreshIntervalMs <= 0 ||
+      this.refreshIntervalMs > this.maxSampleAgeMs ||
+      this.refreshIntervalMs > 2 ** 31 - 1
+    )
+      throw new Error("Invalid refreshIntervalMs");
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2 ** 31 - 1)
+      throw new Error("Invalid storeTimeoutMs");
+    // Do not accumulate raw store requests if a timed-out operation ignores cancellation.
+    let pending: Promise<StoreRead> | null = null;
+    const store: ISlashingStore = {
+      get: (key) => {
+        if (pending !== null) return Promise.reject(Error("Previous clock read still pending"));
+        const result = Promise.resolve().then(() => opts.store.get(key));
+        pending = result;
+        const clear = (): void => {
+          pending = null;
+        };
+        void result.then(clear, clear);
+        return result;
+      },
+      put: (...args) => opts.store.put(...args),
+    };
+    this.store = new SlashingStore(store, timeoutMs, opts.logger);
   }
 
-  /** Record a store time sample, taken when the store response arrived */
+  /** External store observations do not hide a failed metadata refresh. */
   onStoreTime(serverTimeMs: number): void {
+    if (this.closed || this.lastError !== null) return;
+    this.publish(serverTimeMs);
+  }
+
+  private publish(serverTimeMs: number): void {
     const monotonicMs = this.monotonicNowMs();
-    if (!isValidTimeMs(serverTimeMs) || !Number.isFinite(monotonicMs)) {
+    if (!isValidTimeMs(serverTimeMs) || !Number.isFinite(monotonicMs) || monotonicMs < 0) {
       this.sample = null;
       throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Invalid store time sample");
     }
     this.sample = {serverTimeMs, monotonicMs};
   }
 
-  /** From the latest sample regardless of its age. null before the first sample. */
+  nowMs(): number {
+    if (this.closed) throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store clock is closed");
+    if (this.lastError !== null) throw this.lastError;
+    const time = this.estimate(this.maxSampleAgeMs);
+    if (time === null) throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store time is not fresh");
+    return time;
+  }
+
+  /** Legacy fork/retention estimate, not a bounded safety input; never initiates a store read. */
   estimateNowMs(): number | null {
-    if (this.sample === null) return null;
-    if (!this.trustElapsed) return this.sample.serverTimeMs;
-    return this.estimate(Infinity);
+    return this.closed || this.lastError !== null ? null : this.estimate(Infinity);
   }
 
-  /**
-   * Elapsed trusted: estimate from a sample no older than the max age, refreshed through the store if needed.
-   * Elapsed not trusted: the raw sample of a store read made for this call
-   * (or of a read already in flight). This has no bounded freshness without a trusted counter.
-   * Refresh failure → STORE_UNAVAILABLE, or STORE_CORRUPTED if `meta` is unparseable.
-   */
-  async nowMs(): Promise<number> {
-    if (this.trustElapsed) {
-      const fresh = this.freshEstimate();
-      if (fresh !== null) return fresh;
-      this.logger.debug("Store time sample stale, refreshing");
-    }
-
-    // Concurrent callers share one refresh
-    this.refreshing ??= this.refresh().finally(() => {
-      this.refreshing = null;
-    });
-    await this.refreshing;
-
-    const refreshed = this.trustElapsed ? this.freshEstimate() : (this.sample?.serverTimeMs ?? null);
-    if (refreshed === null) {
-      throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store time refresh gave no sample");
-    }
-    return refreshed;
-  }
-
-  /** Read `meta`: the read gives the sample, and the store is checked to still be the one for this network */
-  private async refresh(): Promise<void> {
-    try {
-      this.onStoreTime(await verifyMeta(this.store, this.genesisValidatorsRoot));
-    } catch (e) {
-      // Absent or mismatching `meta` (INTERNAL at init) is a store failure once the signer is running
-      if (e instanceof SignerError && e.code === SignerErrorCode.INTERNAL) {
-        throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, e.message);
+  start(): Promise<void> {
+    if (this.closed)
+      return Promise.reject(new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store clock is closed"));
+    if (this.starting !== null) return this.starting;
+    if (this.running) {
+      try {
+        this.nowMs();
+        return Promise.resolve();
+      } catch (error) {
+        return Promise.reject(error);
       }
-      throw e;
     }
+    this.running = true;
+    this.starting = Promise.resolve()
+      .then(async () => {
+        // Signer.init can supply its already validated metadata observation without an extra read.
+        if (this.lastError !== null || this.estimate(this.maxSampleAgeMs) === null) await this.refresh();
+        this.nowMs();
+        this.schedule();
+      })
+      .catch((error: unknown) => {
+        this.running = false;
+        this.clearTimer();
+        throw error;
+      })
+      .finally(() => {
+        this.starting = null;
+      });
+    return this.starting;
   }
 
-  private freshEstimate(): number | null {
-    return this.estimate(this.maxSampleAgeMs);
+  /** Administrative/background I/O only. Never called by a signing-time read. */
+  refresh(): Promise<void> {
+    if (this.closed)
+      return Promise.reject(new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store clock is closed"));
+    this.refreshing ??= Promise.resolve()
+      .then(async () => {
+        if (this.closed) throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store clock is closed");
+        const time = await verifyMeta(this.store, this.genesisValidatorsRoot);
+        if (this.closed) throw new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, "Store clock is closed");
+        this.publish(time);
+        this.lastError = null;
+      })
+      .catch((error: unknown) => {
+        this.sample = null;
+        this.lastError =
+          error instanceof SignerError && error.code === SignerErrorCode.INTERNAL
+            ? new SignerError({code: SignerErrorCode.STORE_UNAVAILABLE}, error.message)
+            : error;
+        throw this.lastError;
+      })
+      .finally(() => {
+        this.refreshing = null;
+      });
+    return this.refreshing;
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    this.running = false;
+    this.sample = null;
+    this.clearTimer();
+    // The store API has no cancellation; its wrapper bounds this wait and ignores late replies.
+    await this.refreshing?.catch(() => {});
+  }
+
+  private schedule(): void {
+    this.clearTimer();
+    if (!this.running || this.closed) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.refresh()
+        .catch(() => {})
+        .finally(() => this.schedule());
+    }, this.refreshIntervalMs);
+    this.timer.unref();
+  }
+
+  private clearTimer(): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
   }
 
   private estimate(maxAgeMs: number): number | null {
@@ -207,23 +234,5 @@ export class StoreClock implements Clock {
     }
     const timeMs = this.sample.serverTimeMs + ageMs;
     return ageMs > maxAgeMs || !isValidTimeMs(timeMs) ? null : timeMs;
-  }
-}
-
-/** Unix milliseconds in the range that can be represented without losing whole milliseconds. */
-export function isValidTimeMs(value: number): boolean {
-  return Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
-}
-
-/** Validate the bounded-clock contract at the signing boundary, including the one-second error budget. */
-export function assertTimeInterval(interval: TimeInterval): void {
-  if (
-    !interval ||
-    !isValidTimeMs(interval.earliestMs) ||
-    !isValidTimeMs(interval.latestMs) ||
-    interval.earliestMs > interval.latestMs ||
-    interval.latestMs - interval.earliestMs > 2000
-  ) {
-    throw new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}, "Clock returned an invalid time interval");
   }
 }
