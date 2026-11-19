@@ -12,6 +12,8 @@ import type {Duplex} from "node:stream";
 interface Listener {
   /** Raw inbound byte streams. The API server layers TLS on top. */
   connections: AsyncIterable<Duplex>;
+  /** Port actually bound */
+  port: number;
   close(): Promise<void>;
 }
 

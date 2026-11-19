@@ -1,8 +1,8 @@
 # TODO
 
-Remaining work for the remote signer. Updated 2026-11-18.
+Remaining work for the remote signer. Updated 2026-11-19. What is built: [09-implementation.md](./09-implementation.md).
 
-Open branches: PR #2 `feat/store-backends`, PR #3 `feat/injected-clock`, `feat/nitro-native` (no PR yet).
+Open branches: `feat/nitro-native` (no PR yet).
 
 Research behind the items below: [network I/O through `TeePlatform`](../research/network-io-through-tee.md) (N#), [image measurement](../research/image-measurement.md) (O#), [AWS Nitro](./05a-tee-aws.md) (05a), [GCP Confidential Space](./05b-tee-gcp.md) (05b), [Azure confidential containers](./05c-tee-azure.md) (05c).
 
@@ -28,8 +28,7 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
-| 1 | `SlashingInterchange`: EIP-3076 import and export | 03, 06 Boot step 6, Q3 | Next. Without import no existing validator can move onto this signer safely. |
-| 2 | Wire the remaining metrics | 06 Metrics | 8 of 12 are not emitted |
+| 1 | `SlashingInterchange`: EIP-3076 import and export | 03, 06 Boot step 6, Q3 | Next. Without import no existing validator can move onto this signer safely. A bundle with `interchange` refuses to start until then. |
 | 3 | History export | 03c | Needed by `remote-signer history export` |
 | 4 | DynamoDB 400 KB item limit | 03c | A history segment can exceed it. Follow-up to PR #2. |
 | 5 | Tests against real services | — | Postgres SQL ran on PGlite (PostgreSQL 18.6) only. Real PostgreSQL / RDS: pool concurrency, SCRAM channel binding, certificate names (N3). Real S3 / DynamoDB conditional writes (N2). |
@@ -40,20 +39,22 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 
 ## `@chainsafe/remote-signer`
 
-Not started. Build order:
+Built without a TEE (09): bundle with `passphrase` release and `file://` source, plaintext mode, `TeePlatform` `none`, API server with bearer roles, metrics, `start`, `bundle create`, `bundle inspect`, Dockerfile, kurtosis config.
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
-| 10 | Bundle: envelope, payload merge, `passphrase` key release, `file://` source; `bundle create`, `bundle inspect` | 04, 06 | |
-| 11 | `TeePlatform` `none`; boot sequence to `Signer.init` | 05, 06 Boot | |
-| 12 | `Transport` module: `connectTls`, HTTPS / HTTP agents, `pg` stream factory, `serve` | N-doc §9 | Interface sketched in the research doc. `@smithy/node-http-handler` and `pg` become direct dependencies. |
-| 13 | API server: fastify with `serverFactory`, never `listen()`; four Web3Signer routes; error mapping; TLS from the bundle; lifecycle; metrics endpoint | 06 | No client address is available on injected streams |
+| 10 | Run it: lodestar validator client on a kurtosis devnet, then Hoodi | 09, `kurtosis/README.md` | Nothing has signed for a live validator client yet. The Docker image builds; it and the kurtosis entry point have not been run. |
+| 11 | Networked stores in the application: `postgres`, `s3`, `dynamodb` on `platform.dial` | N-doc §9 | Needed for more than one signer. `Transport` module (`connectTls`, agents, `pg` stream factory) comes with it. |
+| 12 | lodestar validator client flag to send a bearer token | 06 | Until then a lodestar client needs a signer without tokens |
 | 14 | `mock` platform and forwarder | 05 | |
-| 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | The research harness exists only in a session scratchpad; rewrite it in `packages/remote-signer/test` |
+| 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | Until then nothing proves the seam is complete |
 | 16 | AWS: `aws-kms` release, `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Depends on D-a |
 | 17 | Nitro: `nitro` platform on `@lodestar/native-nitro`; `aws-kms-nitro` release (RSA keypair, CMS decryption of `CiphertextForRecipient`); forwarder launch | 04, 05 | CMS decryption is not written or researched |
 | 18 | Root CA set per destination, passed as explicit `ca` | N6 | AWS services, RDS; later GCP, Azure |
 | 19 | Latency of TLS over a non-socket stream on the signing path | N4 | Benchmark `mock` against `none` |
+| 33 | `bundle tls`, `history export` | 04, 03c | |
+| 34 | `signer_history_buffer_entries` | 06 | Needs a hook in `Signer` |
+| 35 | kurtosis: `remote_signer_type` for this signer in `ethereum-package` | `kurtosis/README.md` | Replaces the argument-translating entry point |
 
 ## Native addon (`feat/nitro-native`)
 

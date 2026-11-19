@@ -8,7 +8,7 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 | --- | --- |
 | `remote-signer start` | Run the signer. With `--tee nitro` / `mock`: run the forwarder, which launches the signer (05). |
 | `remote-signer enclave` | Hidden. Entrypoint inside a forwarder-launched TEE (05). |
-| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. |
+| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--api.generateTokens`, `--out`, `--force`. A bundle holds only the fields its flags describe. |
 | `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
 | `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
@@ -36,7 +36,7 @@ interface LaunchConfig {
 | `--bundle` | required unless plaintext mode | URI, repeatable |
 | `--host` | `127.0.0.1` | API bind address |
 | `--port` | `9000` | API port |
-| `--metrics`, `--metrics.port` | `false`, `8008` | Prometheus, plain HTTP |
+| `--metrics`, `--metrics.port`, `--metrics.address` | `false`, `8008`, `127.0.0.1` | Prometheus, plain HTTP |
 | `--logLevel` | `info` | |
 | `--history` | `true` | Write the signing history log (03c) |
 | `--history.retention` | `0` | Days to keep history. `0` = forever. |
@@ -48,11 +48,13 @@ No bundle: keys and settings from flags and files, as for a lodestar validator. 
 
 | Flag | Default | Notes |
 | --- | --- | --- |
-| `--importKeystores` | required | Directory or file of EIP-2335 keystores, repeatable. Same lookup as lodestar: recursive, `*.json`, `deposit_data-*.json` skipped. |
-| `--importKeystoresPassword` | required | File with the password for all keystores. No prompt. |
+| `--importKeystores` | one of the two key sources | Directory or file of EIP-2335 keystores, repeatable. Same lookup as lodestar: recursive, `*.json`, `deposit_data-*.json` skipped. |
+| `--importKeystoresPassword` | with `--importKeystores` | File with the password for all keystores. No prompt. |
+| `--keystoresDir`, `--secretsDir` | one of the two key sources | One password file per keystore. `<pubkey>/voting-keystore.json` → `<secretsDir>/<pubkey>` (lodestar); `<name>.json` → `<secretsDir>/<name>.txt`, then `<name>` (Teku). |
 | `--network` | `mainnet` | Lodestar network name: chain config, `genesisValidatorsRoot`, `genesisTime` |
 | `--paramsFile` | | Chain config YAML for a custom network; overrides `--network` values |
-| `--genesisValidatorsRoot`, `--genesisTime` | required with `--paramsFile` | |
+| `--genesisStateFile` | | SSZ genesis state: its first 40 bytes are `genesis_time` and `genesis_validators_root` |
+| `--genesisValidatorsRoot`, `--genesisTime` | with `--paramsFile`, unless `--genesisStateFile` | Override the state file and the named network |
 | `--dataDir` | required | File store: `<dataDir>/slashing`, `<dataDir>/history` (03). One signer per directory. |
 | `--api.tls.cert`, `--api.tls.key` | | PEM files. Both or neither. |
 | `--api.token.signing`, `--api.token.admin` | | File with one token, repeatable (Authentication, below) |
@@ -133,7 +135,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | `POST` | `/api/v1/eth2/sign/{identifier}` | See below |
 | `GET` | `/api/v1/eth2/publicKeys` | `200` JSON array of 0x-hex pubkeys |
-| `GET` | `/upcheck` | `200` `OK` when `Ready` |
+| `GET` | `/upcheck` | `200` when `Ready`, else `503`. `OK` as text; `{"status":"OK"}` with `Accept: application/json` (lodestar's client requires JSON). |
 | `GET` | `/healthcheck` | `200` / `503` JSON with signer status |
 
 Not implemented (`404`): `/reload`, keymanager API, eth1 signing.
@@ -152,6 +154,10 @@ Sign response mapping:
 | `TIME_UNAVAILABLE` | `503` | No usable bounded time; retry after recovery |
 
 Request handling: body ≤ 1 MiB, JSON parse, pick the `Signer` method for `type` (02, Methods table; unknown `type` → `400`), convert the payload to that method's typed arguments with lodestar `fromJson` (failure → `400`), pass `fork_info` and `signingRoot` as the method's arguments, call the method. `fork_info` missing for a type that requires it → `400`. JSON field names and `version` wrappers per type mirror Lodestar's `externalSignerClient.ts`.
+
+Scalars: lodestar's `fromJson` decodes `"-1"`, `"12abc"` and `1.5`. Before `fromJson`, every scalar in the payload and in `fork_info` must be 0x-hex, an unsigned decimal string without leading zeros, an unsigned safe integer or a boolean; else `400`. A versioned payload's `version` must be the fork at the message's slot; else `400`.
+
+Error body: `{"code": "<SignerErrorCode>", "message": ".."}`. For `5xx` the message is the code only; details go to the log.
 
 Server: fastify (as lodestar), fed connections from `platform.listen` (05).
 
