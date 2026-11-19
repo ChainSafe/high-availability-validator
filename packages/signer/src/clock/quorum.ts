@@ -198,11 +198,12 @@ export class QuorumClock implements Clock {
       }, this.sourceTimeoutMs);
       Promise.resolve()
         .then(() => source.sample(controller.signal))
+        // Copy inside the chain so even a throwing adapter getter reaches the rejection handler.
+        .then((sample) => ({...sample}))
         .then(
           (sample) => {
             clearTimeout(timer);
-            // Copy before returning; a late/mutable adapter result must not alter a committed snapshot.
-            resolve({...sample});
+            resolve(sample);
           },
           (error: unknown) => {
             clearTimeout(timer);

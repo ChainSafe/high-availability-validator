@@ -53,6 +53,18 @@ describe("QuorumClock", () => {
     await expect(clock.nowMs()).resolves.toBe(BASE);
   });
 
+  it("treats a throwing sample accessor as a failed source without hanging the round", async () => {
+    const {clock, readers} = setup();
+    readers[0].mockResolvedValue({
+      get earliestMs(): number {
+        throw new Error("malformed adapter result");
+      },
+      latestMs: BASE,
+      monotonicMs: 0,
+    });
+    await expect(clock.nowMs()).resolves.toBe(BASE);
+  });
+
   it("does not reduce the minimum source count when replies are suppressed", async () => {
     const {clock, readers} = setup();
     readers[0].mockRejectedValue(Error("unreachable"));
