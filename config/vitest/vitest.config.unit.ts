@@ -2,9 +2,9 @@ import path from "node:path";
 import {defineProject} from "vitest/config";
 
 const setupFiles = [
-  path.join(import.meta.dirname, "./vitest/setupFiles/customMatchers.ts"),
-  path.join(import.meta.dirname, "./vitest/setupFiles/dotenv.ts"),
-  path.join(import.meta.dirname, "./vitest/setupFiles/lodestarPreset.ts"),
+  path.join(import.meta.dirname, "./setupFiles/customMatchers.ts"),
+  path.join(import.meta.dirname, "./setupFiles/dotenv.ts"),
+  path.join(import.meta.dirname, "./setupFiles/lodestarPreset.ts"),
 ];
 
 export const unitTestMinimalProject = defineProject({

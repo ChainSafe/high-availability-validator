@@ -9,9 +9,9 @@ export const e2eMinimalProject = defineProject({
     name: "e2e",
     include: ["**/test/e2e/**/*.test.ts"],
     setupFiles: [
-      path.join(__dirname, "./vitest/setupFiles/customMatchers.ts"),
-      path.join(__dirname, "./vitest/setupFiles/dotenv.ts"),
-      path.join(__dirname, "./vitest/setupFiles/lodestarPreset.ts"),
+      path.join(__dirname, "./setupFiles/customMatchers.ts"),
+      path.join(__dirname, "./setupFiles/dotenv.ts"),
+      path.join(__dirname, "./setupFiles/lodestarPreset.ts"),
     ],
     env: {
       LODESTAR_PRESET: "minimal",
@@ -32,9 +32,9 @@ export const e2eMainnetProject = defineProject({
     name: "e2e-mainnet",
     include: ["**/test/e2e-mainnet/**/*.test.ts"],
     setupFiles: [
-      path.join(__dirname, "./vitest/setupFiles/customMatchers.ts"),
-      path.join(__dirname, "./vitest/setupFiles/dotenv.ts"),
-      path.join(__dirname, "./vitest/setupFiles/lodestarPreset.ts"),
+      path.join(__dirname, "./setupFiles/customMatchers.ts"),
+      path.join(__dirname, "./setupFiles/dotenv.ts"),
+      path.join(__dirname, "./setupFiles/lodestarPreset.ts"),
     ],
     env: {
       LODESTAR_PRESET: "mainnet",
