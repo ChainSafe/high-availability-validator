@@ -271,7 +271,7 @@ Methods: `signValidatorRegistration`, `signBuilderRequestAuth`, `signDeposit`.
 
 `signingRoot` (all flows): optional, as in the Web3Signer API. Present → must equal the computed signing root.
 
-Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`. Current fork = the fork active at `clock.estimateNowMs()` (any age, no I/O); this check never reads the store. No estimate → `INTERNAL`.
+Fork range (flows with a signing slot): signing slot in a fork older than the previous fork (D13) → `BAD_REQUEST`. Current fork = the fork active at `clock.estimateNowMs()`. Scalar clocks make no extra I/O for this check; no estimate → `INTERNAL`. If a bounded clock has discarded its estimate, refresh its interval so a request after idle time or an outage can recover; failure → `TIME_UNAVAILABLE`.
 
 Slot guards (Guarded):
 

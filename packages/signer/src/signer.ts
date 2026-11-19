@@ -236,7 +236,7 @@ export class Signer {
           claimedSigningRoot: signingRoot,
           computeRoot: (domain) => computeSigningRoot(ssz.phase0.BeaconBlockHeader, header, domain),
         },
-        this.estimatedNowMs()
+        await this.estimatedNowMs()
       );
       const {wrote} = await this.slashing.checkAndSetBlock(pubkey, slot, root);
       const signature = signRoot(secretKey, root);
@@ -264,7 +264,7 @@ export class Signer {
           claimedSigningRoot: signingRoot,
           computeRoot: (domain) => computeSigningRoot(ssz.phase0.AttestationData, data, domain),
         },
-        this.estimatedNowMs()
+        await this.estimatedNowMs()
       );
       const {wrote} = await this.slashing.checkAndSetAttestation(pubkey, sourceEpoch, targetEpoch, root);
       const signature = signRoot(secretKey, root);
@@ -521,7 +521,7 @@ export class Signer {
   private signStandard(pubkey: PubkeyHex, args: SlotMessage): Promise<Signature> {
     return this.track(async () => {
       const secretKey = this.getSecretKey(pubkey);
-      return signRoot(secretKey, this.prepare(args, this.estimatedNowMs()));
+      return signRoot(secretKey, this.prepare(args, await this.estimatedNowMs()));
     });
   }
 
@@ -563,14 +563,18 @@ export class Signer {
   }
 
   /**
-   * Clock estimate for the fork range check, whatever its age.
-   * Never does I/O, so flows without a slot guard do not depend on the clock's source
-   * and the Slashable flow makes no extra read (it takes a fresh sample in `checkAndSet`).
-   * A stale estimate can only misjudge which fork is current around a fork boundary; it is not a safety input.
+   * Reuse the estimate for fork range checks. Scalar clocks never do extra I/O here.
+   * A bounded clock may have discarded an expired estimate: refresh it so the first request after
+   * idle time or an outage can recover. Slashable still rechecks the bound inside its CAS loop.
    */
-  private estimatedNowMs(): number {
+  private async estimatedNowMs(): Promise<number> {
     const nowMs = this.clock.estimateNowMs();
     if (nowMs === null) {
+      if (this.clock.nowIntervalMs !== undefined) {
+        const interval = await this.clock.nowIntervalMs();
+        assertTimeInterval(interval);
+        return interval.earliestMs + (interval.latestMs - interval.earliestMs) / 2;
+      }
       // A `StoreClock` has the sample of the `meta` read in `init`
       throw new SignerError({code: SignerErrorCode.INTERNAL}, "No time estimate");
     }

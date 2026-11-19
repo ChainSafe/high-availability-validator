@@ -560,6 +560,23 @@ describe("Signer / flows", () => {
       expect(clock.nowIntervalMs).toHaveBeenCalledTimes(3); // startup + two attempts
     });
 
+    it("refreshes an expired bounded estimate before fork checks after an idle period", async () => {
+      const time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
+      const clock = {
+        nowMs: async () => time,
+        estimateNowMs: () => null,
+        nowIntervalMs: vi.fn(async () => ({earliestMs: time, latestMs: time + 100})),
+      };
+      const {signer, pubkey} = await setup({clock});
+      const fi = forkInfoAt(config, SLOT);
+      await expect(signer.signBlock(pubkey, header(SLOT), fi)).resolves.toHaveLength(96);
+      await expect(signer.signAggregationSlot(pubkey, SLOT, fi)).resolves.toHaveLength(96);
+      clock.nowIntervalMs.mockRejectedValue(new SignerError({code: SignerErrorCode.TIME_UNAVAILABLE}));
+      await expect(signer.signBlock(pubkey, header(SLOT), fi)).rejects.toMatchObject({
+        code: SignerErrorCode.TIME_UNAVAILABLE,
+      });
+    });
+
     it.each([
       {earliestMs: Number.NaN, latestMs: 1},
       {earliestMs: 2, latestMs: 1},
