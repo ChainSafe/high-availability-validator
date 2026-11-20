@@ -57,9 +57,10 @@ Unknown fields anywhere in the payload refuse to start.
 Multiple bundles allowed (Secrets Manager caps a secret at 64 KiB). Every payload field is optional in a single bundle. Across all bundles:
 
 - `keys` are merged.
-- Every other required field appears at least once, and is identical wherever it appears.
+- Network and store appear at least once and agree wherever repeated.
+- `api.tls`, `api.auth.signing`, and `api.auth.admin` merge independently; repeated values must agree. Conflicting authorization lists fail rather than expanding access.
 
-Typical split: one or more key bundles + one TLS bundle holding only `api` (below). Rotating the certificate then never touches validator keys.
+Typical split: one or more key bundles + separate TLS and authorization bundles holding the relevant `api` subfields (below). Rotating the certificate then never touches validator keys.
 
 ## Interfaces
 
@@ -85,8 +86,9 @@ interface KeyRelease {
 | Scheme | Source |
 | --- | --- |
 | `file://` | Local file. Nitro (no disk): forwarder reads it and sends the bytes in the launch config (05). |
-| `s3://bucket/key` | S3 |
-| `awssm://<secret-id>` | AWS Secrets Manager |
+| `s3://bucket/key` | S3 (planned; not implemented) |
+| `awssm://REGION/<secret-id>` | AWS Secrets Manager inner envelope, optional `?version=VERSION_ID` |
+| `ssm://REGION/absolute/path` | SSM SecureString containing an inner envelope, optional `?version=NUMBER` |
 
 ## Key release
 
@@ -96,10 +98,10 @@ Selected by bundle header `keyRelease.type` + platform:
 | --- | --- | --- | --- |
 | `passphrase` | `none`, `mock` | `passphrase` | scrypt(passphrase from env) → unwraps data key. Dev, test. |
 | `aws-kms` | `none` | `aws-kms` | `kms:Decrypt`, IAM only. No TEE guarantee. |
-| `aws-kms` | `nitro` | `aws-kms-nitro` | `kms:Decrypt` with attestation, below |
+| `aws-kms` | `nitro` | `aws-kms-nitro` | Planned `kms:Decrypt` with attestation, below; currently refuses to start |
 | later | | | GCP Cloud KMS via Confidential Space, Azure Secure Key Release, key broker (05) |
 
-Any other combination: refuse to start. The KMS key policy, not the signer, is what enforces attestation.
+Any other combination: refuse to start. AWS KMS authorization enforces attestation; the application must also implement recipient decryption. The infrastructure combines a fixed key policy with a protected IAM policy comparing the measurement to a publisher-owned key tag. See [the infrastructure design](../../infrastructure/infrastructure.md).
 
 Cloud API credentials (KMS, secret source): from the instance metadata service through `platform.dial`. Not secret from the operator; useless without the attestation. Store credentials are different: bundle only (D4).
 
@@ -112,7 +114,13 @@ Dev and test. Whoever has the passphrase and the bundle has the keys.
 - `encryptedDataKey` = nonce (12 bytes) ‖ AES-256-GCM(data key) ‖ tag, same AAD as the bundle.
 - Passphrase from the environment variable `REMOTE_SIGNER_PASSPHRASE`.
 
-### `aws-kms-nitro`
+### `aws-kms` offline creation and trusted-host release
+
+Implemented header: `{"type":"aws-kms","keyArn":"arn:aws:kms:REGION:ACCOUNT:key/UUID","encryptionAlgorithm":"RSAES_OAEP_SHA_256"}`. Offline creation uses an exported RSA-4096 public key, verified against an independently obtained SPKI DER SHA-256 fingerprint, to wrap a fresh AES-256 data key. No AWS request is made while creating the envelope. Trusted-host release calls KMS with the exact key ARN and algorithm. This release is never selected for Nitro or mock TEE mode.
+
+SSM and Secrets Manager remove only outer service encryption. Their returned values must still be valid inner envelopes. Public-key encryption is not publisher authentication; custodian-signed manifests, cross-object binding and replay protection remain unimplemented HSE prerequisites.
+
+### `aws-kms-nitro` (planned)
 
 1. Signer generates ephemeral RSA-2048 keypair.
 2. `platform.attest({publicKey})` → signed attestation document (05).
@@ -120,7 +128,7 @@ Dev and test. Whoever has the passphrase and the bundle has the keys.
 4. KMS returns `CiphertextForRecipient` (CMS enveloped). Signer decrypts with the ephemeral private key.
 5. Discard keypair.
 
-KMS key policy (operator-managed, required):
+Illustrative static-measurement key-policy statement (not the publisher-managed tag policy used by the infrastructure):
 
 ```json
 {

@@ -1,4 +1,5 @@
 import {randomBytes, scrypt} from "node:crypto";
+import {AwsKmsKeyRelease} from "./awsKeyRelease.js";
 import {DATA_KEY_BYTES, NONCE_BYTES, fromBase64, open, seal, toBase64} from "./envelope.js";
 import {KeyReleaseHeader} from "./types.js";
 
@@ -122,6 +123,7 @@ function assertPassphraseHeader(header: KeyReleaseHeader): {salt: Uint8Array; lo
  * Any combination not listed there refuses to start.
  */
 export function selectKeyRelease(headerType: string, tee: string): KeyRelease {
+  if (headerType === "aws-kms" && tee === "none") return new AwsKmsKeyRelease();
   if (headerType === "passphrase" && (tee === "none" || tee === "mock")) return new PassphraseKeyRelease();
   throw new Error(`Bundle key release ${headerType} is not available with --tee ${tee}`);
 }

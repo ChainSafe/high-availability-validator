@@ -141,27 +141,51 @@ function validateKeys(value: unknown): KeyPayload[] {
 }
 
 /**
- * Merge the payloads of all bundles (04): `keys` are concatenated; every other field must
- * appear at least once (`api` may be absent) and be identical wherever it appears.
+ * Merge independently encrypted objects. Keys concatenate; repeated configuration must
+ * agree. TLS and each API authorization role can be published and rotated separately.
  */
 export function mergePayloads(payloads: BundlePayload[]): SignerConfig {
   const network = mergeIdentical(payloads, "network");
   const store = mergeIdentical(payloads, "store");
-  const api = mergeIdentical(payloads, "api");
+  const tls = mergeValues(
+    payloads.map((p) => p.api?.tls),
+    "api.tls"
+  );
+  const signing = mergeValues(
+    payloads.map((p) => p.api?.auth?.signing),
+    "api.auth.signing"
+  );
+  const admin = mergeValues(
+    payloads.map((p) => p.api?.auth?.admin),
+    "api.auth.admin"
+  );
+  const api: ApiPayload = {};
+  if (tls !== undefined) api.tls = tls;
+  if (signing !== undefined || admin !== undefined) {
+    api.auth = {};
+    if (signing !== undefined) api.auth.signing = signing;
+    if (admin !== undefined) api.auth.admin = admin;
+  }
   const keys = payloads.flatMap((p) => p.keys ?? []);
   if (network === undefined) throw new Error("No bundle has a network field");
   if (store === undefined) throw new Error("No bundle has a store field");
   if (keys.length === 0) throw new Error("No bundle has keys");
-  return {network, store, api: api ?? {}, keys};
+  return {network, store, api, keys};
 }
 
-function mergeIdentical<K extends "network" | "store" | "api">(
+function mergeIdentical<K extends "network" | "store">(
   payloads: BundlePayload[],
   field: K
 ): BundlePayload[K] | undefined {
-  let found: BundlePayload[K] | undefined;
-  for (const payload of payloads) {
-    const value = payload[field];
+  return mergeValues(
+    payloads.map((p) => p[field]),
+    field
+  );
+}
+
+function mergeValues<T>(values: (T | undefined)[], field: string): T | undefined {
+  let found: T | undefined;
+  for (const value of values) {
     if (value === undefined) continue;
     if (found === undefined) {
       found = value;

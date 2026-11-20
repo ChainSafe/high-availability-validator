@@ -5,6 +5,8 @@ import {mergePayloads, parsePayload, validatePayload} from "./payload.js";
 import {SecretSource, selectSecretSource} from "./secretSource.js";
 import {BundleFile, BundlePayload, KeyReleaseHeader, SignerConfig} from "./types.js";
 
+export {type AwsKmsHeader, AwsKmsKeyRelease, OfflineAwsKmsKeyRelease} from "./awsKeyRelease.js";
+export {AwsSecretsManagerSource, AwsSsmSecretSource} from "./awsSecretSource.js";
 export {parseBundleFile} from "./envelope.js";
 export {type KeyRelease, PASSPHRASE_ENV, PassphraseKeyRelease, selectKeyRelease} from "./keyRelease.js";
 export {mergePayloads, validatePayload} from "./payload.js";
@@ -23,12 +25,14 @@ export interface LoadBundlesOptions {
 export async function loadBundles(opts: LoadBundlesOptions): Promise<SignerConfig> {
   if (opts.uris.length === 0) throw new Error("At least one bundle is required");
   const payloads: BundlePayload[] = [];
-  for (const uri of opts.uris) {
+  for (const [index, uri] of opts.uris.entries()) {
     try {
       const bytes = await (opts.secretSource ?? selectSecretSource)(uri).fetch(uri);
       payloads.push(await decryptBundle(bytes, (type) => (opts.keyRelease ?? selectKeyRelease)(type, opts.tee)));
     } catch (e) {
-      throw new Error(`Bundle ${uri}: ${(e as Error).message}`, {cause: e});
+      // Invalid cloud URIs may contain accidentally supplied credentials or query values.
+      const label = uri.startsWith("ssm://") || uri.startsWith("awssm://") ? `AWS source ${index + 1}` : uri;
+      throw new Error(`Bundle ${label}: ${(e as Error).message}`, {cause: e});
     }
   }
   return mergePayloads(payloads);

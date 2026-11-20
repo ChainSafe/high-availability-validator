@@ -1,3 +1,4 @@
+import {createHash, generateKeyPairSync} from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,7 +7,7 @@ import {Keystore} from "@chainsafe/bls-keystore";
 import {SecretKey} from "@chainsafe/blst";
 import {toPubkeyHex} from "@lodestar/utils";
 import {hashToken} from "../../../src/api/auth.js";
-import {PASSPHRASE_ENV} from "../../../src/bundle/index.js";
+import {PASSPHRASE_ENV, PassphraseKeyRelease, decryptBundle} from "../../../src/bundle/index.js";
 import {getRemoteSignerCli} from "../../../src/cli/cli.js";
 import {StartArgs, signerConfigFromArgs, start} from "../../../src/cli/cmds/start.js";
 import {SignerNode} from "../../../src/node/signerNode.js";
@@ -115,7 +116,7 @@ describe("cli", () => {
         "api.token.signing": [tokenFile],
       });
       expect(config.api.tls).toEqual({cert: tls.cert, key: tls.key});
-      expect(config.api.auth).toEqual({signing: [hashToken(token)], admin: []});
+      expect(config.api.auth).toEqual({signing: [hashToken(token)]});
       expect(JSON.stringify(config)).not.toContain(token);
     });
 
@@ -227,6 +228,44 @@ describe("cli", () => {
   });
 
   describe("bundle", () => {
+    it("creates separately owned authorization objects without clearing the other role", async () => {
+      for (const role of ["signing", "admin"] as const) {
+        const token = "x".repeat(43);
+        const tokenPath = path.join(dir, `${role}-token.txt`);
+        const out = path.join(dir, `${role}-auth.json`);
+        fs.writeFileSync(tokenPath, token);
+        await run(["bundle", "create", "--out", out, `--api.token.${role}`, tokenPath]);
+        const payload = await decryptBundle(new Uint8Array(fs.readFileSync(out)), () => new PassphraseKeyRelease());
+        expect(payload).toEqual({api: {auth: {[role]: [hashToken(token)]}}});
+      }
+    });
+
+    it("creates an offline KMS envelope only with an explicitly verified public key", async () => {
+      const {publicKey} = generateKeyPairSync("rsa", {modulusLength: 4096});
+      const publicKeyPath = path.join(dir, "wrapping-public.pem");
+      fs.writeFileSync(publicKeyPath, publicKey.export({format: "pem", type: "spki"}));
+      const fingerprint = createHash("sha256")
+        .update(publicKey.export({format: "der", type: "spki"}))
+        .digest("hex");
+      const out = path.join(dir, "offline.json");
+      const argv = ["bundle", "create", "--out", out, "--store.type", "memory", "--keyRelease.type", "aws-kms"];
+      await expect(run(argv)).rejects.toThrow("aws-kms creation requires");
+      await run([
+        ...argv,
+        "--keyRelease.keyArn",
+        "arn:aws:kms:us-east-1:123456789012:key/11111111-1111-1111-1111-111111111111",
+        "--keyRelease.publicKey",
+        publicKeyPath,
+        "--keyRelease.publicKeySha256",
+        fingerprint,
+      ]);
+      expect(JSON.parse(fs.readFileSync(out, "utf8")).keyRelease).toMatchObject({
+        type: "aws-kms",
+        encryptionAlgorithm: "RSAES_OAEP_SHA_256",
+      });
+      expect(fs.statSync(out).mode & 0o777).toBe(0o600);
+    });
+
     it("creates a bundle, inspects it, and starts a signer from it", async () => {
       const out = path.join(dir, "bundle.json");
       await run([

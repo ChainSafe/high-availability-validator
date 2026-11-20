@@ -1,0 +1,28 @@
+name = "signer-hoo"
+region = "us-east-1"
+account_id = "123456789012"
+provisioner_role_arn = "arn:aws:iam::123456789012:role/ExistingProtectedProvisioner"
+devops_role_arn = "arn:aws:iam::123456789012:role/signer-hoo-devops"
+devops_role_name = "signer-hoo-devops"
+# Replace with an reviewed AMI and its backing EBS snapshots.
+approved_ami_ids = ["ami-0123456789abcdef0"]
+approved_snapshot_ids = ["snap-0123456789abcdef0"]
+mode = "nitro"
+# Keys start unapproved. The publisher sets ApprovedImageSha384 after offline release verification.
+slashing_backend = "dynamodb"
+history_backend = "s3"
+# Set both to postgres for one shared RDS instance; also pin a supported major.minor release.
+# postgres_engine_version = "REPLACE_MAJOR.MINOR"
+vpc_cidr = "10.20.0.0/16"
+subnets = {
+ a = { availability_zone = "us-east-1a", private_cidr = "10.20.1.0/24", public_cidr = "10.20.101.0/24" }
+ b = { availability_zone = "us-east-1b", private_cidr = "10.20.2.0/24", public_cidr = "10.20.102.0/24" }
+}
+client_cidrs = ["10.20.0.0/16"]
+enable_nat = false
+extra_egress = {}
+
+publisher_role_arn = "arn:aws:iam::123456789012:role/signer-hoo-publisher"
+publisher_role_name = "signer-hoo-publisher"
+# No human credential issuer; store assumption remains disabled until a protected broker exists.
+credential_issuer_role_arns = []

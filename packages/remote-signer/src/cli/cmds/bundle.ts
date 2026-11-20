@@ -2,15 +2,18 @@ import {randomBytes} from "node:crypto";
 import fs from "node:fs";
 import {CliCommand, CliCommandOptions} from "@lodestar/utils";
 import {hashToken} from "../../api/auth.js";
-import {PassphraseKeyRelease, createBundle, parseBundleFile} from "../../bundle/index.js";
+import {OfflineAwsKmsKeyRelease, PassphraseKeyRelease, createBundle, parseBundleFile} from "../../bundle/index.js";
 import {bundleUriToPath} from "../../bundle/secretSource.js";
-import {BundlePayload} from "../../bundle/types.js";
+import {BundleFile, BundlePayload} from "../../bundle/types.js";
 import {PayloadArgs, payloadFromArgs, payloadOptions} from "../payloadArgs.js";
 
 type BundleCreateArgs = PayloadArgs & {
   out: string;
   force: boolean;
   "keyRelease.type": string;
+  "keyRelease.keyArn"?: string;
+  "keyRelease.publicKey"?: string;
+  "keyRelease.publicKeySha256"?: string;
   "store.type"?: string;
   "store.dir"?: string;
   "api.generateTokens": boolean;
@@ -21,11 +24,16 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
   out: {description: "Bundle file to write", type: "string", demandOption: true},
   force: {description: "Overwrite `out` if it exists", type: "boolean", default: false},
   "keyRelease.type": {
-    description:
-      "How the signer unwraps the bundle. passphrase: from the environment variable REMOTE_SIGNER_PASSPHRASE",
+    description: "passphrase: REMOTE_SIGNER_PASSPHRASE; aws-kms: offline RSA public-key encryption",
     type: "string",
-    choices: ["passphrase"],
+    choices: ["passphrase", "aws-kms"],
     default: "passphrase",
+  },
+  "keyRelease.keyArn": {description: "Exact KMS RSA-4096 key ARN (not an alias)", type: "string"},
+  "keyRelease.publicKey": {description: "Offline PEM public-key file", type: "string"},
+  "keyRelease.publicKeySha256": {
+    description: "Independently verified lowercase SHA-256 of the public key SPKI DER",
+    type: "string",
   },
   "store.type": {description: "Slashing store backend", type: "string", choices: ["file", "memory"], group: "store"},
   "store.dir": {description: "Directory of the file store, on the signer machine", type: "string", group: "store"},
@@ -46,7 +54,7 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
       command:
         "bundle create --out bundle.json --network hoodi --store.type file --store.dir /data " +
         "--importKeystores ./keystores --importKeystoresPassword ./password.txt",
-      description: "One bundle with everything the signer needs",
+      description: "Development bundle; use separate objects and keys for production secret categories",
     },
   ],
   options: bundleCreateOptions,
@@ -78,7 +86,32 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
 
     if (Object.keys(payload).length === 0) throw new Error("Nothing to bundle: no content flags were given");
 
-    const bundle = await createBundle(payload, new PassphraseKeyRelease(), PassphraseKeyRelease.newHeader());
+    const kms = args["keyRelease.type"] === "aws-kms";
+    const keyArn = args["keyRelease.keyArn"];
+    const publicKeyPath = args["keyRelease.publicKey"];
+    const fingerprint = args["keyRelease.publicKeySha256"];
+    let bundle: BundleFile;
+    if (kms) {
+      if (!keyArn || !publicKeyPath || !fingerprint) {
+        throw new Error(
+          "aws-kms creation requires --keyRelease.keyArn, --keyRelease.publicKey and --keyRelease.publicKeySha256"
+        );
+      }
+      bundle = await createBundle(
+        payload,
+        new OfflineAwsKmsKeyRelease(fs.readFileSync(publicKeyPath, "utf8"), fingerprint),
+        {
+          type: "aws-kms",
+          keyArn,
+          encryptionAlgorithm: "RSAES_OAEP_SHA_256",
+        }
+      );
+    } else {
+      if (keyArn !== undefined || publicKeyPath !== undefined || fingerprint !== undefined) {
+        throw new Error("KMS key options require --keyRelease.type aws-kms");
+      }
+      bundle = await createBundle(payload, new PassphraseKeyRelease(), PassphraseKeyRelease.newHeader());
+    }
     // Mode 0600 and no overwrite by default: a bundle replaces another only on purpose
     fs.writeFileSync(args.out, `${JSON.stringify(bundle, null, 2)}\n`, {mode: 0o600, flag: args.force ? "w" : "wx"});
 

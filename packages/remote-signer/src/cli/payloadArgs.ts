@@ -215,7 +215,9 @@ function apiFromArgs(args: PayloadArgs): ApiPayload | undefined {
   const signing = args["api.token.signing"] ?? [];
   const admin = args["api.token.admin"] ?? [];
   if (signing.length > 0 || admin.length > 0) {
-    api.auth = {signing: signing.map(readTokenFile), admin: admin.map(readTokenFile)};
+    api.auth = {};
+    if (signing.length > 0) api.auth.signing = signing.map(readTokenFile);
+    if (admin.length > 0) api.auth.admin = admin.map(readTokenFile);
   }
   return api.tls === undefined && api.auth === undefined ? undefined : api;
 }

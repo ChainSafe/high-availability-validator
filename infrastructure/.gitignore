@@ -1,0 +1,12 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+.validation/
+# Commit dependency locks for deployable roots; reusable modules inherit the root lock.
+.terraform.lock.hcl
+!examples/**/.terraform.lock.hcl

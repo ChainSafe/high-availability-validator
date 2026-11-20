@@ -120,6 +120,28 @@ describe("bundle", () => {
       ).rejects.toThrow("Bundles disagree on the store field");
     });
 
+    it("loads TLS and each authorization role from independent encrypted objects", async () => {
+      const tls = {cert: "-----BEGIN CERTIFICATE-----\ntest", key: "-----BEGIN PRIVATE KEY-----\ntest"};
+      const config = await load({
+        keys: await makeBundle({keys: payload.keys}),
+        safety: await makeBundle({network: payload.network, store: payload.store}),
+        tls: await makeBundle({api: {tls}}),
+        signing: await makeBundle({api: {auth: {signing: ["ab".repeat(32)]}}}),
+        admin: await makeBundle({api: {auth: {admin: ["cd".repeat(32)]}}}),
+      });
+      expect(config.api).toEqual({tls, auth: {signing: ["ab".repeat(32)], admin: ["cd".repeat(32)]}});
+    });
+
+    it("rejects conflicting authorization objects instead of expanding access", async () => {
+      await expect(
+        load({
+          keys: await makeBundle(payload),
+          first: await makeBundle({api: {auth: {admin: ["ab".repeat(32)]}}}),
+          second: await makeBundle({api: {auth: {admin: ["cd".repeat(32)]}}}),
+        })
+      ).rejects.toThrow("Bundles disagree on the api.auth.admin field");
+    });
+
     it("rejects a set of bundles with a required field missing", async () => {
       await expect(load({a: await makeBundle({keys: payload.keys})})).rejects.toThrow("No bundle has a network field");
       await expect(load({a: await makeBundle({network: payload.network, store: payload.store})})).rejects.toThrow(

@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
+import {AwsSecretsManagerSource, AwsSsmSecretSource} from "./awsSecretSource.js";
 
 /** Fetches raw bundle file bytes (04). Dispatches on the URI scheme. */
 export interface SecretSource {
@@ -26,7 +27,8 @@ export function bundleUriToPath(uri: string): string {
 }
 
 export function selectSecretSource(uri: string): SecretSource {
-  // Throws for a scheme that has no source yet (s3://, awssm://)
+  if (uri.startsWith("awssm://")) return new AwsSecretsManagerSource();
+  if (uri.startsWith("ssm://")) return new AwsSsmSecretSource();
   bundleUriToPath(uri);
   return new FileSecretSource();
 }

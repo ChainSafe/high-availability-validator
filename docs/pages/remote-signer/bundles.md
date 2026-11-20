@@ -1,8 +1,8 @@
 # Encrypted bundles
 
-A bundle is one encrypted file that holds what the signer needs: keys, network, where slashing protection lives, the TLS certificate and the accepted bearer tokens. The signer machine stores only the encrypted file.
+Each bundle is an independently encrypted object holding part of the signer configuration. Separate validator keys, safety configuration, TLS material and authorization hashes so each can have its own source, encryption key and update lifecycle.
 
-Today a bundle is unlocked with a passphrase. That protects the keys at rest, and no more: anyone with the file and the passphrase has the keys. Unlocking by a cloud KMS that only answers a verified TEE is the purpose of the format and is not built yet.
+Passphrase release and ordinary AWS KMS release on a trusted host are implemented. Neither protects against an operator controlling that host. Nitro attestation/recipient decryption remains unimplemented and fails closed; AWS KMS never falls back to ordinary decryption for a TEE.
 
 ## Create
 
@@ -44,7 +44,7 @@ export REMOTE_SIGNER_PASSPHRASE='a long passphrase'
 remote-signer start --bundle /etc/signer/bundle.json --host 0.0.0.0
 ```
 
-`--bundle` takes a path or a `file://` URI.
+`--bundle` accepts a path, `file://`, `awssm://REGION/SECRET_ID`, or `ssm://REGION/absolute/path`. Cloud URIs can pin an immutable `?version=VERSION` (Secrets Manager version ID or positive SSM version number). The normal AWS SDK credential chain is used on a trusted host. Every source must return a complete inner encrypted envelope; SecureString decryption alone is not enough.
 
 ## Several bundles
 
@@ -61,9 +61,36 @@ remote-signer start --bundle keys.json --bundle tls.json --host 0.0.0.0
 Rules when bundles are combined:
 
 - Keys are added together. The same key in two bundles stops the start.
-- Network, store and API settings must each appear at least once (API settings may be absent) and be identical wherever they appear.
+- Network and store settings must each appear at least once and agree wherever repeated.
+- TLS, signing-token hashes and admin-token hashes can each come from separate bundles. Repeated values must agree; conflicting token sets are not combined. API settings may be absent.
+- All bundles are loaded at startup. Changes take effect on a subsequent start, not by hot reload.
 
-TLS and tokens are one unit: put them in the same bundle.
+Use separate release keys for separate categories; splitting files alone does not separate their decryption authority.
+
+## Offline AWS KMS encryption
+
+Use an exported KMS RSA-4096 public key and independently verified SHA-256 fingerprint of its SPKI DER encoding:
+
+```bash
+remote-signer bundle create --out keys.json \
+  --keyRelease.type aws-kms \
+  --keyRelease.keyArn arn:aws:kms:us-east-1:123456789012:key/11111111-1111-1111-1111-111111111111 \
+  --keyRelease.publicKey wrapping-public.pem \
+  --keyRelease.publicKeySha256 VERIFIED_SPKI_SHA256 \
+  --importKeystores ./keystores --importKeystoresPassword ./password.txt
+```
+
+Replace the placeholder fingerprint using a trusted independent channel. This command encrypts locally without contacting AWS. It wraps the fresh AES data key with RSAES_OAEP_SHA_256. It cannot decrypt a bundle. Use an exact key ARN, never a mutable alias. Transfer only the resulting envelope to the publisher's online environment.
+
+Publish envelopes in Secrets Manager (64 KiB limit) or SSM SecureString (8 KiB for advanced parameters). Their outer storage key is a separate symmetric key; the inner release key is RSA. The service API returns the inner envelope, which the signer must still decrypt. Console/Terraform plaintext entry is outside the HSE custody model.
+
+The `aws-kms` header is:
+
+```json
+{"type":"aws-kms","keyArn":"arn:aws:kms:REGION:ACCOUNT:key/UUID","encryptionAlgorithm":"RSAES_OAEP_SHA_256"}
+```
+
+Public-key encryption does not authenticate who created the payload. Custodian signatures, replay protection and store binding still need implementation before HSE signing is enabled. The infrastructure design records that boundary explicitly.
 
 ## Inspect
 
@@ -85,10 +112,11 @@ Prints how the bundle is unlocked and its sizes. It does not decrypt, and does n
 }
 ```
 
-The content is encrypted with AES-256-GCM under a random key; that key is encrypted under a key derived from the passphrase with scrypt. Changing any byte makes the signer refuse the bundle.
+The content is encrypted with AES-256-GCM under a fresh random data key. The data key is wrapped with scrypt-derived passphrase encryption or offline RSA public-key encryption. Authenticated ciphertext corruption is rejected; encryption does not by itself prevent replacement with a different valid envelope or replay of an older one.
 
 ## Limits today
 
-- Unlock method: passphrase only.
-- Location: a local file only.
+- Nitro attestation/recipient decryption and enclave cloud transport are not implemented.
+- Cloud slashing/history-store configuration and separate store-credential binding are not implemented in the CLI.
+- Custodian-authenticated safety manifests and anti-replay remain prerequisites for HSE use.
 - Slashing protection import inside a bundle is refused.
