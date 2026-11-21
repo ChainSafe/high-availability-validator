@@ -14,6 +14,7 @@ import {
   verifySignature,
 } from "../utils/node.js";
 import {
+  BIN,
   Fixture,
   REPO_DIR,
   SignerProcess,
@@ -279,6 +280,37 @@ describe("remote-signer executable", () => {
         signer = undefined;
       }
     });
+
+    it("shuts down cleanly when the signal arrives during boot or the instant it is ready", async () => {
+      const {spawn} = await import("node:child_process");
+      // Found under load: a SIGTERM between the "ready" log line and the handler registration
+      // killed the process outright, leaving the data directory claimed.
+      for (const delayMs of [0, 40, 80, 120, 160, 200, 250, 300, 400]) {
+        const dataDir = fixture.dataDir(`early-signal-${delayMs}`);
+        const child = spawn(process.execPath, [BIN, "start", ...plaintextArgs(fixture, dataDir)], {
+          env: {...process.env, NO_COLOR: "1"},
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        let output = "";
+        child.stdout.on("data", (d: Buffer) => (output += d.toString()));
+        child.stderr.on("data", (d: Buffer) => (output += d.toString()));
+        const exit = new Promise<{code: number | null; signal: string | null}>((resolve) =>
+          child.on("close", (code, signal) => resolve({code, signal}))
+        );
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        child.kill("SIGTERM");
+        const result = await exit;
+        // Before Node has installed the handler (the first few tens of milliseconds, while modules
+        // load) the default action applies and nothing has been created yet: that is fine.
+        // Once the signer has claimed its directory it must exit 0 and release it.
+        const claimed = output.includes("Remote signer starting");
+        if (claimed) {
+          expect(result, `delay ${delayMs} ms:\n${output}`).toEqual({code: 0, signal: null});
+          expect(output).toContain("Remote signer stopped");
+        }
+        expect(fs.existsSync(path.join(dataDir, "slashing", "owner.lock")), `delay ${delayMs} ms`).toBe(false);
+      }
+    }, 30_000);
 
     it.each([
       [

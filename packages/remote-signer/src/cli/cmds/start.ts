@@ -84,18 +84,14 @@ export const start: CliCommand<StartArgs, Record<never, never>, SignerNode> = {
     if (args.bundle === undefined || args.bundle.length === 0) {
       logger.warn("Plaintext mode: keys and settings are read from local files, the host is trusted");
     }
-    const node = await SignerNode.init({
-      launch,
-      config,
-      logger,
-      // The node has already stopped itself; a supervisor must not see a clean exit
-      onFatal: () => process.exit(1),
-    });
-
+    // Signal handlers go in before boot: the signer logs "ready" inside `init`, and a supervisor
+    // may stop it the instant it sees that line. A signal with no handler kills the process with
+    // no shutdown: history not flushed, the data directory still claimed.
+    let node: SignerNode | undefined;
+    let stopRequested: string | null = null;
     // 06 Lifecycle: no in-process restart; a supervisor restarts the process
-    const stop = (signal: string): void => {
-      logger.info("Received signal", {signal});
-      node.close().then(
+    const stop = (running: SignerNode): void => {
+      running.close().then(
         () => process.exit(0),
         (e: Error) => {
           logger.error("Shutdown failed", {}, e);
@@ -103,8 +99,24 @@ export const start: CliCommand<StartArgs, Record<never, never>, SignerNode> = {
         }
       );
     };
-    process.once("SIGINT", () => stop("SIGINT"));
-    process.once("SIGTERM", () => stop("SIGTERM"));
+    const onSignal = (signal: string): void => {
+      if (stopRequested !== null) return;
+      stopRequested = signal;
+      logger.info("Received signal", {signal});
+      // During boot: finish booting, then stop. Nothing is half-written that way.
+      if (node !== undefined) stop(node);
+    };
+    process.on("SIGINT", () => onSignal("SIGINT"));
+    process.on("SIGTERM", () => onSignal("SIGTERM"));
+
+    node = await SignerNode.init({
+      launch,
+      config,
+      logger,
+      // The node has already stopped itself; a supervisor must not see a clean exit
+      onFatal: () => process.exit(1),
+    });
+    if (stopRequested !== null) stop(node);
     return node;
   },
 };
