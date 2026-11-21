@@ -15,7 +15,10 @@ COPY packages/signer/package.json packages/signer/
 COPY bindings/package.json bindings/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
   corepack enable && corepack prepare --activate && \
-  pnpm install --frozen-lockfile
+  pnpm install --frozen-lockfile && \
+  # pnpm skips an optional package whose download failed; the compiler's platform binary is one.
+  # Fail here rather than cache a layer that cannot build.
+  pnpm exec tsc --version
 
 COPY . .
 
