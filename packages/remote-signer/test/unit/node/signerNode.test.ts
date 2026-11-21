@@ -197,6 +197,17 @@ describe("SignerNode", () => {
       expect(res.text).toContain("signer_ready 1");
       expect(res.text).toContain('signer_store_duration_seconds_count{op="put"}');
       expect((await request(`${metricsUrl}/api/v1/eth2/publicKeys`)).status).toBe(404);
+
+      // Per route and status, whatever the outcome; unknown paths do not create label values
+      await request(`${url}/no/such/route/${Date.now()}`);
+      const after = (await request(`${metricsUrl}/metrics`)).text;
+      expect(after).toMatch(/signer_api_requests_total\{route="\/api\/v1\/eth2\/sign\/:identifier",status="200"\} \d+/);
+      expect(after).toMatch(/signer_api_requests_total\{route="\/api\/v1\/eth2\/sign\/:identifier",status="412"\} \d+/);
+      expect(after).toMatch(/signer_api_requests_total\{route="\/upcheck",status="200"\} \d+/);
+      expect(after).toContain('signer_api_requests_total{route="unknown",status="404"} 1');
+      expect(after).toMatch(/signer_build_info\{version="\d+\.\d+\.\d+[^"]*"\} 1/);
+      expect(after).toContain("process_resident_memory_bytes");
+      expect(after).toContain("nodejs_eventloop_lag_seconds");
     });
   });
 

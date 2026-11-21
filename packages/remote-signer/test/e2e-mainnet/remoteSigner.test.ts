@@ -57,6 +57,11 @@ describe("remote-signer executable", () => {
       expect(signer.output()).toContain("Plaintext mode");
       expect(signer.output()).toContain("plain HTTP");
       expect(signer.output()).toContain("without a bearer token");
+      // What identifies the network and the clock at a glance
+      expect(signer.output()).toMatch(
+        /Remote signer starting version=\S+ tee=none, network=e2e, genesisValidatorsRoot=0x42/
+      );
+      expect(signer.output()).toMatch(new RegExp(`slot=${CURRENT_SLOT}[,\\s]`));
     });
 
     it("signs every message type of the signing role with a valid signature", async () => {
@@ -136,6 +141,12 @@ describe("remote-signer executable", () => {
       const block = await sign(blockMessage(CURRENT_SLOT, 0xcc).body);
       expect(block.status).toBe(412);
       expect(block.json.code).toBe("SIGNING_REFUSED");
+      // A refusal is a missed duty: logged at the default level with the key and the reason
+      expect((signer as SignerProcess).output()).toMatch(
+        new RegExp(
+          `warn.*Refused message type=BLOCK_V2, pubkey=${pubkeys[0]}, result=SIGNING_REFUSED, reason=Refused: double proposal`
+        )
+      );
 
       expect((await sign(attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH).body)).status).toBe(200);
       const vote = await sign(attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH, 0xcc).body);
@@ -205,9 +216,12 @@ describe("remote-signer executable", () => {
       const stopped = await signer.stop("SIGTERM");
       expect(stopped.code, stopped.output).toBe(0);
 
-      signer = await startSigner(plaintextArgs(fixture, dataDir));
+      signer = await startSigner([...plaintextArgs(fixture, dataDir), "--metrics", "--metrics.port", "0"]);
       const res = await request(signUrl(signer, pubkeys[0]), {body: blockMessage(CURRENT_SLOT, 0xcc).body});
       expect(res.status).toBe(412);
+      // Finding the store already initialized is not a compare-and-swap conflict
+      const metrics = await request(`http://127.0.0.1:${signer.metricsPort}/metrics`);
+      expect(metrics.text).toContain("signer_store_cas_conflicts_total 0");
       // The attested query reads the same records
       expect(
         (await request(signUrl(signer, pubkeys[0]), {body: attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH).body}))

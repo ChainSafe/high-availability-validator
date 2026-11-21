@@ -11,6 +11,7 @@ import {resolveNetwork} from "../network.js";
 import {TeePlatform} from "../platform/interface.js";
 import {NonePlatform} from "../platform/none.js";
 import {Served, isLoopback, serve} from "../platform/serve.js";
+import {getVersion} from "../util/version.js";
 import {createStores} from "./stores.js";
 
 /** In-flight messages get this long to finish at shutdown (06 Lifecycle) */
@@ -68,10 +69,27 @@ export class SignerNode {
     const network = resolveNetwork(config.network);
     const metrics = createMetrics();
 
+    const version = getVersion();
+    metrics.buildInfo.set({version}, 1);
+    const slotNow = Math.floor((Date.now() - network.genesisTime * 1000) / network.chainConfig.SLOT_DURATION_MS);
+    // What an operator needs to tell "wrong network" and "wrong clock" from everything else
+    logger.info("Remote signer starting", {
+      version,
+      tee: launch.tee,
+      network: network.chainConfig.CONFIG_NAME,
+      genesisValidatorsRoot: config.network.genesisValidatorsRoot,
+      genesisTime: network.genesisTime,
+      slot: slotNow,
+      store: config.store.type,
+      storeDir: config.store.type === "file" ? config.store.dir : "",
+      history: launch.history.enabled,
+    });
+
     const stores = createStores(config.store, launch.tee);
+    // Creates `meta` on a new store; refuses a store of another network.
+    // On the uninstrumented store: finding `meta` already there is not a compare-and-swap conflict.
+    await initSlashingStore(stores.slashing, network.genesisValidatorsRoot);
     const slashingStore = instrumentSlashingStore(stores.slashing, metrics);
-    // Creates `meta` on a new store; refuses a store of another network
-    await initSlashingStore(slashingStore, network.genesisValidatorsRoot);
 
     // 08: the host is trusted without a TEE. Any TEE needs a QuorumClock, which is not built yet.
     if (launch.tee !== "none") throw new Error(`No clock is available for --tee ${launch.tee}`);

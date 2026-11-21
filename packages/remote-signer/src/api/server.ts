@@ -58,9 +58,20 @@ export async function createApiServer(opts: ApiServerOptions): Promise<ApiServer
   /** `401` without a valid token, `403` with a valid token of another role */
   function authorize(req: FastifyRequest, role: Role): void {
     const roles = auth.roles(req.headers.authorization);
-    if (roles.size === 0) throw new ApiError(401, "Missing or invalid bearer token");
-    if (!roles.has(role)) throw new ApiError(403, `Message requires the ${role} role`);
+    if (roles.size === 0) {
+      logger.verbose("Rejected message without a valid bearer token", {url: req.url});
+      throw new ApiError(401, "Missing or invalid bearer token");
+    }
+    if (!roles.has(role)) {
+      logger.warn("Rejected message: token has the wrong role", {url: req.url, required: role});
+      throw new ApiError(403, `Message requires the ${role} role`);
+    }
   }
+
+  // Every answered request, whatever the route or outcome. Unknown paths share one label value.
+  app.addHook("onResponse", async (req, reply) => {
+    metrics?.apiRequestsTotal.inc({route: req.routeOptions.url ?? "unknown", status: String(reply.statusCode)});
+  });
 
   app.setErrorHandler((err: unknown, req, reply) => {
     if (err instanceof ApiError) {
@@ -88,12 +99,16 @@ export async function createApiServer(opts: ApiServerOptions): Promise<ApiServer
   app.post("/api/v1/eth2/sign/:identifier", async (req, reply) => {
     // Authenticate before reading the message: an unauthenticated client learns nothing from it
     const roles = auth.roles(req.headers.authorization);
-    if (roles.size === 0) throw new ApiError(401, "Missing or invalid bearer token");
+    if (roles.size === 0) {
+      logger.verbose("Rejected message without a valid bearer token", {url: req.url});
+      throw new ApiError(401, "Missing or invalid bearer token");
+    }
 
     let type = "unknown";
+    let pubkey: PubkeyHex | undefined;
     const end = metrics?.signDurationSeconds.startTimer();
     try {
-      const pubkey = parsePubkey((req.params as {identifier: string}).identifier);
+      pubkey = parsePubkey((req.params as {identifier: string}).identifier);
       const message = parseSignMessage(config, req.body);
       type = message.type;
       if (!roles.has(message.role))
@@ -106,7 +121,13 @@ export async function createApiServer(opts: ApiServerOptions): Promise<ApiServer
     } catch (e) {
       const result = isSignerError(e) ? e.code : e instanceof ApiError ? String(e.status) : "error";
       metrics?.signRequestsTotal.inc({type, result});
-      logger.debug("Refused message", {type, result}, e as Error);
+      // Every refusal is a duty the validator misses: visible at the default log level, with the
+      // reason. The message body is never logged. Store and internal failures are logged with
+      // their cause by the error handler.
+      const status = isSignerError(e) ? STATUS_BY_SIGNER_ERROR[e.code] : e instanceof ApiError ? e.status : 500;
+      if (status < 500) {
+        logger.warn("Refused message", {type, pubkey: pubkey ?? "invalid", result, reason: (e as Error).message});
+      }
       throw e;
     } finally {
       end?.({type});
