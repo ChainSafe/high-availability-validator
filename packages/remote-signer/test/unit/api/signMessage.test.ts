@@ -248,6 +248,37 @@ describe("parseSignMessage", () => {
     expect(() => parseSignMessage(config, epoch)).toThrow(ApiError);
   });
 
+  it.each([
+    ["aggregation_slot", "AGGREGATION_SLOT"],
+    ["randao_reveal", "RANDAO_REVEAL"],
+    ["sync_committee_message", "SYNC_COMMITTEE_MESSAGE"],
+    ["deposit", "DEPOSIT"],
+    ["beacon_block", "BLOCK_V2"],
+    ["aggregate_and_proof", "AGGREGATE_AND_PROOF_V2"],
+    ["builder_request_auth", "BUILDER_REQUEST_AUTH"],
+  ] as const)("refuses an unread field next to the ones it reads in %s", (wrapper, type) => {
+    const base = bodies[type].body;
+    const body = {type, ...base, [wrapper]: {...(base[wrapper] as object), extra: "1"}};
+    expect(() => parseSignMessage(config, body)).toThrow(`${wrapper} has an unknown field: extra`);
+  });
+
+  it("refuses unknown fork_info fields and a block given in both forms", () => {
+    const extra = {...bodies.RANDAO_REVEAL.body, fork_info: {...forkInfo, extra: "1"}};
+    expect(() => parseSignMessage(config, {type: "RANDAO_REVEAL", ...extra})).toThrow("fork_info has an unknown field");
+    const beaconBlock = bodies.BLOCK_V2.body.beacon_block as object;
+    const both = {...bodies.BLOCK_V2.body, type: "BLOCK_V2", beacon_block: {...beaconBlock, block: {}}};
+    expect(() => parseSignMessage(config, both)).toThrow("not both");
+  });
+
+  it("never echoes more than a few characters of a client's value", () => {
+    try {
+      parseSignMessage(config, {type: "x".repeat(100_000)});
+      expect.unreachable();
+    } catch (e) {
+      expect((e as Error).message.length).toBeLessThan(200);
+    }
+  });
+
   it("accepts unsigned JSON numbers and uppercase hex", () => {
     const root = `0x${"AB".repeat(32)}`;
     const body = {

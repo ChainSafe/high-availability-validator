@@ -27,7 +27,12 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
     choices: ["passphrase"],
     default: "passphrase",
   },
-  "store.type": {description: "Slashing store backend", type: "string", choices: ["file", "memory"], group: "store"},
+  "store.type": {
+    description: "Slashing store backend. memory keeps nothing across a restart: tests only",
+    type: "string",
+    choices: ["file", "memory"],
+    group: "store",
+  },
   "store.dir": {description: "Directory of the file store, on the signer machine", type: "string", group: "store"},
   "api.generateTokens": {
     description: "Generate one signing and one admin bearer token and print each once",
@@ -81,6 +86,8 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
     const bundle = await createBundle(payload, new PassphraseKeyRelease(), PassphraseKeyRelease.newHeader());
     // Mode 0600 and no overwrite by default: a bundle replaces another only on purpose
     fs.writeFileSync(args.out, `${JSON.stringify(bundle, null, 2)}\n`, {mode: 0o600, flag: args.force ? "w" : "wx"});
+    // `mode` only applies to a new file: an overwritten one would keep its old permissions
+    fs.chmodSync(args.out, 0o600);
 
     console.log(
       `Wrote ${args.out}: ${Object.keys(payload).join(", ")}${payload.keys ? ` (${payload.keys.length} keys)` : ""}`

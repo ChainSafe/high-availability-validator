@@ -12,9 +12,25 @@ export interface Served {
  * Feed a platform listener's connections into an HTTP(S) server that never listens itself.
  * An `https.Server` wraps each raw stream in TLS on "connection", so TLS ends in the signer.
  */
+/**
+ * More open connections than this are refused: a bound on sockets and on buffered request bodies.
+ * Kept under the usual 1024 file-descriptor limit less what the file store needs. There is no
+ * per-client share: on a TEE platform the streams carry no client address.
+ */
+export const MAX_CONNECTIONS = 768;
+
 export function serve(server: http.Server | https.Server, listener: Listener): Served {
   const open = new Set<Duplex>();
   let inFlight = 0;
+  // Node enforces `headersTimeout` and `requestTimeout` from a periodic check that it starts on
+  // the "listening" event. This server never listens, so without this line a client that
+  // connects and sends nothing, or half a request, would hold its socket forever.
+  server.emit("listening");
+  // A malformed request: Node answers 400 by default, but only if the socket is still writable
+  server.on("clientError", (_err: Error, socket: Duplex) => {
+    if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+    else socket.destroy();
+  });
   server.on("request", (_req: http.IncomingMessage, res: http.ServerResponse) => {
     inFlight++;
     res.once("close", () => inFlight--);
@@ -22,6 +38,10 @@ export function serve(server: http.Server | https.Server, listener: Listener): S
 
   const accepting = (async () => {
     for await (const connection of listener.connections) {
+      if (open.size >= MAX_CONNECTIONS) {
+        connection.destroy();
+        continue;
+      }
       open.add(connection);
       connection.once("close", () => open.delete(connection));
       // A reset on the raw stream is the peer's business, never a process-level error

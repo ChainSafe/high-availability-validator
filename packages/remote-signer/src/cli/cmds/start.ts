@@ -1,6 +1,6 @@
 import {LogLevel, LogLevels} from "@lodestar/logger";
 import {CliCommand, CliCommandOptions} from "@lodestar/utils";
-import {loadBundles, mergePayloads} from "../../bundle/index.js";
+import {PASSPHRASE_ENV, loadBundles, mergePayloads} from "../../bundle/index.js";
 import {SignerConfig} from "../../bundle/types.js";
 import {createLogger} from "../../logger.js";
 import {LaunchConfig, SignerNode} from "../../node/signerNode.js";
@@ -74,10 +74,23 @@ export const start: CliCommand<StartArgs, Record<never, never>, SignerNode> = {
     const logger = createLogger({level: args.logLevel as LogLevel});
     const launch = launchConfigFromArgs(args);
     const config = await signerConfigFromArgs(args);
+    // The bundles are open: nothing later needs the passphrase, and children must not inherit it
+    delete process.env[PASSPHRASE_ENV];
+    if (config.store.type === "memory" && !args["dangerously-insecure"]) {
+      throw new Error(
+        "Store type memory loses slashing protection at every restart. Tests only: pass --dangerously-insecure"
+      );
+    }
     if (args.bundle === undefined || args.bundle.length === 0) {
       logger.warn("Plaintext mode: keys and settings are read from local files, the host is trusted");
     }
-    const node = await SignerNode.init({launch, config, logger});
+    const node = await SignerNode.init({
+      launch,
+      config,
+      logger,
+      // The node has already stopped itself; a supervisor must not see a clean exit
+      onFatal: () => process.exit(1),
+    });
 
     // 06 Lifecycle: no in-process restart; a supervisor restarts the process
     const stop = (signal: string): void => {

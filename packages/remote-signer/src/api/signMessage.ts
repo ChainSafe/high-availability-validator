@@ -47,7 +47,7 @@ export function parseSignMessage(config: BeaconConfig, body: unknown): SignMessa
   if (!isObject(body)) throw new ApiError(400, "Sign message must be a JSON object");
   const type = body.type;
   if (typeof type !== "string" || !Object.hasOwn(SignableMessageType, type)) {
-    throw new ApiError(400, `Unknown sign message type: ${String(type)}`);
+    throw new ApiError(400, `Unknown sign message type: ${show(type)}`);
   }
   const messageType = type as SignableMessageType;
   try {
@@ -200,6 +200,9 @@ function buildSign(
 function parseBlockHeader(config: BeaconConfig, beaconBlock: Json): phase0.BeaconBlockHeader {
   const fork = parseForkName(beaconBlock.version);
   let header: phase0.BeaconBlockHeader;
+  if (beaconBlock.block_header !== undefined && beaconBlock.block !== undefined) {
+    throw new ApiError(400, "BLOCK_V2 beacon_block must carry block_header or block, not both");
+  }
   if (beaconBlock.block_header !== undefined) {
     header = fromJsonStrict(ssz.phase0.BeaconBlockHeader, beaconBlock.block_header);
   } else if (beaconBlock.block !== undefined) {
@@ -224,7 +227,12 @@ function parseBlockHeader(config: BeaconConfig, beaconBlock: Json): phase0.Beaco
 
 function parseForkInfo(body: Json): ForkInfo {
   const forkInfo = body.fork_info;
-  if (!isObject(forkInfo)) throw new ApiError(400, `Sign message of type ${String(body.type)} requires fork_info`);
+  if (!isObject(forkInfo)) throw new ApiError(400, `Sign message of type ${show(body.type)} requires fork_info`);
+  for (const key of Object.keys(forkInfo)) {
+    if (key !== "fork" && key !== "genesis_validators_root") {
+      throw new ApiError(400, `Sign message field fork_info has an unknown field: ${show(key)}`);
+    }
+  }
   assertCanonicalJson(forkInfo, "fork_info", 1);
   return {
     fork: fromJsonStrict(ssz.phase0.Fork, forkInfo.fork),
@@ -242,9 +250,39 @@ function parseSigningRoot(body: Json): Root | undefined {
   return fromHex(value);
 }
 
+/** A client-supplied value for an error message or the log: never more than a few characters of it */
+function show(value: unknown): string {
+  const text = typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
+  return text.length > 64 ? `${text.slice(0, 64)}…` : text;
+}
+
+/** Wrapper objects the API reads field by field: an unread field would be content nobody checked */
+const WRAPPER_FIELDS: Record<string, string[]> = {
+  aggregation_slot: ["slot"],
+  randao_reveal: ["epoch"],
+  sync_committee_message: ["beacon_block_root", "slot"],
+  deposit: ["pubkey", "withdrawal_credentials", "amount", "genesis_fork_version"],
+  beacon_block: ["version", "block_header", "block"],
+  execution_payload_envelope: ["version", "data"],
+  payload_attestation_message: ["version", "data"],
+  proposer_preferences: ["version", "data"],
+  builder_request_auth: ["version", "data"],
+};
+
 function field(body: Json, name: string): Json {
   const value = body[name];
-  if (!isObject(value)) throw new ApiError(400, `Sign message of type ${String(body.type)} requires ${name}`);
+  if (!isObject(value)) throw new ApiError(400, `Sign message of type ${show(body.type)} requires ${name}`);
+  // `aggregate_and_proof` is a wrapper for the V2 type and the message itself for the old one
+  const known =
+    body.type === "AGGREGATE_AND_PROOF_V2" && name === "aggregate_and_proof"
+      ? ["version", "data"]
+      : WRAPPER_FIELDS[name];
+  if (known !== undefined) {
+    for (const key of Object.keys(value)) {
+      if (!known.includes(key))
+        throw new ApiError(400, `Sign message field ${name} has an unknown field: ${show(key)}`);
+    }
+  }
   for (const [key, entry] of Object.entries(value)) {
     // `version` of a versioned wrapper is a fork name, checked by `parseForkName`
     if (key !== "version") assertCanonicalJson(entry, `${name}.${key}`, 1);
@@ -342,8 +380,7 @@ function versioned(wrapper: Json): {fork: ForkName; data: unknown} {
 
 function parseForkName(version: unknown): ForkName {
   const fork = typeof version === "string" ? version.toLowerCase() : "";
-  if (!Object.hasOwn(ForkSeq, fork))
-    throw new ApiError(400, `Unknown fork version in sign message: ${String(version)}`);
+  if (!Object.hasOwn(ForkSeq, fork)) throw new ApiError(400, `Unknown fork version in sign message: ${show(version)}`);
   return fork as ForkName;
 }
 

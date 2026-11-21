@@ -7,6 +7,12 @@ import {StorePayload} from "../bundle/types.js";
 export interface Stores {
   slashing: ISlashingStore;
   history: IHistoryStore;
+  /**
+   * Claim the store for this process, where the backend needs it (`file`: one signer per
+   * directory). `onLost` fires if the claim is taken away while running.
+   */
+  acquire(onLost: (reason: string) => void): Promise<void>;
+  release(): Promise<void>;
 }
 
 /**
@@ -16,14 +22,24 @@ export interface Stores {
 export function createStores(store: StorePayload, tee: string): Stores {
   switch (store.type) {
     case "memory":
-      return {slashing: new MemorySlashingStore(), history: new MemoryHistoryStore()};
+      return {
+        slashing: new MemorySlashingStore(),
+        history: new MemoryHistoryStore(),
+        acquire: async () => {},
+        release: async () => {},
+      };
     case "file":
       // 03: the file backend trusts the local clock and file system
       if (tee !== "none") throw new Error(`Store type file is not available with --tee ${tee}`);
-      return {
-        slashing: new FileSlashingStore({dir: path.join(store.dir, "slashing")}),
-        // Writes under `<dir>/history`
-        history: new FileHistoryStore({dir: store.dir}),
-      };
+      {
+        const slashing = new FileSlashingStore({dir: path.join(store.dir, "slashing")});
+        return {
+          slashing,
+          // Writes under `<dir>/history`
+          history: new FileHistoryStore({dir: store.dir}),
+          acquire: (onLost) => slashing.acquire({onLost}),
+          release: () => slashing.release(),
+        };
+      }
   }
 }

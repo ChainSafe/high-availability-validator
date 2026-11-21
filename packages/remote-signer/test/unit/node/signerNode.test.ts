@@ -269,6 +269,28 @@ describe("SignerNode", () => {
       expect((await request(`${url}/api/v1/eth2/publicKeys`, {headers})).status).toBe(403);
     });
 
+    it("answers 401 from the headers alone, without waiting for or reading the body", async () => {
+      const net = await import("node:net");
+      const head =
+        `POST /api/v1/eth2/sign/${pubkeys[0]} HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\n` +
+        "Content-Length: 1000000\r\n\r\n";
+      const answer = await new Promise<string>((resolve, reject) => {
+        const socket = net.connect(node.apiPort, "127.0.0.1", () => socket.write(head));
+        let received = "";
+        socket.on("data", (d: Buffer) => {
+          received += d.toString();
+          socket.destroy();
+          resolve(received);
+        });
+        socket.on("error", reject);
+        setTimeout(() => {
+          socket.destroy();
+          resolve(`no answer; got: ${received}`);
+        }, 3000);
+      });
+      expect(answer).toMatch(/^HTTP\/1\.1 401 /);
+    });
+
     it("needs no token for upcheck and healthcheck", async () => {
       expect((await request(`${url}/upcheck`)).status).toBe(200);
       expect((await request(`${url}/healthcheck`)).status).toBe(200);

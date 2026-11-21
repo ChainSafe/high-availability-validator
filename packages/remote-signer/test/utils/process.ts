@@ -56,6 +56,7 @@ export interface SignerProcess {
   /** Bound API port, read from the "ready" log line */
   port: number;
   metricsPort: number | null;
+  pid: number;
   output(): string;
   /** Send `signal` and wait for the exit */
   stop(signal?: NodeJS.Signals): Promise<RunResult>;
@@ -103,6 +104,7 @@ export function startSigner(
       resolve({
         port: Number(ready[1]),
         metricsPort: metrics === null ? null : Number(metrics[1]),
+        pid: child.pid as number,
         output: () => output,
         stop: (signal = "SIGTERM") => {
           if (exited === null) child.kill(signal);

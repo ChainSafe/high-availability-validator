@@ -14,6 +14,23 @@ import {parseSignMessage} from "./signMessage.js";
 // from the platform listener, so the same code runs inside a TEE.
 
 const BODY_LIMIT_BYTES = 1024 * 1024;
+/**
+ * Limits on how long a client may take. A sign message is small and a validator client sends it
+ * at once; anything slower is broken or hostile. Enforced by Node's connection tracking, which
+ * `serve` starts (it does not start by itself on a server that never listens).
+ */
+export const HTTP_TIMEOUTS = {
+  /** Connect to complete request headers */
+  headersTimeout: 10_000,
+  /** Connect to complete request, body included */
+  requestTimeout: 20_000,
+  /** Idle time between requests on one connection */
+  keepAliveTimeout: 30_000,
+  /** How often the limits above are checked */
+  connectionsCheckingInterval: 1_000,
+};
+/** Connect to completed TLS handshake */
+const TLS_HANDSHAKE_TIMEOUT_MS = 10_000;
 const MAX_ATTESTED_PUBKEYS = 4096;
 const PUBKEY_HEX = /^0x[0-9a-fA-F]{96}$/;
 const UINT_DECIMAL = /^(0|[1-9][0-9]{0,14})$/;
@@ -49,24 +66,45 @@ export async function createApiServer(opts: ApiServerOptions): Promise<ApiServer
     serverFactory: (handler) => {
       server =
         opts.tls === undefined
-          ? http.createServer(handler)
-          : https.createServer({cert: opts.tls.cert, key: opts.tls.key, minVersion: "TLSv1.2"}, handler);
+          ? http.createServer(HTTP_TIMEOUTS, handler)
+          : https.createServer(
+              {
+                ...HTTP_TIMEOUTS,
+                cert: opts.tls.cert,
+                key: opts.tls.key,
+                minVersion: "TLSv1.2",
+                handshakeTimeout: TLS_HANDSHAKE_TIMEOUT_MS,
+              },
+              handler
+            );
       return server;
     },
   });
 
-  /** `401` without a valid token, `403` with a valid token of another role */
-  function authorize(req: FastifyRequest, role: Role): void {
+  // Routes that need a token. `role` is checked here when it does not depend on the message.
+  const PROTECTED: Record<string, {role?: Role}> = {
+    "/api/v1/eth2/sign/:identifier": {},
+    "/api/v1/eth2/publicKeys": {role: Role.signing},
+    "/chainsafe/v1/attested": {role: Role.signing},
+  };
+  const rolesOf = new WeakMap<FastifyRequest, Set<Role>>();
+
+  // Authentication runs on the request line and headers, before a single byte of the body is
+  // read or parsed: an unauthenticated client cannot make the signer buffer its message.
+  app.addHook("onRequest", async (req) => {
+    const route = PROTECTED[req.routeOptions.url ?? ""];
+    if (route === undefined) return;
     const roles = auth.roles(req.headers.authorization);
     if (roles.size === 0) {
-      logger.verbose("Rejected message without a valid bearer token", {url: req.url});
+      logger.verbose("Rejected message without a valid bearer token", {url: req.url.slice(0, 128)});
       throw new ApiError(401, "Missing or invalid bearer token");
     }
-    if (!roles.has(role)) {
-      logger.warn("Rejected message: token has the wrong role", {url: req.url, required: role});
-      throw new ApiError(403, `Message requires the ${role} role`);
+    if (route.role !== undefined && !roles.has(route.role)) {
+      logger.warn("Rejected message: token has the wrong role", {url: req.url.slice(0, 128), required: route.role});
+      throw new ApiError(403, `Message requires the ${route.role} role`);
     }
-  }
+    rolesOf.set(req, roles);
+  });
 
   // Every answered request, whatever the route or outcome. Unknown paths share one label value.
   app.addHook("onResponse", async (req, reply) => {
@@ -97,12 +135,8 @@ export async function createApiServer(opts: ApiServerOptions): Promise<ApiServer
   });
 
   app.post("/api/v1/eth2/sign/:identifier", async (req, reply) => {
-    // Authenticate before reading the message: an unauthenticated client learns nothing from it
-    const roles = auth.roles(req.headers.authorization);
-    if (roles.size === 0) {
-      logger.verbose("Rejected message without a valid bearer token", {url: req.url});
-      throw new ApiError(401, "Missing or invalid bearer token");
-    }
+    // Authenticated in `onRequest`; which role the message needs is known only once it is parsed
+    const roles = rolesOf.get(req) ?? new Set<Role>();
 
     let type = "unknown";
     let pubkey: PubkeyHex | undefined;
@@ -134,13 +168,11 @@ export async function createApiServer(opts: ApiServerOptions): Promise<ApiServer
     }
   });
 
-  app.get("/api/v1/eth2/publicKeys", async (req) => {
-    authorize(req, Role.signing);
+  app.get("/api/v1/eth2/publicKeys", async () => {
     return signer.publicKeys().map((key) => key.pubkey);
   });
 
   app.post("/chainsafe/v1/attested", async (req) => {
-    authorize(req, Role.signing);
     const {epoch, pubkeys} = parseAttestedQuery(req.body);
     const statuses = await signer.attested(epoch, pubkeys);
     return {data: pubkeys.map((pubkey, i) => ({pubkey, attested: ATTESTED_NAMES[statuses[i]]}))};
