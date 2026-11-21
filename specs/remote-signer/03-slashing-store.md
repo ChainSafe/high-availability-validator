@@ -66,7 +66,7 @@ Per backend:
 | Backend | Detail |
 | --- | --- |
 | all | Keys are `/`-separated segments of `[A-Za-z0-9._-]`; anything else is rejected. The application builds the client or connection and passes it in. |
-| `file` | One file per key; the file content is the value. Lock file holds the owner pid; a lock whose owner no longer exists is removed. |
+| `file` | One file per key; the file content is the value. One signer per directory: `acquire()` claims it with `owner.lock` (instance, process id, pid, host), refreshed every second; a claim not refreshed for 5 s, or whose process is gone on this host, is taken over; a signer that finds another's claim stops writing and reports it. Per-record lock files hold pid and process id; with the directory claimed, any lock this process did not write is a leftover and is removed. |
 | `s3` | One object per key, optional key prefix. `put` → null on `412`, on `409`, and on `NoSuchKey` for `If-Match`. `get` → absent only on `NoSuchKey` (a missing bucket is an error). |
 | `dynamodb` | Table key schema `pk` (HASH, S) + `sk` (RANGE, S). Record item: `pk` = key, `sk` = `record`, `d` = value (B), `v` = version (N). `put` → null on `ConditionalCheckFailedException`. |
 | `postgres` | Table `slashing_records(key text COLLATE "C" PRIMARY KEY, value bytea, version bigint)`. Single statements, autocommit, Read Committed. No driver import: any object with `query(text, values)`. |

@@ -27,7 +27,7 @@ Supported `type` values: `AGGREGATION_SLOT`, `AGGREGATE_AND_PROOF`, `AGGREGATE_A
 - `fork_info` is required for every type except `DEPOSIT`, `VALIDATOR_REGISTRATION` and `BUILDER_REQUEST_AUTH`.
 - `signingRoot` is optional. When present it must match what the signer computes from the message, or the request is refused. The signer always signs its own computation, never the supplied root.
 - Body limit: 1 MiB.
-- Numbers must be unsigned decimal strings without leading zeros, or unsigned JSON integers. Byte values are 0x-hex.
+- Numbers must be unsigned decimal strings without leading zeros, or unsigned JSON integers. Byte values are 0x-hex. A message must re-encode to exactly what was sent: fields the signer does not know are refused.
 
 | Result                                                          | Status | Body                                                                                                     |
 | --------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------- |

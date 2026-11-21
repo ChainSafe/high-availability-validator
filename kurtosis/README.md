@@ -40,4 +40,15 @@ curl http://127.0.0.1:<metrics port>/metrics | grep signer_sign_requests_total
 
 ## Status
 
-Not run. Neither the image's entry point nor the devnet has been executed; the flags it maps to are covered by unit tests.
+Run on 2026-11-21: Kurtosis 1.23.0, `ethereum-package` `35147d1`, `chainsafe/lodestar:latest` (v1.51.0). Two signers with 128 keys each signed every duty of the chain; finality was reached. Results and the adversarial runs: `docs/pages/remote-signer/testing.md`.
+
+## Adversarial tests
+
+`adversarial/rogue.py` attacks the signers of a running devnet (double proposals, double and surround votes, races against the honest validator client, future and wrong-network messages, malformed input). `adversarial/audit.py` then reads the signers' history logs and checks that nothing slashable was signed. Usage is at the top of each file.
+
+## Notes from running it
+
+- `ethereum-package` needs Kurtosis 1.23.0 or newer.
+- To run without fetching the package: clone it and pass the directory instead of the GitHub URL.
+- Host ports change whenever a service is restarted; read them again with `kurtosis enclave inspect ha-signer` or `docker port <container>`.
+- The image builds its dependencies in a cached layer. On a bad connection the first build can take several attempts; later builds only compile.

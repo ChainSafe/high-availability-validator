@@ -27,19 +27,30 @@ Other message types (randao, sync committee, aggregation, registrations) are not
 
 ## Where the records are
 
-| Mode                              | Location                               |
-| --------------------------------- | -------------------------------------- |
-| Plaintext                         | `<dataDir>/slashing/`                  |
-| Bundle with `--store.type file`   | `<store.dir>/slashing/`                |
-| Bundle with `--store.type memory` | Memory only. Lost at exit. Tests only. |
+| Mode                              | Location                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------- |
+| Plaintext                         | `<dataDir>/slashing/`                                                                       |
+| Bundle with `--store.type file`   | `<store.dir>/slashing/`                                                                     |
+| Bundle with `--store.type memory` | Memory only. Lost at exit. Tests only: `start` refuses it without `--dangerously-insecure`. |
 
 ## Rules
 
 - **Never delete or restore an old copy of the data directory** while its keys are active. The signer would no longer know what it signed.
-- **One signer per data directory, one data directory per key.** The same keys in two signers with separate directories is exactly the double-signing setup.
+- **One signer per data directory.** This is enforced: a second signer on a directory in use refuses to start, and a signer whose directory is taken over stops and exits. After a crash the next start may wait up to 5 seconds to be sure the old process is gone.
+- **One data directory per key.** Not enforced, and it cannot be: the same keys in two signers with separate directories is exactly the double-signing setup.
 - **Fresh keys only.** There is no import of slashing protection from another client (EIP-3076) yet. If a key has signed anywhere else, do not load it.
 - **Keep the machine's clock synchronized.** Without a TEE the signer trusts the system clock to decide what "the future" is.
 - The directory is tied to one network. Starting on it with another network is refused.
+
+## When a record is damaged
+
+| What happened to a key's record                            | The signer                                                                                    |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Unreadable: garbage, empty, cut short                      | Answers `500` (`STORE_CORRUPTED`) for that key's blocks or attestations, also after a restart |
+| Deleted or replaced by an older copy while the signer runs | Same: it remembers how far each record had got                                                |
+| Deleted, and the signer restarted                          | Not detected. The key starts from nothing. This is why the directory must never be touched.   |
+
+Other keys, and messages that need no record, are not affected. The fix for a damaged record is to stop using that key on this signer; there is no repair command.
 
 ## History
 

@@ -2,7 +2,7 @@
 
 A [Kurtosis](https://docs.kurtosis.com/) devnet where the remote signer holds every validator key and lodestar validator clients sign through it.
 
-> Not run yet by its developers. The configuration is written against `ethereum-package` at commit `d3014d6`; expect to adjust it.
+Run on 2026-11-21 against `ethereum-package` commit `35147d1` with Kurtosis 1.23.0 (the package needs 1.23.0 or newer) and `chainsafe/lodestar:latest` (v1.51.0): two signers with 128 keys each, every duty of the chain signed through them, finality reached. What was tested on it: [How it is tested](./testing.md).
 
 ```bash
 docker build --target kurtosis -t chainsafe/remote-signer:kurtosis .

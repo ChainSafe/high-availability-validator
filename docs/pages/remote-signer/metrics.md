@@ -22,6 +22,8 @@ Off by default. Plain HTTP, no token.
 | ---------------------------------- | --------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `signer_ready`                     | gauge     |                          | `1` while serving                                                                                                                |
 | `signer_keys_loaded`               | gauge     |                          | Keys held                                                                                                                        |
+| `signer_build_info`                | gauge     | `version`                | Always 1                                                                                                                         |
+| `signer_api_requests_total`        | counter   | `route`, `status`        | Every API request by route and HTTP status, health checks and rejected requests included                                         |
 | `signer_sign_requests_total`       | counter   | `type`, `result`         | Sign requests. `result` is `ok`, a signer code such as `SIGNING_REFUSED`, or an HTTP status such as `400`                        |
 | `signer_sign_duration_seconds`     | histogram | `type`                   | Time to answer a sign request                                                                                                    |
 | `signer_store_duration_seconds`    | histogram | `op` (`get`, `put`)      | Slashing store call time                                                                                                         |
@@ -31,6 +33,8 @@ Off by default. Plain HTTP, no token.
 | `signer_lock_wait_seconds`         | histogram |                          | Time a request waits for its key                                                                                                 |
 | `signer_history_segments_total`    | counter   | `result` (`ok`, `error`) | History file writes                                                                                                              |
 | `signer_history_dropped_total`     | counter   |                          | History entries dropped because writes kept failing                                                                              |
+
+Process metrics from the Node.js runtime are also exported: `process_resident_memory_bytes`, `process_cpu_seconds_total`, `nodejs_eventloop_lag_seconds` and others.
 
 Worth alerting on:
 
@@ -43,9 +47,10 @@ Worth alerting on:
 
 To standard output, in lodestar's format. `--logLevel` is one of `error`, `warn`, `info` (default), `verbose`, `debug`, `trace`.
 
-- `info`: start, keys loaded, ready, stop.
-- `warn`: insecure settings in effect.
+- `info`: start (version, network, genesis root, the slot the signer believes it is, store), keys loaded, ready, stop.
+- `warn`: insecure settings in effect; **every refused sign request**, with its type, public key and reason, for example `Refused message type=BLOCK_V2, pubkey=0x…, result=SIGNING_REFUSED, reason=Refused: double proposal`. Each is a duty the validator missed.
 - `error`: store and internal failures, with the detail that the API response leaves out.
-- `debug`: one line per signed or refused message, with type and public key.
+- `verbose`: requests rejected for a missing or invalid token.
+- `debug`: one line per signed message, with type and public key.
 
 Secret keys, keystore passwords, bearer tokens and message bodies are never logged.

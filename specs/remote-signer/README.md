@@ -72,6 +72,8 @@ graph LR
 | [07-load-balancing.md](./07-load-balancing.md) | Load balancer requirements, settings, failover behaviour |
 | [08-clock.md](./08-clock.md) | Time sources and their trust per platform, proposed clock design, open items |
 | [09-implementation.md](./09-implementation.md) | What is built today (no TEE): modules, boot, sign path, where the TEE attaches |
+| [10-audit.md](./10-audit.md) | Audit findings and their status |
+| [../performance-optimization.md](../performance-optimization.md) | Measurements at 8,000 keys and ranked optimizations (not applied) |
 
 ## Exclusions
 

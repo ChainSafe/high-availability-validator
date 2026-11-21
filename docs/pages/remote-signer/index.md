@@ -34,4 +34,5 @@ Two consequences to know before you start:
 | [Metrics and logs](./metrics.md)                | Prometheus metrics, health checks                                |
 | [CLI reference](./cli.md)                       | Every command and flag                                           |
 | [Local devnet](./kurtosis.md)                   | Kurtosis                                                         |
+| [How it is tested](./testing.md)                | What is tested, how, and what is not covered                     |
 | [Troubleshooting](./troubleshooting.md)         | Error messages and what to do                                    |
