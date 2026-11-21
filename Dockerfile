@@ -7,9 +7,10 @@ WORKDIR /usr/app
 COPY . .
 
 ENV CI=true
+# TypeScript packages only: the native addon (bindings/) needs Zig and is not used without a TEE
 RUN npm install -g corepack@0.36.0 && corepack enable && corepack prepare --activate && \
   pnpm install --frozen-lockfile && \
-  pnpm build && \
+  pnpm --filter "./packages/*" build && \
   pnpm clean:nm && \
   pnpm install --frozen-lockfile --prod
 

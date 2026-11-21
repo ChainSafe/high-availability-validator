@@ -38,7 +38,8 @@ if [ -z "$network" ] || [ -z "$keystores" ] || [ -z "$secrets" ]; then
   exit 1
 fi
 
-exec node /usr/app/packages/remote-signer/bin/remote-signer.js start \
+# REMOTE_SIGNER_BIN: the executable to start; set by the e2e test to run this script outside the image
+exec node "${REMOTE_SIGNER_BIN:-/usr/app/packages/remote-signer/bin/remote-signer.js}" start \
   --host 0.0.0.0 \
   --port "$port" \
   --metrics \
