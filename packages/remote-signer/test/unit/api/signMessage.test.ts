@@ -213,6 +213,41 @@ describe("parseSignMessage", () => {
     ).toThrow("nested too deeply");
   });
 
+  // Found by fuzzing a live signer: `parseInt("0x88..", 10)` is 0, so a hex string in a number
+  // field decoded to slot 0 and a block header for slot 0 was signed.
+  it.each([
+    ["hex string in a number field", {slot: `0x${"88".repeat(31)}`}, "field slot"],
+    ["short hex string in a number field", {proposer_index: "0x01"}, "field proposer_index"],
+    ["unknown field", {extra: "1"}, "field extra"],
+  ])("refuses a block header with a %s", (_name, override, field) => {
+    const beaconBlock = bodies.BLOCK_V2.body.beacon_block as {version: string; block_header: object};
+    const body = {
+      ...bodies.BLOCK_V2.body,
+      type: "BLOCK_V2",
+      beacon_block: {...beaconBlock, block_header: {...beaconBlock.block_header, ...override}},
+    };
+    expect(() => parseSignMessage(config, body)).toThrow(`${field} is not in canonical form`);
+  });
+
+  it("refuses hex in fork_info numbers and unknown fork_info fields", () => {
+    const fork = forkInfo.fork as object;
+    const hexEpoch = {...bodies.RANDAO_REVEAL.body, fork_info: {...forkInfo, fork: {...fork, epoch: "0x00"}}};
+    expect(() => parseSignMessage(config, {type: "RANDAO_REVEAL", ...hexEpoch})).toThrow("not in canonical form");
+    const extra = {...bodies.RANDAO_REVEAL.body, fork_info: {...forkInfo, fork: {...fork, extra: "0"}}};
+    expect(() => parseSignMessage(config, {type: "RANDAO_REVEAL", ...extra})).toThrow("not in canonical form");
+  });
+
+  it("refuses a number in a bytes field and a decimal that only parses as a prefix", () => {
+    const root = {
+      type: "SYNC_COMMITTEE_MESSAGE",
+      fork_info: forkInfo,
+      sync_committee_message: {beacon_block_root: 7, slot: "0"},
+    };
+    expect(() => parseSignMessage(config, root)).toThrow(ApiError);
+    const epoch = {type: "RANDAO_REVEAL", fork_info: forkInfo, randao_reveal: {epoch: "0x"}};
+    expect(() => parseSignMessage(config, epoch)).toThrow(ApiError);
+  });
+
   it("accepts unsigned JSON numbers and uppercase hex", () => {
     const root = `0x${"AB".repeat(32)}`;
     const body = {
