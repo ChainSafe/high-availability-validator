@@ -1,5 +1,5 @@
 import {createBeaconConfig} from "@lodestar/config";
-import {Signer, SystemClock, initSlashingStore} from "@lodestar/signer";
+import {ISlashingStore, Signer, SystemClock, initSlashingStore} from "@lodestar/signer";
 import {Logger} from "@lodestar/utils";
 import {Authenticator} from "../api/auth.js";
 import {createApiServer} from "../api/server.js";
@@ -11,7 +11,8 @@ import {resolveNetwork} from "../network.js";
 import {TeePlatform} from "../platform/interface.js";
 import {NonePlatform} from "../platform/none.js";
 import {Served, isLoopback, serve} from "../platform/serve.js";
-import {createStores} from "./stores.js";
+import {getVersion} from "../util/version.js";
+import {Stores, createStores} from "./stores.js";
 
 /** In-flight messages get this long to finish at shutdown (06 Lifecycle) */
 const DRAIN_MS = 5000;
@@ -32,6 +33,11 @@ export interface SignerNodeOptions {
   logger: Logger;
   /** Test seam. Default: by `launch.tee`. */
   platform?: TeePlatform;
+  /**
+   * Called after the node has stopped itself because it can no longer sign safely (the store
+   * was taken over by another signer). The executable exits 1.
+   */
+  onFatal?: (reason: string) => void;
 }
 
 export function createPlatform(tee: string): TeePlatform {
@@ -53,6 +59,7 @@ export class SignerNode {
     /** Bound metrics port, when metrics are enabled */
     readonly metricsPort: number | null,
     private readonly served: Served[],
+    private readonly stores: Stores,
     private readonly metrics: Metrics,
     private readonly logger: Logger
   ) {}
@@ -63,30 +70,61 @@ export class SignerNode {
     if (config.api.tls === undefined) logger.warn("API serves plain HTTP: no TLS certificate is configured");
     if (config.api.auth === undefined) logger.warn("API accepts messages without a bearer token");
     if (launch.dangerouslyInsecure) logger.warn("Running with --dangerously-insecure. Testing only");
+    if (config.store.type === "memory") {
+      logger.warn("Slashing protection is kept in memory only and is lost at exit. Testing only");
+    }
 
     const platform = opts.platform ?? createPlatform(launch.tee);
     const network = resolveNetwork(config.network);
     const metrics = createMetrics();
 
-    const stores = createStores(config.store, launch.tee);
-    const slashingStore = instrumentSlashingStore(stores.slashing, metrics);
-    // Creates `meta` on a new store; refuses a store of another network
-    await initSlashingStore(slashingStore, network.genesisValidatorsRoot);
-
-    // 08: the host is trusted without a TEE. Any TEE needs a QuorumClock, which is not built yet.
-    if (launch.tee !== "none") throw new Error(`No clock is available for --tee ${launch.tee}`);
-    const clock = new SystemClock();
-
-    const signer = await Signer.init({
-      network,
-      store: slashingStore,
-      history: launch.history.enabled
-        ? {store: instrumentHistoryStore(stores.history, metrics), retentionDays: launch.history.retentionDays}
-        : undefined,
-      clock,
-      logger,
-      metrics: metrics.signer,
+    const version = getVersion();
+    metrics.buildInfo.set({version}, 1);
+    const slotNow = Math.floor((Date.now() - network.genesisTime * 1000) / network.chainConfig.SLOT_DURATION_MS);
+    // What an operator needs to tell "wrong network" and "wrong clock" from everything else
+    logger.info("Remote signer starting", {
+      version,
+      tee: launch.tee,
+      network: network.chainConfig.CONFIG_NAME,
+      genesisValidatorsRoot: config.network.genesisValidatorsRoot,
+      genesisTime: network.genesisTime,
+      slot: slotNow,
+      store: config.store.type,
+      storeDir: config.store.type === "file" ? config.store.dir : "",
+      history: launch.history.enabled,
     });
+
+    const stores = createStores(config.store, launch.tee);
+    // Set once the node exists: a takeover can only be acted on by a running node
+    let onStoreLost: (reason: string) => void = () => {};
+    // One signer per store: refuses to start while another live signer holds it
+    await stores.acquire((reason) => onStoreLost(reason));
+    // Creates `meta` on a new store; refuses a store of another network.
+    // On the uninstrumented store: finding `meta` already there is not a compare-and-swap conflict.
+    let signer: Signer;
+    let slashingStore: ISlashingStore;
+    try {
+      await initSlashingStore(stores.slashing, network.genesisValidatorsRoot);
+      slashingStore = instrumentSlashingStore(stores.slashing, metrics);
+
+      // 08: the host is trusted without a TEE. Any TEE needs a QuorumClock, which is not built yet.
+      if (launch.tee !== "none") throw new Error(`No clock is available for --tee ${launch.tee}`);
+      const clock = new SystemClock();
+
+      signer = await Signer.init({
+        network,
+        store: slashingStore,
+        history: launch.history.enabled
+          ? {store: instrumentHistoryStore(stores.history, metrics), retentionDays: launch.history.retentionDays}
+          : undefined,
+        clock,
+        logger,
+        metrics: metrics.signer,
+      });
+    } catch (e) {
+      await stores.release();
+      throw e;
+    }
 
     const served: Served[] = [];
     try {
@@ -129,10 +167,17 @@ export class SignerNode {
         auth: config.api.auth !== undefined,
         tee: platform.name,
       });
-      return new SignerNode(signer, listener.port, metricsPort, served, metrics, logger);
+      const node = new SignerNode(signer, listener.port, metricsPort, served, stores, metrics, logger);
+      onStoreLost = (reason) => {
+        // Two signers on one store can double-sign: stop at once, then tell the application
+        logger.error("Slashing store was taken over by another signer, stopping", {reason});
+        void node.close().finally(() => opts.onFatal?.(reason));
+      };
+      return node;
     } catch (e) {
       await Promise.all(served.map((s) => s.close(0)));
       await signer.close();
+      await stores.release();
       throw e;
     }
   }
@@ -144,6 +189,7 @@ export class SignerNode {
       this.metrics.ready.set(0);
       await Promise.all(this.served.map((s) => s.close(DRAIN_MS)));
       await this.signer.close();
+      await this.stores.release();
       this.logger.info("Remote signer stopped");
     })();
     return this.closing;

@@ -153,13 +153,17 @@ Sign response mapping:
 | `STORE_UNAVAILABLE`, `STORE_CORRUPTED`, `INTERNAL` | `500` | |
 | `TIME_UNAVAILABLE` | `503` | No usable bounded time; retry after recovery |
 
-Request handling: body ≤ 1 MiB, JSON parse, pick the `Signer` method for `type` (02, Methods table; unknown `type` → `400`), convert the payload to that method's typed arguments with lodestar `fromJson` (failure → `400`), pass `fork_info` and `signingRoot` as the method's arguments, call the method. `fork_info` missing for a type that requires it → `400`. JSON field names and `version` wrappers per type mirror Lodestar's `externalSignerClient.ts`.
+Request handling: authentication from the headers, before the body is read (`onRequest`); then body ≤ 1 MiB, JSON parse, pick the `Signer` method for `type` (02, Methods table; unknown `type` → `400`), convert the payload to that method's typed arguments with lodestar `fromJson` (failure → `400`), pass `fork_info` and `signingRoot` as the method's arguments, call the method. `fork_info` missing for a type that requires it → `400`. JSON field names and `version` wrappers per type mirror Lodestar's `externalSignerClient.ts`.
 
 Scalars: lodestar's `fromJson` decodes `"-1"`, `"12abc"` and `1.5`. Before `fromJson`, every scalar in the payload and in `fork_info` must be 0x-hex, an unsigned decimal string without leading zeros, an unsigned safe integer or a boolean; else `400`. A versioned payload's `version` must be the fork at the message's slot; else `400`.
 
 Error body: `{"code": "<SignerErrorCode>", "message": ".."}`. For `5xx` the message is the code only; details go to the log.
 
-Server: fastify (as lodestar), fed connections from `platform.listen` (05).
+A decoded message must re-encode (`toJson`) to the JSON that was sent, apart from unsigned JSON integers for decimal strings and hex letter case; else `400`. Wrapper objects read field by field (`beacon_block`, `deposit`, `fork_info`, versioned wrappers, ...) refuse unknown fields. `beacon_block` with both `block_header` and `block` → `400`. Client-supplied values in error messages and logs are cut at 64 characters.
+
+Server: fastify (as lodestar), fed connections from `platform.listen` (05). The server never listens, so Node's connection check is started by hand (`server.emit("listening")`); without it no header or request timeout applies. Limits: headers 2 s, request 5 s, keep-alive 30 s (longer than a slot, so a validator client keeps its connections), TLS handshake 5 s, 768 open connections.
+
+`store.type: memory` refuses to start without `--dangerously-insecure`.
 
 ### Roles (D21)
 

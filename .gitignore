@@ -42,3 +42,4 @@ test-logs/
 .zig-cache/
 zig-out/
 zig-pkg
+kurtosis/adversarial/*.obtained.json

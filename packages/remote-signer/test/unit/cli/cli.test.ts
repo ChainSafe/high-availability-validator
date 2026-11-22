@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from "vitest";
+import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest";
 import {Keystore} from "@chainsafe/bls-keystore";
 import {SecretKey} from "@chainsafe/blst";
 import {toPubkeyHex} from "@lodestar/utils";
@@ -227,6 +227,32 @@ describe("cli", () => {
   });
 
   describe("bundle", () => {
+    // `start` erases the passphrase from the environment once the bundles are open
+    beforeEach(() => vi.stubEnv(PASSPHRASE_ENV, "bundle passphrase"));
+
+    it("refuses the memory store without --dangerously-insecure", async () => {
+      const out = path.join(dir, "memory.json");
+      await run([
+        "bundle",
+        "create",
+        "--out",
+        out,
+        "--network",
+        "hoodi",
+        "--store.type",
+        "memory",
+        "--importKeystores",
+        keystores,
+        "--importKeystoresPassword",
+        password,
+      ]);
+      await expect(run(["start", "--bundle", out, "--port", "0", "--logLevel", "error"])).rejects.toThrow(
+        "Store type memory loses slashing protection"
+      );
+      // and the passphrase is gone from the environment afterwards
+      expect(process.env[PASSPHRASE_ENV]).toBeUndefined();
+    });
+
     it("creates a bundle, inspects it, and starts a signer from it", async () => {
       const out = path.join(dir, "bundle.json");
       await run([
@@ -281,11 +307,13 @@ describe("cli", () => {
 
     it("does not overwrite a bundle without --force", async () => {
       const out = path.join(dir, "exists.json");
-      fs.writeFileSync(out, "{}");
+      fs.writeFileSync(out, "{}", {mode: 0o644});
       const argv = ["bundle", "create", "--out", out, "--store.type", "memory"];
       await expect(run(argv)).rejects.toThrow("EEXIST");
       await run([...argv, "--force"]);
       expect(JSON.parse(fs.readFileSync(out, "utf8")).version).toBe(1);
+      // An overwritten file must not keep looser permissions
+      expect(fs.statSync(out).mode & 0o777).toBe(0o600);
     });
 
     it("refuses an empty bundle and unknown flags", async () => {

@@ -197,6 +197,17 @@ describe("SignerNode", () => {
       expect(res.text).toContain("signer_ready 1");
       expect(res.text).toContain('signer_store_duration_seconds_count{op="put"}');
       expect((await request(`${metricsUrl}/api/v1/eth2/publicKeys`)).status).toBe(404);
+
+      // Per route and status, whatever the outcome; unknown paths do not create label values
+      await request(`${url}/no/such/route/${Date.now()}`);
+      const after = (await request(`${metricsUrl}/metrics`)).text;
+      expect(after).toMatch(/signer_api_requests_total\{route="\/api\/v1\/eth2\/sign\/:identifier",status="200"\} \d+/);
+      expect(after).toMatch(/signer_api_requests_total\{route="\/api\/v1\/eth2\/sign\/:identifier",status="412"\} \d+/);
+      expect(after).toMatch(/signer_api_requests_total\{route="\/upcheck",status="200"\} \d+/);
+      expect(after).toContain('signer_api_requests_total{route="unknown",status="404"} 1');
+      expect(after).toMatch(/signer_build_info\{version="\d+\.\d+\.\d+[^"]*"\} 1/);
+      expect(after).toContain("process_resident_memory_bytes");
+      expect(after).toContain("nodejs_eventloop_lag_seconds");
     });
   });
 
@@ -256,6 +267,28 @@ describe("SignerNode", () => {
       });
       expect(randao.status).toBe(403);
       expect((await request(`${url}/api/v1/eth2/publicKeys`, {headers})).status).toBe(403);
+    });
+
+    it("answers 401 from the headers alone, without waiting for or reading the body", async () => {
+      const net = await import("node:net");
+      const head =
+        `POST /api/v1/eth2/sign/${pubkeys[0]} HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\n` +
+        "Content-Length: 1000000\r\n\r\n";
+      const answer = await new Promise<string>((resolve, reject) => {
+        const socket = net.connect(node.apiPort, "127.0.0.1", () => socket.write(head));
+        let received = "";
+        socket.on("data", (d: Buffer) => {
+          received += d.toString();
+          socket.destroy();
+          resolve(received);
+        });
+        socket.on("error", reject);
+        setTimeout(() => {
+          socket.destroy();
+          resolve(`no answer; got: ${received}`);
+        }, 3000);
+      });
+      expect(answer).toMatch(/^HTTP\/1\.1 401 /);
     });
 
     it("needs no token for upcheck and healthcheck", async () => {

@@ -7,20 +7,20 @@ settings:
 catalogs:
   default:
     '@lodestar/config':
-      specifier: ^1.50.1
-      version: 1.50.1
+      specifier: ^1.51.0
+      version: 1.51.0
     '@lodestar/logger':
-      specifier: ^1.50.1
-      version: 1.50.1
+      specifier: ^1.51.0
+      version: 1.51.0
     '@lodestar/params':
-      specifier: ^1.50.1
-      version: 1.50.1
+      specifier: ^1.51.0
+      version: 1.51.0
     '@lodestar/types':
-      specifier: ^1.50.1
-      version: 1.50.1
+      specifier: ^1.51.0
+      version: 1.51.0
     '@lodestar/utils':
-      specifier: ^1.50.1
-      version: 1.50.1
+      specifier: ^1.51.0
+      version: 1.51.0
     '@vitest/coverage-v8':
       specifier: ^4.0.7
       version: 4.1.12
@@ -40,7 +40,7 @@ importers:
         version: 1.0.0(@biomejs/biome@2.6.6)
       '@lodestar/params':
         specifier: 'catalog:'
-        version: 1.50.1
+        version: 1.51.0
       '@types/node':
         specifier: ^24.10.1
         version: 24.19.2
@@ -60,13 +60,13 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
 
-  packages/clock: {}
-
   bindings:
     dependencies:
       '@chainsafe/zapi':
         specifier: 4.3.0
         version: 4.3.0
+
+  packages/clock: {}
 
   packages/ha-validator: {}
 
@@ -80,22 +80,22 @@ importers:
         version: 2.2.0
       '@lodestar/config':
         specifier: 'catalog:'
-        version: 1.50.1
+        version: 1.51.0
       '@lodestar/logger':
         specifier: 'catalog:'
-        version: 1.50.1
+        version: 1.51.0
       '@lodestar/params':
         specifier: 'catalog:'
-        version: 1.50.1
+        version: 1.51.0
       '@lodestar/signer':
         specifier: workspace:^
         version: link:../signer
       '@lodestar/types':
         specifier: 'catalog:'
-        version: 1.50.1
+        version: 1.51.0
       '@lodestar/utils':
         specifier: 'catalog:'
-        version: 1.50.1
+        version: 1.51.0
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
@@ -135,16 +135,16 @@ importers:
         version: link:../clock
       '@lodestar/config':
         specifier: 'catalog:'
-        version: 1.50.1
+        version: 1.51.0
       '@lodestar/params':
         specifier: 'catalog:'
-        version: 1.50.1
+        version: 1.51.0
       '@lodestar/types':
         specifier: 'catalog:'
-        version: 1.50.1
+        version: 1.51.0
       '@lodestar/utils':
         specifier: 'catalog:'
-        version: 1.50.1
+        version: 1.51.0
     devDependencies:
       '@types/pg':
         specifier: ^8.23.1
@@ -646,20 +646,20 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@lodestar/config@1.50.1':
-    resolution: {integrity: sha512-wcaVsubjS1Ys+F0Xp3B2mgoGzo9TV6D8+FSvOQvVtpQ2HzKab9nQ9n6+DWQXVQNX4gM8cYiHZ7WjBP/WMmQwCA==}
+  '@lodestar/config@1.51.0':
+    resolution: {integrity: sha512-QYrVV1vdMJNKkoGawpg9tY4hQzUfMXnq9OWsl1sS7gXVVwiVgo2ZevTkTJ2z5/ZqZFj+rBrRoO6I6E1yY5qKEw==}
 
-  '@lodestar/logger@1.50.1':
-    resolution: {integrity: sha512-PceQLGBDDo5PgtiucsLUu0izpEWhG4rnlhBP7+X1VQKMiHR5fAvbXZf4z3+2A9AQ2Pyv9q9Y+uPQW9GnEWb9ug==}
+  '@lodestar/logger@1.51.0':
+    resolution: {integrity: sha512-0mX5YfWVyGVIMmA/xkhHkRaoKfsg6W0PII8MrKjHTCJoC2Ss8EJu9ZbVG9YUzJ1tfYo4gWL506JJibGaarX0wg==}
 
-  '@lodestar/params@1.50.1':
-    resolution: {integrity: sha512-507+wFBg1RSC4AP0JfFObXfM7vSpsdo1Q+IuHfmZwbPW6XL9J5+sL2u4RWSLkPyQpc7cx5NdTt1OkL4M8esZlQ==}
+  '@lodestar/params@1.51.0':
+    resolution: {integrity: sha512-3E83T8FJPnKXi0gOPKlXtba4MKtuobatenT9h8d3rMU01oZG1t98sbl1PsHQiKmNKo8TPmDOX1E3ZQrYwRnv5A==}
 
-  '@lodestar/types@1.50.1':
-    resolution: {integrity: sha512-cs8HAmhixlmfPKlTv4kEfnF0MhKXPcuDxN26n2q1WEcUcfRJzdHbBpWHlj7YYOvQUbEMOyDpY/935ZjCrpYUsg==}
+  '@lodestar/types@1.51.0':
+    resolution: {integrity: sha512-DgLQsSpQj7dfIvuwcUwCR0FSye25ExhhxyWzIH2tJMeP6/ki4fXCsUX9MqhSsToVWssyIY4SE0sTU4vd/eFxNw==}
 
-  '@lodestar/utils@1.50.1':
-    resolution: {integrity: sha512-dJrWI3WqVbozjxvQgrWcgApBisoDTXNJtjKrkNhOaDSX7DhRNnCbrlHGvPjOpsMmNianqYg9+E5EFWKwzHLIGw==}
+  '@lodestar/utils@1.51.0':
+    resolution: {integrity: sha512-GnDkxdNmtY6pH4ZKDGoJiqIneoCqr6135FF5pqBtBWJCV8kMQ1nSIt69o7fy8NYULzfGdph7tVsiYsBOJG3Mtw==}
 
   '@noble/curves@1.4.2':
     resolution: {integrity: sha512-TavHr8qycMChk8UwMld0ZDRvatedkzWfH8IiaeGCfymOP5i0hSCozz9vHOL0nkwk7HRMlFnAiKpS2jrUmSybcw==}
@@ -2194,19 +2194,19 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@lodestar/config@1.50.1':
+  '@lodestar/config@1.51.0':
     dependencies:
       '@chainsafe/as-sha256': 1.2.5
       '@chainsafe/ssz': 1.9.0
-      '@lodestar/params': 1.50.1
-      '@lodestar/types': 1.50.1
-      '@lodestar/utils': 1.50.1
+      '@lodestar/params': 1.51.0
+      '@lodestar/types': 1.51.0
+      '@lodestar/utils': 1.51.0
     transitivePeerDependencies:
       - '@vekexasia/bigint-uint8array'
 
-  '@lodestar/logger@1.50.1':
+  '@lodestar/logger@1.51.0':
     dependencies:
-      '@lodestar/utils': 1.50.1
+      '@lodestar/utils': 1.51.0
       triple-beam: 1.4.1
       winston: 3.19.0
       winston-daily-rotate-file: 4.7.1(winston@3.19.0)
@@ -2214,15 +2214,15 @@ snapshots:
     transitivePeerDependencies:
       - '@vekexasia/bigint-uint8array'
 
-  '@lodestar/params@1.50.1': {}
+  '@lodestar/params@1.51.0': {}
 
-  '@lodestar/types@1.50.1':
+  '@lodestar/types@1.51.0':
     dependencies:
       '@chainsafe/ssz': 1.9.0
-      '@lodestar/params': 1.50.1
+      '@lodestar/params': 1.51.0
       ethereum-cryptography: 2.2.1
 
-  '@lodestar/utils@1.50.1':
+  '@lodestar/utils@1.51.0':
     dependencies:
       '@chainsafe/as-sha256': 1.2.5
       '@vekexasia/bigint-buffer2': 1.1.1

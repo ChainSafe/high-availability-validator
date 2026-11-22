@@ -63,6 +63,22 @@ With no tokens configured, every client has the `signing` role and voluntary exi
 
 Lodestar's validator client has no option for an `Authorization` header. Until it does, a lodestar validator client needs a signer **without** tokens, which means loopback, or `--dangerously-insecure` on a network you trust. Tokens work today with `curl` and any client that can set the header.
 
+## Limits on clients
+
+These apply to every client, with or without a token.
+
+| Limit                                 | Value                                       |
+| ------------------------------------- | ------------------------------------------- |
+| Time to send complete request headers | 2 seconds                                   |
+| Time to send a complete request       | 5 seconds                                   |
+| Idle time on a kept-alive connection  | 30 seconds                                  |
+| TLS handshake                         | 5 seconds                                   |
+| Request body                          | 1 MiB                                       |
+| Open connections                      | 768; further connections are closed at once |
+
+- With tokens configured, a request without a valid token is answered `401` from its headers. The body is not read.
+- The connection limit is for the whole signer, not per client. Anyone who can reach the port can use it up. Put a firewall in front: only your validator clients should be able to connect.
+
 ## Metrics port
 
 Plain HTTP, no token, default `127.0.0.1:8008`. It exposes counts and timings, not keys or signatures. Bind it to another address with `--metrics.address` only on a network where that is acceptable.
@@ -70,4 +86,4 @@ Plain HTTP, no token, default `127.0.0.1:8008`. It exposes counts and timings, n
 ## What is not protected yet
 
 - The machine. In plaintext mode the keys are on its disk; with a passphrase bundle the passphrase is in its environment. An administrator of the machine can take the keys. Closing this is what the TEE work is for.
-- The data directory. Someone who can delete or roll back `--dataDir` can make the signer sign something it signed differently before.
+- The data directory. A record changed or removed while the signer runs is detected and that key stops signing. But someone who can delete or roll back `--dataDir` **and restart the signer** can make it sign something it signed differently before.

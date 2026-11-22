@@ -1,4 +1,4 @@
-import {Counter, Gauge, Histogram, Registry} from "prom-client";
+import {Counter, Gauge, Histogram, Registry, collectDefaultMetrics} from "prom-client";
 import {IHistoryStore, ISlashingStore, SignerMetrics, StoreRead, Version} from "@lodestar/signer";
 import {Epoch} from "@lodestar/types";
 
@@ -8,6 +8,9 @@ const DURATION_BUCKETS = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.
 
 export interface Metrics {
   registry: Registry;
+  /** Every API request by route and HTTP status, sign requests included */
+  apiRequestsTotal: Counter<"route" | "status">;
+  buildInfo: Gauge<"version">;
   signRequestsTotal: Counter<"type" | "result">;
   signDurationSeconds: Histogram<"type">;
   storeDurationSeconds: Histogram<"op">;
@@ -22,8 +25,22 @@ export interface Metrics {
 export function createMetrics(): Metrics {
   const registry = new Registry();
   const registers = [registry];
+  // Process metrics: memory, CPU, event loop lag, garbage collection
+  collectDefaultMetrics({register: registry});
   return {
     registry,
+    apiRequestsTotal: new Counter({
+      name: "signer_api_requests_total",
+      help: "API requests by route and HTTP status",
+      labelNames: ["route", "status"],
+      registers,
+    }),
+    buildInfo: new Gauge({
+      name: "signer_build_info",
+      help: "Always 1; the version label is the running version",
+      labelNames: ["version"],
+      registers,
+    }),
     signRequestsTotal: new Counter({
       name: "signer_sign_requests_total",
       help: "Sign messages by type and result",

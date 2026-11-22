@@ -14,6 +14,35 @@ import {parseSignMessage} from "./signMessage.js";
 // from the platform listener, so the same code runs inside a TEE.
 
 const BODY_LIMIT_BYTES = 1024 * 1024;
+
+/** The `http.ServerOptions` that bound how long a client may take, all required, in milliseconds */
+export type HttpTimeouts = Readonly<
+  Required<
+    Pick<http.ServerOptions, "headersTimeout" | "requestTimeout" | "keepAliveTimeout" | "connectionsCheckingInterval">
+  >
+>;
+
+/**
+ * Limits on how long a client may take. A sign message is small and a validator client sends it
+ * at once; anything slower is broken or hostile. Enforced by Node's connection tracking, which
+ * `serve` starts (it does not start by itself on a server that never listens).
+ */
+export const HTTP_TIMEOUTS: HttpTimeouts = {
+  /** Connect to complete request headers */
+  headersTimeout: 2_000,
+  /** Connect to complete request, body included */
+  requestTimeout: 5_000,
+  /**
+   * Idle time between requests on one connection. Deliberately longer than a slot (12 s): a
+   * validator client signs every slot, and a shorter value would make it reconnect, and redo
+   * the TLS handshake, for each one. An idle connection costs a socket, bounded by the cap.
+   */
+  keepAliveTimeout: 30_000,
+  /** How often the limits above are checked */
+  connectionsCheckingInterval: 1_000,
+};
+/** Connect to completed TLS handshake */
+const TLS_HANDSHAKE_TIMEOUT_MS = 5_000;
 const MAX_ATTESTED_PUBKEYS = 4096;
 const PUBKEY_HEX = /^0x[0-9a-fA-F]{96}$/;
 const UINT_DECIMAL = /^(0|[1-9][0-9]{0,14})$/;
@@ -49,18 +78,50 @@ export async function createApiServer(opts: ApiServerOptions): Promise<ApiServer
     serverFactory: (handler) => {
       server =
         opts.tls === undefined
-          ? http.createServer(handler)
-          : https.createServer({cert: opts.tls.cert, key: opts.tls.key, minVersion: "TLSv1.2"}, handler);
+          ? http.createServer(HTTP_TIMEOUTS, handler)
+          : https.createServer(
+              {
+                ...HTTP_TIMEOUTS,
+                cert: opts.tls.cert,
+                key: opts.tls.key,
+                minVersion: "TLSv1.2",
+                handshakeTimeout: TLS_HANDSHAKE_TIMEOUT_MS,
+              },
+              handler
+            );
       return server;
     },
   });
 
-  /** `401` without a valid token, `403` with a valid token of another role */
-  function authorize(req: FastifyRequest, role: Role): void {
+  // Routes that need a token. `role` is checked here when it does not depend on the message.
+  const PROTECTED: Record<string, {role?: Role}> = {
+    "/api/v1/eth2/sign/:identifier": {},
+    "/api/v1/eth2/publicKeys": {role: Role.signing},
+    "/chainsafe/v1/attested": {role: Role.signing},
+  };
+  const rolesOf = new WeakMap<FastifyRequest, Set<Role>>();
+
+  // Authentication runs on the request line and headers, before a single byte of the body is
+  // read or parsed: an unauthenticated client cannot make the signer buffer its message.
+  app.addHook("onRequest", async (req) => {
+    const route = PROTECTED[req.routeOptions.url ?? ""];
+    if (route === undefined) return;
     const roles = auth.roles(req.headers.authorization);
-    if (roles.size === 0) throw new ApiError(401, "Missing or invalid bearer token");
-    if (!roles.has(role)) throw new ApiError(403, `Message requires the ${role} role`);
-  }
+    if (roles.size === 0) {
+      logger.verbose("Rejected message without a valid bearer token", {url: req.url.slice(0, 128)});
+      throw new ApiError(401, "Missing or invalid bearer token");
+    }
+    if (route.role !== undefined && !roles.has(route.role)) {
+      logger.warn("Rejected message: token has the wrong role", {url: req.url.slice(0, 128), required: route.role});
+      throw new ApiError(403, `Message requires the ${route.role} role`);
+    }
+    rolesOf.set(req, roles);
+  });
+
+  // Every answered request, whatever the route or outcome. Unknown paths share one label value.
+  app.addHook("onResponse", async (req, reply) => {
+    metrics?.apiRequestsTotal.inc({route: req.routeOptions.url ?? "unknown", status: String(reply.statusCode)});
+  });
 
   app.setErrorHandler((err: unknown, req, reply) => {
     if (err instanceof ApiError) {
@@ -86,14 +147,14 @@ export async function createApiServer(opts: ApiServerOptions): Promise<ApiServer
   });
 
   app.post("/api/v1/eth2/sign/:identifier", async (req, reply) => {
-    // Authenticate before reading the message: an unauthenticated client learns nothing from it
-    const roles = auth.roles(req.headers.authorization);
-    if (roles.size === 0) throw new ApiError(401, "Missing or invalid bearer token");
+    // Authenticated in `onRequest`; which role the message needs is known only once it is parsed
+    const roles = rolesOf.get(req) ?? new Set<Role>();
 
     let type = "unknown";
+    let pubkey: PubkeyHex | undefined;
     const end = metrics?.signDurationSeconds.startTimer();
     try {
-      const pubkey = parsePubkey((req.params as {identifier: string}).identifier);
+      pubkey = parsePubkey((req.params as {identifier: string}).identifier);
       const message = parseSignMessage(config, req.body);
       type = message.type;
       if (!roles.has(message.role))
@@ -106,20 +167,24 @@ export async function createApiServer(opts: ApiServerOptions): Promise<ApiServer
     } catch (e) {
       const result = isSignerError(e) ? e.code : e instanceof ApiError ? String(e.status) : "error";
       metrics?.signRequestsTotal.inc({type, result});
-      logger.debug("Refused message", {type, result}, e as Error);
+      // Every refusal is a duty the validator misses: visible at the default log level, with the
+      // reason. The message body is never logged. Store and internal failures are logged with
+      // their cause by the error handler.
+      const status = isSignerError(e) ? STATUS_BY_SIGNER_ERROR[e.code] : e instanceof ApiError ? e.status : 500;
+      if (status < 500) {
+        logger.warn("Refused message", {type, pubkey: pubkey ?? "invalid", result, reason: (e as Error).message});
+      }
       throw e;
     } finally {
       end?.({type});
     }
   });
 
-  app.get("/api/v1/eth2/publicKeys", async (req) => {
-    authorize(req, Role.signing);
+  app.get("/api/v1/eth2/publicKeys", async () => {
     return signer.publicKeys().map((key) => key.pubkey);
   });
 
   app.post("/chainsafe/v1/attested", async (req) => {
-    authorize(req, Role.signing);
     const {epoch, pubkeys} = parseAttestedQuery(req.body);
     const statuses = await signer.attested(epoch, pubkeys);
     return {data: pubkeys.map((pubkey, i) => ({pubkey, attested: ATTESTED_NAMES[statuses[i]]}))};

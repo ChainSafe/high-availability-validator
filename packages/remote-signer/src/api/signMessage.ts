@@ -47,7 +47,7 @@ export function parseSignMessage(config: BeaconConfig, body: unknown): SignMessa
   if (!isObject(body)) throw new ApiError(400, "Sign message must be a JSON object");
   const type = body.type;
   if (typeof type !== "string" || !Object.hasOwn(SignableMessageType, type)) {
-    throw new ApiError(400, `Unknown sign message type: ${String(type)}`);
+    throw new ApiError(400, `Unknown sign message type: ${show(type)}`);
   }
   const messageType = type as SignableMessageType;
   try {
@@ -72,27 +72,27 @@ function buildSign(
 ): SignMessage["sign"] {
   switch (type) {
     case SignableMessageType.AGGREGATION_SLOT: {
-      const slot = ssz.Slot.fromJson(field(body, "aggregation_slot").slot);
+      const slot = fromJsonStrict(ssz.Slot, field(body, "aggregation_slot").slot);
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signAggregationSlot(pubkey, slot, forkInfo, signingRoot);
     }
 
     case SignableMessageType.AGGREGATE_AND_PROOF: {
-      const data = ssz.phase0.AggregateAndProof.fromJson(field(body, "aggregate_and_proof"));
+      const data = fromJsonStrict(ssz.phase0.AggregateAndProof, field(body, "aggregate_and_proof"));
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signAggregateAndProof(pubkey, data, forkInfo, signingRoot);
     }
 
     case SignableMessageType.AGGREGATE_AND_PROOF_V2: {
       const {fork, data: json} = versioned(field(body, "aggregate_and_proof"));
-      const data = sszTypesFor(fork).AggregateAndProof.fromJson(json);
+      const data = fromJsonStrict(sszTypesFor(fork).AggregateAndProof, json);
       assertForkAtSlot(config, fork, data.aggregate.data.slot);
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signAggregateAndProof(pubkey, data, forkInfo, signingRoot);
     }
 
     case SignableMessageType.ATTESTATION: {
-      const data = ssz.phase0.AttestationData.fromJson(field(body, "attestation"));
+      const data = fromJsonStrict(ssz.phase0.AttestationData, field(body, "attestation"));
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signAttestation(pubkey, data, forkInfo, signingRoot);
     }
@@ -105,55 +105,58 @@ function buildSign(
 
     case SignableMessageType.DEPOSIT: {
       const deposit = field(body, "deposit");
-      const message = ssz.phase0.DepositMessage.fromJson({
+      const message = fromJsonStrict(ssz.phase0.DepositMessage, {
         pubkey: deposit.pubkey,
         withdrawal_credentials: deposit.withdrawal_credentials,
         amount: deposit.amount,
       });
-      const genesisForkVersion = ssz.Version.fromJson(deposit.genesis_fork_version);
+      const genesisForkVersion = fromJsonStrict(ssz.Version, deposit.genesis_fork_version);
       return (signer, pubkey) => signer.signDeposit(pubkey, message, genesisForkVersion, signingRoot);
     }
 
     case SignableMessageType.RANDAO_REVEAL: {
-      const epoch = ssz.Epoch.fromJson(field(body, "randao_reveal").epoch);
+      const epoch = fromJsonStrict(ssz.Epoch, field(body, "randao_reveal").epoch);
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signRandaoReveal(pubkey, epoch, forkInfo, signingRoot);
     }
 
     case SignableMessageType.VOLUNTARY_EXIT: {
-      const exit = ssz.phase0.VoluntaryExit.fromJson(field(body, "voluntary_exit"));
+      const exit = fromJsonStrict(ssz.phase0.VoluntaryExit, field(body, "voluntary_exit"));
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signVoluntaryExit(pubkey, exit, forkInfo, signingRoot);
     }
 
     case SignableMessageType.SYNC_COMMITTEE_MESSAGE: {
       const message = field(body, "sync_committee_message");
-      const slot = ssz.Slot.fromJson(message.slot);
-      const beaconBlockRoot = ssz.Root.fromJson(message.beacon_block_root);
+      const slot = fromJsonStrict(ssz.Slot, message.slot);
+      const beaconBlockRoot = fromJsonStrict(ssz.Root, message.beacon_block_root);
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signSyncCommitteeMessage(pubkey, slot, beaconBlockRoot, forkInfo, signingRoot);
     }
 
     case SignableMessageType.SYNC_COMMITTEE_SELECTION_PROOF: {
-      const data = ssz.altair.SyncAggregatorSelectionData.fromJson(field(body, "sync_aggregator_selection_data"));
+      const data = fromJsonStrict(
+        ssz.altair.SyncAggregatorSelectionData,
+        field(body, "sync_aggregator_selection_data")
+      );
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signSyncCommitteeSelectionProof(pubkey, data, forkInfo, signingRoot);
     }
 
     case SignableMessageType.SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF: {
-      const data = ssz.altair.ContributionAndProof.fromJson(field(body, "contribution_and_proof"));
+      const data = fromJsonStrict(ssz.altair.ContributionAndProof, field(body, "contribution_and_proof"));
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signContributionAndProof(pubkey, data, forkInfo, signingRoot);
     }
 
     case SignableMessageType.VALIDATOR_REGISTRATION: {
-      const registration = ssz.bellatrix.ValidatorRegistrationV1.fromJson(field(body, "validator_registration"));
+      const registration = fromJsonStrict(ssz.bellatrix.ValidatorRegistrationV1, field(body, "validator_registration"));
       return (signer, pubkey) => signer.signValidatorRegistration(pubkey, registration, signingRoot);
     }
 
     case SignableMessageType.EXECUTION_PAYLOAD_ENVELOPE: {
       const {fork, data: json} = versioned(field(body, "execution_payload_envelope"));
-      const envelope = ssz.gloas.ExecutionPayloadEnvelope.fromJson(json);
+      const envelope = fromJsonStrict(ssz.gloas.ExecutionPayloadEnvelope, json);
       assertForkAtSlot(config, fork, envelope.payload.slotNumber);
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signExecutionPayloadEnvelope(pubkey, envelope, forkInfo, signingRoot);
@@ -161,7 +164,7 @@ function buildSign(
 
     case SignableMessageType.PAYLOAD_ATTESTATION_MESSAGE: {
       const {fork, data: json} = versioned(field(body, "payload_attestation_message"));
-      const data = ssz.gloas.PayloadAttestationData.fromJson(json);
+      const data = fromJsonStrict(ssz.gloas.PayloadAttestationData, json);
       assertForkAtSlot(config, fork, data.slot);
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signPayloadAttestation(pubkey, data, forkInfo, signingRoot);
@@ -169,7 +172,7 @@ function buildSign(
 
     case SignableMessageType.PROPOSER_PREFERENCES: {
       const {fork, data: json} = versioned(field(body, "proposer_preferences"));
-      const preferences = ssz.gloas.ProposerPreferences.fromJson(json);
+      const preferences = fromJsonStrict(ssz.gloas.ProposerPreferences, json);
       assertForkAtSlot(config, fork, preferences.proposalSlot);
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signProposerPreferences(pubkey, preferences, forkInfo, signingRoot);
@@ -177,13 +180,13 @@ function buildSign(
 
     case SignableMessageType.BUILDER_REQUEST_AUTH: {
       const {fork, data: json} = versioned(field(body, "builder_request_auth"));
-      const auth = ssz.gloas.BuilderRequestAuth.fromJson(json);
+      const auth = fromJsonStrict(ssz.gloas.BuilderRequestAuth, json);
       assertForkAtSlot(config, fork, auth.slot);
       return (signer, pubkey) => signer.signBuilderRequestAuth(pubkey, auth, signingRoot);
     }
 
     case SignableMessageType.INCLUSION_LIST: {
-      const inclusionList = ssz.heze.InclusionList.fromJson(field(body, "inclusion_list"));
+      const inclusionList = fromJsonStrict(ssz.heze.InclusionList, field(body, "inclusion_list"));
       const forkInfo = parseForkInfo(body);
       return (signer, pubkey) => signer.signInclusionList(pubkey, inclusionList, forkInfo, signingRoot);
     }
@@ -197,14 +200,17 @@ function buildSign(
 function parseBlockHeader(config: BeaconConfig, beaconBlock: Json): phase0.BeaconBlockHeader {
   const fork = parseForkName(beaconBlock.version);
   let header: phase0.BeaconBlockHeader;
+  if (beaconBlock.block_header !== undefined && beaconBlock.block !== undefined) {
+    throw new ApiError(400, "BLOCK_V2 beacon_block must carry block_header or block, not both");
+  }
   if (beaconBlock.block_header !== undefined) {
-    header = ssz.phase0.BeaconBlockHeader.fromJson(beaconBlock.block_header);
+    header = fromJsonStrict(ssz.phase0.BeaconBlockHeader, beaconBlock.block_header);
   } else if (beaconBlock.block !== undefined) {
     if (ForkSeq[fork] >= ForkSeq.bellatrix) {
       throw new ApiError(400, `BLOCK_V2 of fork ${fork} must carry block_header, not block`);
     }
     const types = sszTypesFor(fork);
-    const block = types.BeaconBlock.fromJson(beaconBlock.block);
+    const block = fromJsonStrict(types.BeaconBlock, beaconBlock.block);
     header = {
       slot: block.slot,
       proposerIndex: block.proposerIndex,
@@ -221,11 +227,16 @@ function parseBlockHeader(config: BeaconConfig, beaconBlock: Json): phase0.Beaco
 
 function parseForkInfo(body: Json): ForkInfo {
   const forkInfo = body.fork_info;
-  if (!isObject(forkInfo)) throw new ApiError(400, `Sign message of type ${String(body.type)} requires fork_info`);
+  if (!isObject(forkInfo)) throw new ApiError(400, `Sign message of type ${show(body.type)} requires fork_info`);
+  for (const key of Object.keys(forkInfo)) {
+    if (key !== "fork" && key !== "genesis_validators_root") {
+      throw new ApiError(400, `Sign message field fork_info has an unknown field: ${show(key)}`);
+    }
+  }
   assertCanonicalJson(forkInfo, "fork_info", 1);
   return {
-    fork: ssz.phase0.Fork.fromJson(forkInfo.fork),
-    genesisValidatorsRoot: ssz.Root.fromJson(forkInfo.genesis_validators_root),
+    fork: fromJsonStrict(ssz.phase0.Fork, forkInfo.fork),
+    genesisValidatorsRoot: fromJsonStrict(ssz.Root, forkInfo.genesis_validators_root),
   };
 }
 
@@ -239,14 +250,104 @@ function parseSigningRoot(body: Json): Root | undefined {
   return fromHex(value);
 }
 
+/**
+ * A client-supplied value for an error message or the log, cut to 64 characters. The value is
+ * whatever the client sent where a short name was expected and can be as large as the body limit
+ * (1 MiB); in full, every bad message would be echoed in the response and written to the log.
+ * 64 characters hold any valid type, field name or fork version.
+ */
+function show(value: unknown): string {
+  const text = typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
+  return text.length > 64 ? `${text.slice(0, 64)}…` : text;
+}
+
+/** Wrapper objects the API reads field by field: an unread field would be content nobody checked */
+const WRAPPER_FIELDS: Record<string, string[]> = {
+  aggregation_slot: ["slot"],
+  randao_reveal: ["epoch"],
+  sync_committee_message: ["beacon_block_root", "slot"],
+  deposit: ["pubkey", "withdrawal_credentials", "amount", "genesis_fork_version"],
+  beacon_block: ["version", "block_header", "block"],
+  execution_payload_envelope: ["version", "data"],
+  payload_attestation_message: ["version", "data"],
+  proposer_preferences: ["version", "data"],
+  builder_request_auth: ["version", "data"],
+};
+
 function field(body: Json, name: string): Json {
   const value = body[name];
-  if (!isObject(value)) throw new ApiError(400, `Sign message of type ${String(body.type)} requires ${name}`);
+  if (!isObject(value)) throw new ApiError(400, `Sign message of type ${show(body.type)} requires ${name}`);
+  // `aggregate_and_proof` is a wrapper for the V2 type and the message itself for the old one
+  const known =
+    body.type === "AGGREGATE_AND_PROOF_V2" && name === "aggregate_and_proof"
+      ? ["version", "data"]
+      : WRAPPER_FIELDS[name];
+  if (known !== undefined) {
+    for (const key of Object.keys(value)) {
+      if (!known.includes(key))
+        throw new ApiError(400, `Sign message field ${name} has an unknown field: ${show(key)}`);
+    }
+  }
   for (const [key, entry] of Object.entries(value)) {
     // `version` of a versioned wrapper is a fork name, checked by `parseForkName`
     if (key !== "version") assertCanonicalJson(entry, `${name}.${key}`, 1);
   }
   return value;
+}
+
+interface JsonType<T> {
+  fromJson(json: unknown): T;
+  toJson(value: T): unknown;
+}
+
+/**
+ * Decode, then require that encoding the result gives the message back. lodestar's `fromJson`
+ * reads numbers with `parseInt`, so `"0x88.."`, `"12abc"` and `"-1"` all decode to *something*
+ * (0, 12, -1): without this check the signer would sign a value the message never stated.
+ * Unknown fields fail too: every byte of the message is accounted for or it is refused.
+ * Only two spellings are accepted beyond lodestar's own: unsigned JSON integers for decimal
+ * strings, and uppercase hex digits.
+ */
+function fromJsonStrict<T>(type: JsonType<T>, json: unknown): T {
+  const value = type.fromJson(json);
+  const mismatch = findMismatch(json, type.toJson(value), "");
+  if (mismatch !== null) {
+    throw new ApiError(400, `Sign message field ${mismatch.replace(/^\./, "")} is not in canonical form`);
+  }
+  return value;
+}
+
+/** Path of the first place where `input` and its canonical re-encoding differ, or null */
+function findMismatch(input: unknown, canonical: unknown, path: string): string | null {
+  if (typeof canonical === "string") {
+    if (typeof input === "number") return String(input) === canonical ? null : path || "value";
+    if (typeof input !== "string") return path || "value";
+    const same = canonical.startsWith("0x") ? input.toLowerCase() === canonical.toLowerCase() : input === canonical;
+    return same ? null : path || "value";
+  }
+  if (Array.isArray(canonical)) {
+    if (!Array.isArray(input) || input.length !== canonical.length) return path || "value";
+    for (let i = 0; i < canonical.length; i++) {
+      const mismatch = findMismatch(input[i], canonical[i], `${path}[${i}]`);
+      if (mismatch !== null) return mismatch;
+    }
+    return null;
+  }
+  if (isObject(canonical)) {
+    if (!isObject(input)) return path || "value";
+    const keys = Object.keys(canonical);
+    for (const key of Object.keys(input)) {
+      if (!Object.hasOwn(canonical, key)) return `${path}.${key}`;
+    }
+    for (const key of keys) {
+      if (!Object.hasOwn(input, key)) return `${path}.${key}`;
+      const mismatch = findMismatch(input[key], canonical[key], `${path}.${key}`);
+      if (mismatch !== null) return mismatch;
+    }
+    return null;
+  }
+  // booleans, null
+  return input === canonical ? null : path || "value";
 }
 
 const HEX_STRING = /^0x([0-9a-fA-F]{2})*$/;
@@ -284,8 +385,7 @@ function versioned(wrapper: Json): {fork: ForkName; data: unknown} {
 
 function parseForkName(version: unknown): ForkName {
   const fork = typeof version === "string" ? version.toLowerCase() : "";
-  if (!Object.hasOwn(ForkSeq, fork))
-    throw new ApiError(400, `Unknown fork version in sign message: ${String(version)}`);
+  if (!Object.hasOwn(ForkSeq, fork)) throw new ApiError(400, `Unknown fork version in sign message: ${show(version)}`);
   return fork as ForkName;
 }
 

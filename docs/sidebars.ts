@@ -27,6 +27,7 @@ const sidebars: SidebarsConfig = {
             "remote-signer/slashing-protection",
             "remote-signer/metrics",
             "remote-signer/kurtosis",
+            "remote-signer/testing",
             "remote-signer/troubleshooting",
           ],
         },

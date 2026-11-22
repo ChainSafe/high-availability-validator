@@ -1,6 +1,6 @@
 # TODO
 
-Remaining work for the remote signer. Updated 2026-11-19. What is built: [09-implementation.md](./09-implementation.md).
+Remaining work for the remote signer. Updated 2026-11-21. What is built: [09-implementation.md](./09-implementation.md).
 
 Open branches: `feat/nitro-native` (no PR yet).
 
@@ -43,7 +43,9 @@ Built without a TEE (09): bundle with `passphrase` release and `file://` source,
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
-| 10 | Run it: lodestar validator client on a kurtosis devnet, then Hoodi | 09, `kurtosis/README.md` | Nothing has signed for a live validator client yet. The Docker image builds; it and the kurtosis entry point have not been run. |
+| 10 | Run it on Hoodi, and for longer | 09, `docs/pages/remote-signer/testing.md` | Done on a kurtosis devnet (2026-11-21), about half an hour per run. Not yet: a public network, other validator clients, TLS and tokens end to end, days of running. |
+| 36 | Performance work for 8,000 keys | `specs/performance-optimization.md` | Measured, nothing applied. First: `bundle create` storing raw keys; keystore thread pool and cache in plaintext mode; file store write path. |
+| 37 | Open audit items | [10-audit.md](./10-audit.md) | Attested query fan-out; per-client connection limits; body limit against Gloas payload envelopes; a wrong host clock is untested |
 | 11 | Networked stores in the application: `postgres`, `s3`, `dynamodb` on `platform.dial` | N-doc §9 | Needed for more than one signer. `Transport` module (`connectTls`, agents, `pg` stream factory) comes with it. |
 | 12 | lodestar validator client flag to send a bearer token | 06 | Until then a lodestar client needs a signer without tokens |
 | 14 | `mock` platform and forwarder | 05 | |

@@ -125,4 +125,10 @@ Everything above the seams (CLI, config, API, `Signer`) is the code that will ru
 - Unit and integration tests in `packages/remote-signer/test`: bundle round trip and tampering, payload validation, every Web3Signer message type lodestar sends, roles, TLS, slashing refusals over HTTP, restart on the file store, CLI flags.
 - The built executable in plaintext mode on Hoodi's config: keys listed, health, metrics, clean exit on `SIGTERM`.
 
-Not verified: a validator client signing through it on a live network; the Docker image and the kurtosis devnet (see `kurtosis/README.md`).
+- A kurtosis devnet (2026-11-21): two signers, 256 keys, lodestar v1.51.0 beacon nodes and validator clients. Every duty signed through the signers, finality reached, and the adversarial and failure-injection runs in `docs/pages/remote-signer/testing.md`.
+- Hardening end-to-end tests: hostile clients, damaged store, crashes under load, one signer per directory.
+- Load: 8,000 keys in one process (`specs/performance-optimization.md`).
+
+Audit findings and their status: [10-audit.md](./10-audit.md).
+
+Not verified: a public network; any validator client other than lodestar; TLS and tokens on a devnet; a wrong host clock; more than about half an hour of continuous running.

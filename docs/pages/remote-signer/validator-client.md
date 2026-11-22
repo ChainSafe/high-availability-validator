@@ -1,6 +1,6 @@
 # Validator client
 
-The signer speaks the Web3Signer API. Only lodestar's validator client is covered by the signer's tests so far: every message type it sends is accepted in the form lodestar sends it. No validator client has yet been run against the signer on a live network.
+The signer speaks the Web3Signer API. Lodestar's validator client (v1.51.0) has been run against it on a private devnet: every attestation, block, aggregate and sync committee duty of 256 validators was signed through two signers, and the chain finalized. No other validator client, and no public network, has been tried yet.
 
 ## Lodestar
 

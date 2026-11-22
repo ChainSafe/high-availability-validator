@@ -213,6 +213,72 @@ describe("parseSignMessage", () => {
     ).toThrow("nested too deeply");
   });
 
+  // Found by fuzzing a live signer: `parseInt("0x88..", 10)` is 0, so a hex string in a number
+  // field decoded to slot 0 and a block header for slot 0 was signed.
+  it.each([
+    ["hex string in a number field", {slot: `0x${"88".repeat(31)}`}, "field slot"],
+    ["short hex string in a number field", {proposer_index: "0x01"}, "field proposer_index"],
+    ["unknown field", {extra: "1"}, "field extra"],
+  ])("refuses a block header with a %s", (_name, override, field) => {
+    const beaconBlock = bodies.BLOCK_V2.body.beacon_block as {version: string; block_header: object};
+    const body = {
+      ...bodies.BLOCK_V2.body,
+      type: "BLOCK_V2",
+      beacon_block: {...beaconBlock, block_header: {...beaconBlock.block_header, ...override}},
+    };
+    expect(() => parseSignMessage(config, body)).toThrow(`${field} is not in canonical form`);
+  });
+
+  it("refuses hex in fork_info numbers and unknown fork_info fields", () => {
+    const fork = forkInfo.fork as object;
+    const hexEpoch = {...bodies.RANDAO_REVEAL.body, fork_info: {...forkInfo, fork: {...fork, epoch: "0x00"}}};
+    expect(() => parseSignMessage(config, {type: "RANDAO_REVEAL", ...hexEpoch})).toThrow("not in canonical form");
+    const extra = {...bodies.RANDAO_REVEAL.body, fork_info: {...forkInfo, fork: {...fork, extra: "0"}}};
+    expect(() => parseSignMessage(config, {type: "RANDAO_REVEAL", ...extra})).toThrow("not in canonical form");
+  });
+
+  it("refuses a number in a bytes field and a decimal that only parses as a prefix", () => {
+    const root = {
+      type: "SYNC_COMMITTEE_MESSAGE",
+      fork_info: forkInfo,
+      sync_committee_message: {beacon_block_root: 7, slot: "0"},
+    };
+    expect(() => parseSignMessage(config, root)).toThrow(ApiError);
+    const epoch = {type: "RANDAO_REVEAL", fork_info: forkInfo, randao_reveal: {epoch: "0x"}};
+    expect(() => parseSignMessage(config, epoch)).toThrow(ApiError);
+  });
+
+  it.each([
+    ["aggregation_slot", "AGGREGATION_SLOT"],
+    ["randao_reveal", "RANDAO_REVEAL"],
+    ["sync_committee_message", "SYNC_COMMITTEE_MESSAGE"],
+    ["deposit", "DEPOSIT"],
+    ["beacon_block", "BLOCK_V2"],
+    ["aggregate_and_proof", "AGGREGATE_AND_PROOF_V2"],
+    ["builder_request_auth", "BUILDER_REQUEST_AUTH"],
+  ] as const)("refuses an unread field next to the ones it reads in %s", (wrapper, type) => {
+    const base = bodies[type].body;
+    const body = {type, ...base, [wrapper]: {...(base[wrapper] as object), extra: "1"}};
+    expect(() => parseSignMessage(config, body)).toThrow(`${wrapper} has an unknown field: extra`);
+  });
+
+  it("refuses unknown fork_info fields and a block given in both forms", () => {
+    const extra = {...bodies.RANDAO_REVEAL.body, fork_info: {...forkInfo, extra: "1"}};
+    expect(() => parseSignMessage(config, {type: "RANDAO_REVEAL", ...extra})).toThrow("fork_info has an unknown field");
+    const beaconBlock = bodies.BLOCK_V2.body.beacon_block as object;
+    const both = {...bodies.BLOCK_V2.body, type: "BLOCK_V2", beacon_block: {...beaconBlock, block: {}}};
+    expect(() => parseSignMessage(config, both)).toThrow("not both");
+  });
+
+  it("never echoes more than a few characters of a client's value", () => {
+    try {
+      parseSignMessage(config, {type: "x".repeat(100_000)});
+      expect.unreachable();
+    } catch (e) {
+      expect((e as Error).message.length).toBeLessThan(200);
+    }
+  });
+
   it("accepts unsigned JSON numbers and uppercase hex", () => {
     const root = `0x${"AB".repeat(32)}`;
     const body = {
