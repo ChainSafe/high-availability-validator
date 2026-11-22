@@ -22,6 +22,10 @@ They hold if all of these hold:
 
 Not assumed (may be malicious): the operator at runtime, the machine outside the TEE, the Nitro forwarder, the network, the load balancer, launch flags, API clients.
 
+Shared EC2 PostgreSQL placement explicitly trusts combined-host administrators for database integrity
+under A5. Split hosts only limit parent compromise when administration is also separated; see
+[11 — AWS deployment](./11-aws-deployment.md).
+
 `--tee none`: A1–A3 are replaced by "the machine and its operator are trusted".
 
 Detail: [01-architecture.md](./01-architecture.md) (trust boundary, threat model).

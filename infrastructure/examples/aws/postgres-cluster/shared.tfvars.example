@@ -1,0 +1,6 @@
+# Selected initial test: three combined hosts. Merge with the protected foundation handoff.
+layout                           = "shared"
+trust_shared_host_administrators = true
+signer_instance_type             = "m6i.xlarge"
+database_volume_gib              = 100
+termination_protection           = true

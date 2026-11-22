@@ -62,6 +62,20 @@ Zero lost signing authorizations under one host/AZ failure is required. Zero mis
 promotion is not promised. Measure detection, fencing, promotion and client reconnection time together.
 Perform maintenance on one failure domain at a time and restore replication before touching another.
 
+## CPU architecture and images
+
+`amd64` and `x86_64` name the same instruction-set architecture. Intel and AMD EC2 CPUs can use the
+same portable x86-64 Linux binaries; do not compile native libraries for instructions only available
+on the build machine. Graviton is ARM, named `arm64` or `aarch64`. It needs matching native addons/BLS
+libraries, Node executable, Linux kernel, AMI and EIF. TypeScript logic and PostgreSQL schema do not
+change. Rebuild and test the complete native image for ARM; changing the measured EIF requires a new
+approved PCR0. Changing CPU vendor while keeping the identical compatible EIF does not itself change
+that image measurement. No x86 emulation is part of the proposed deployment.
+
+Terraform checks the pinned AMI against the instance architecture and verifies Nitro capacity. EIF
+compatibility and actual CPU topology remain image/runtime acceptance checks. Retain the existing x86
+path for the first shared-host run; ARM remains an instance/image option.
+
 ## Database operation
 
 - Patroni manages PostgreSQL promotion and synchronous membership. Initial target:
@@ -151,9 +165,9 @@ key-release changes and backups must be exercised before live keys.
 
 | Question | Options | Starting recommendation/status |
 | --- | --- | --- |
-| First test layout? | Shared three hosts / split six hosts / existing managed RDS | Shared for the proposed three-host test; confirmation pending |
-| Trust combined-host administrators for state integrity? | Accept A5 for shared hosts / disable shared mode pending stronger protection | Explicit acceptance required to select shared mode |
-| CPU architecture? | Existing x86 `m6i.xlarge` / validated ARM `m7g.xlarge` | Keep x86 AMI path initially; confirmation pending |
+| First test layout? | Shared three hosts / split six hosts / existing managed RDS | Confirmed: shared, three hosts |
+| Trust combined-host administrators for state integrity? | Accept A5 for shared hosts / disable shared mode pending stronger protection | Confirmed: trust shared-host administrators for basic testing; stronger isolation deferred |
+| CPU architecture? | Existing x86 `m6i.xlarge` / validated ARM `m7g.xlarge` | Initial default: x86 m6i.xlarge; retain existing build path |
 | Deployment identifiers? | Existing foundation handoff / new region-account-VPC | Supply actual region, account, three AZs, protected roles, approved AMIs and encryption keys before apply |
 | Initial routing? | Client-side failover / multi-AZ TCP passthrough LB | Client-side for initial host validation; qualify client support |
 | Retention and recovery objective? | Explicit backup/WAL/history retention and measured RTO | Choose before runtime bootstrap; no zero-interruption claim |

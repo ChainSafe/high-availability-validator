@@ -142,7 +142,7 @@ module "history_s3" {
   tags        = local.tags
 }
 module "postgres" {
-  count          = local.uses_postgres ? 1 : 0
+  count          = local.uses_postgres && var.postgres_hosting == "rds" ? 1 : 0
   source         = "../../../slashing-protection/shared-store/aws/postgres"
   name           = "${var.name}-stores"
   vpc_id         = module.network.vpc_id
@@ -151,6 +151,12 @@ module "postgres" {
   engine_version = var.postgres_engine_version
   kms_key_arn    = module.storage_keys["postgres"].key_arn
   tags           = local.tags
+}
+module "database_identity" {
+  count  = var.postgres_hosting == "ec2" ? 1 : 0
+  source = "../../../iam/aws/host"
+  name   = "${var.name}-database"
+  tags   = local.tags
 }
 module "store_identity" {
   count                       = var.mode == "nitro" && length(local.store_policies) > 0 ? 1 : 0

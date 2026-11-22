@@ -15,9 +15,9 @@ infrastructure/
   secret-storage/aws/{secrets-manager,ssm}/
   kms/aws/{bundle,storage}/
   iam/aws/{operators,publisher,deployment,host,store}/
-  host/aws/ec2/
+  host/aws/{ec2,postgres-cluster}/
   network/aws/vpc/
-  examples/aws/{bootstrap,foundation,hosts}/
+  examples/aws/{bootstrap,foundation,hosts,postgres-cluster}/
 ```
 
 Both stores support S3, DynamoDB and PostgreSQL. They can select different backends. If both select PostgreSQL, the example provisions one database with separate logical tables. Never allow multiple independent authoritative slashing stores for the same active validator set.
@@ -29,7 +29,8 @@ The security design targets a TEE high-security environment (HSE), initially AWS
 Keep managed RDS, split EC2 signer/database hosts and shared EC2 signer/database hosts available as
 separate deployment choices. The [AWS deployment specification](../specs/remote-signer/11-aws-deployment.md)
 defines the failure matrix, operational choices, enclave restart behavior and pending decisions.
-Shared hosts explicitly trust parent administrators for database integrity and therefore do not satisfy
+The initial basic test selects shared placement on three hosts and accepts trusted host administration.
+Stronger administrator isolation is deferred. Shared hosts explicitly trust parent administrators for database integrity and therefore do not satisfy
 the stronger HSE operator-compromise objective above. Split hosts only improve that boundary if
 database administration and access remain separate. Neither option protects against an administrator
 who controls both tiers.
@@ -50,6 +51,10 @@ The publisher is also the offline key custodian as a person, but its online AWS 
 | Backup creation and service availability | None | Scoped DynamoDB backup operations and RDS restart/start/stop | Maintain authoritative continuity |
 | Backup restore, store replacement, safety configuration | Offline authenticated authorization required by target design | Execute only a validated migration/recovery procedure | Verify freshness/continuity and fence old writers |
 | Protected IAM, KMS policy, broker trust | None | None | Not an application maintenance operation |
+
+In shared EC2 mode, the database integrity trust exception above takes precedence over the no-data-write
+objective in this table: local root can bypass SQL permissions without obtaining enclave credentials.
+The initial shared-host test accepts this limitation; IAM restrictions alone do not remove it.
 
 Secrets Manager CRUD refers to ciphertext versions inside pre-provisioned containers; container policy/KMS-key changes and arbitrary new secret namespaces are not publisher permissions. SSM allows creation/recreation at the exact pre-authorized parameter names. Deleting a secret can stop startup and is an accepted availability risk. The example provides no human store-write or database-login grants. Read-only does not mean every user must be granted a read credential.
 

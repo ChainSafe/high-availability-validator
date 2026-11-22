@@ -6,7 +6,8 @@ Read [the design](../../infrastructure.md) before using this scaffold. All input
 | --- | --- | --- |
 | `bootstrap/` | Existing protected identity provisioner | Separate publisher and DevOps role trust; no blanket administrator grant |
 | `foundation/` | Existing protected foundation provisioner | New VPC, stores, separate secret objects/release keys, runtime roles, operator permissions |
-| `hosts/` | DevOps | One private EC2 host per configured subnet |
+| `hosts/` | DevOps | One private EC2 host per configured subnet for managed/external stores |
+| [`postgres-cluster/`](postgres-cluster/README.md) | Protected database provisioner | Three shared hosts or six split hosts, with separate persistent database/etcd volumes |
 
 Bootstrap is optional when your organization already supplies distinct operator roles. The foundation provisioner must be different from both everyday roles. Never make the publisher a foundation administrator. Protect bootstrap/foundation state and all policy/trust-changing capability outside the operator roles.
 
@@ -16,7 +17,7 @@ Replace the placeholders in `.tfvars.example`, including account, federation ide
 
 `mode = "nitro"` creates sealed RSA release-key policies. **If applied, these policies cannot later be edited.** There is no approval at creation: the publisher sets `ApprovedImageSha384` after independently verifying a release. A different policy/principal set requires new keys and offline resealing. `mode = "trusted-host"` grants ordinary IAM release to the host and does not seal the provisioner's policy access. Treat modes as separate deployments, not a switch for existing live keys.
 
-Select `slashing_backend` and `history_backend` independently from `dynamodb`, `s3` and `postgres`. If either selects PostgreSQL, pin `postgres_engine_version`; both can share one RDS instance. Provisioning an empty replacement is not a safe store migration.
+Select `slashing_backend` and `history_backend` independently from `dynamodb`, `s3` and `postgres`. If either selects PostgreSQL, pin `postgres_engine_version`; both can share one RDS instance by default. Set `postgres_hosting = "ec2"` and supply three AZs (plus a pinned database AMI for split mode) to export `postgres_cluster_tfvars` instead. The selected initial EC2 test uses `postgres-cluster/shared.tfvars.example`; split placement stays available. Provisioning an empty replacement is not a safe store migration.
 
 `secret_locations` defaults to validator keys, safety configuration and store credentials in Secrets Manager, with TLS and API authorization in advanced SSM SecureString parameters. Each object has a separate inner RSA release key. Add key-group entries or move large objects to Secrets Manager as needed. SSM starts with an invalid non-secret bootstrap marker; a publisher must supply an envelope before loading succeeds.
 

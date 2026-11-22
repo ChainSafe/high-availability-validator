@@ -1,6 +1,6 @@
 output "deployment_tfvars" {
   description = "Non-secret handoff to the hosts root. Export this output, not the foundation state."
-  value = {
+  value = var.postgres_hosting == "ec2" ? null : {
     deployment = {
       name                  = var.name
       account_id            = var.account_id
@@ -12,6 +12,30 @@ output "deployment_tfvars" {
       security_group_ids    = [module.network.host_security_group_id]
       instance_profile_name = module.host_identity.instance_profile_name
       ebs_kms_key_arn       = module.storage_keys["host-disk"].key_arn
+    }
+  }
+}
+output "postgres_cluster_tfvars" {
+  description = "Protected handoff to postgres-cluster, used instead of hosts for EC2 PostgreSQL. Contains no secret values."
+  value = var.postgres_hosting != "ec2" ? null : {
+    deployment = {
+      name                 = var.name
+      region               = var.region
+      account_id           = var.account_id
+      provisioner_role_arn = var.provisioner_role_arn
+      vpc_id               = module.network.vpc_id
+      nodes = { for name, subnet in var.subnets : name => {
+        subnet_id         = module.network.private_subnet_ids[name]
+        availability_zone = subnet.availability_zone
+      } }
+      signer_ami_id                  = sort(tolist(var.approved_ami_ids))[0]
+      postgres_engine_version        = var.postgres_engine_version
+      database_ami_id                = var.database_ami_id
+      signer_security_group_ids      = [module.network.host_security_group_id]
+      signer_instance_profile_name   = module.host_identity.instance_profile_name
+      database_instance_profile_name = module.database_identity[0].instance_profile_name
+      host_disk_kms_key_arn          = module.storage_keys["host-disk"].key_arn
+      database_kms_key_arn           = module.storage_keys["postgres"].key_arn
     }
   }
 }
@@ -37,6 +61,7 @@ output "stores" {
       bucket = try(module.history_s3[0].bucket_name, null)
     }
     postgres               = try(module.postgres[0].connection, null)
+    postgres_hosting       = local.uses_postgres ? var.postgres_hosting : null
     enclave_store_role_arn = try(module.store_identity[0].role_arn, null)
   }
 }

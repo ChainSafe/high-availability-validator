@@ -1,0 +1,7 @@
+# Alternative: three signer parents and three separately administered database hosts.
+layout                           = "split"
+trust_shared_host_administrators = false
+signer_instance_type             = "m6i.xlarge"
+database_instance_type           = "m6i.large"
+database_volume_gib              = 100
+termination_protection           = true

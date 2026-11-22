@@ -253,3 +253,31 @@ run "no_shared_operator_role" {
   }
   expect_failures = [var.publisher_role_arn]
 }
+
+run "ec2_postgres_handoff_without_rds" {
+  command = plan
+  variables {
+    slashing_backend = "postgres"
+    history_backend  = "postgres"
+    postgres_hosting = "ec2"
+    database_ami_id  = "ami-0123456789abcdef1"
+    subnets = {
+      a = { availability_zone = "us-east-1a", private_cidr = "10.20.1.0/24", public_cidr = "10.20.101.0/24" }
+      b = { availability_zone = "us-east-1b", private_cidr = "10.20.2.0/24", public_cidr = "10.20.102.0/24" }
+      c = { availability_zone = "us-east-1c", private_cidr = "10.20.3.0/24", public_cidr = "10.20.103.0/24" }
+    }
+  }
+  assert {
+    condition     = length(module.postgres) == 0 && length(module.database_identity) == 1 && output.deployment_tfvars == null && length(output.postgres_cluster_tfvars.deployment.nodes) == 3
+    error_message = "EC2 hosting must export the three-node protected handoff instead of RDS or disposable signer-only hosts."
+  }
+}
+run "ec2_rejects_two_zones" {
+  command = plan
+  variables {
+    slashing_backend = "postgres"
+    postgres_hosting = "ec2"
+    database_ami_id  = "ami-0123456789abcdef1"
+  }
+  expect_failures = [var.postgres_hosting]
+}

@@ -45,6 +45,28 @@ variable "postgres_engine_version" {
     error_message = "Set postgres_engine_version to an explicit major.minor version."
   }
 }
+variable "postgres_hosting" {
+  description = "Retain managed RDS or provision a handoff for a separate EC2 PostgreSQL cluster root. Never use this to migrate live keys."
+  type        = string
+  default     = "rds"
+  validation {
+    condition     = contains(["rds", "ec2"], var.postgres_hosting)
+    error_message = "Choose rds or ec2 PostgreSQL hosting."
+  }
+  validation {
+    condition     = var.postgres_hosting != "ec2" || ((var.slashing_backend == "postgres" || var.history_backend == "postgres") && var.mode == "nitro" && length(var.subnets) == 3 && length(distinct([for subnet in var.subnets : subnet.availability_zone])) == 3)
+    error_message = "EC2 PostgreSQL requires a PostgreSQL store, Nitro mode, and exactly three distinct availability zones."
+  }
+}
+variable "database_ami_id" {
+  description = "Pinned PostgreSQL/Patroni/etcd AMI for split EC2 hosts; shared mode uses the approved signer AMI with those prerequisites."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.database_ami_id == null || can(regex("^ami-[0-9a-f]+$", var.database_ami_id))
+    error_message = "A supplied database AMI must be a pinned AMI ID; split placement requires it."
+  }
+}
 variable "vpc_cidr" {
   type    = string
   default = "10.20.0.0/16"
