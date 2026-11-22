@@ -166,10 +166,11 @@ without an audit entry. Rolling back authoritative state then removes the remain
 PostgreSQL can expose a locally committed transaction while synchronous replication acknowledgment is
 pending. If that wait is cancelled, visible changes can still be lost during failover. [Patroni]
 
-The current `allow, no write` path could let a second signer read such a reservation and sign before it is
-durable on the required replicas. This is an application-level consequence of the documented behavior.
-Require durable authorization on identical re-signs as well as new writes. A successful `SELECT` alone
-does not establish it.
+The PostgreSQL adapter now durably reasserts existing records before returning them from `get`, and
+rejects server warnings during commit. Thus the generic `allow, no write` path cannot authorize an
+identical re-sign from a plain local SELECT. See [the backend contract](./03-slashing-store.md#postgresql-durability-boundary).
+This closes the local visibility/cancellation gap under the configured synchronous replication policy;
+correct failover, fencing and honest database administration remain required.
 
 ### Time and key release
 

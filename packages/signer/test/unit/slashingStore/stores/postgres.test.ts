@@ -1,7 +1,7 @@
 import pg from "pg";
-import {beforeEach, describe, expect, it} from "vitest";
+import {beforeEach, describe, expect, it, vi} from "vitest";
 import {
-  PgQueryable,
+  PgPool,
   PostgresSlashingStore,
   postgresSlashingSchemaSql,
 } from "../../../../src/slashingStore/stores/postgres.js";
@@ -19,8 +19,8 @@ describe("slashingStore / stores / PostgresSlashingStore", () => {
   describeSlashingStore("postgres", () => new PostgresSlashingStore({db}));
 
   it("a pg Pool satisfies the connection interface", () => {
-    const pool: PgQueryable = new pg.Pool({max: 0});
-    expect(typeof pool.query).toBe("function");
+    const pool: PgPool = new pg.Pool({max: 0});
+    expect(typeof pool.connect).toBe("function");
   });
 
   it("serverTimeMs is the server's clock_timestamp(), for a hit and for a miss", async () => {
@@ -29,14 +29,55 @@ describe("slashingStore / stores / PostgresSlashingStore", () => {
     expect((await store.get("meta")).serverTimeMs).toBe(db.nowMs);
     await store.put("meta", utf8("one"), null);
     expect((await store.get("meta")).serverTimeMs).toBe(db.nowMs);
-    expect(db.statements[0].text).toContain("clock_timestamp()");
-    expect(db.statements[0].text).not.toContain("now()");
+    expect(db.statements.find(({text}) => text.startsWith("WITH r AS"))?.text).toContain("clock_timestamp()");
+    expect(db.statements.find(({text}) => text.startsWith("WITH r AS"))?.text).not.toContain("now()");
   });
 
   it("refuses a standby server", async () => {
     const store = new PostgresSlashingStore({db});
     db.inRecovery = true;
     await expect(store.get("meta")).rejects.toThrow(/standby/);
+  });
+
+  it("does not release a matching record before its durability commit completes", async () => {
+    const store = new PostgresSlashingStore({db});
+    await store.put("meta", utf8("one"), null);
+    let finish!: () => void;
+    db.commitHook = () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    let settled = false;
+    const read = store.get("meta").then((result) => {
+      settled = true;
+      return result;
+    });
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    expect(settled).toBe(false);
+    finish();
+    expect((await read).record?.version).toBe("1");
+  });
+
+  it.each(["get", "put"] as const)(
+    "refuses %s when COMMIT succeeds with a replication cancellation warning",
+    async (operation) => {
+      const store = new PostgresSlashingStore({db});
+      await store.put("meta", utf8("one"), null);
+      db.commitHook = async (session) => {
+        session.emit("notice", {message: "replication wait cancelled"});
+      };
+      const result = operation === "get" ? store.get("meta") : store.put("meta", utf8("two"), "1");
+      await expect(result).rejects.toThrow(/durability warning/);
+      expect(db.releases.at(-1)).toBeInstanceOf(Error);
+    }
+  );
+
+  it.each(["standbyNames", "fsync", "fullPageWrites"] as const)("refuses unsafe %s configuration", async (setting) => {
+    const store = new PostgresSlashingStore({db});
+    db[setting] = setting === "standbyNames" ? "" : "off";
+    await expect(store.get("meta")).rejects.toThrow(/durable synchronous replication/);
+    expect(db.records.size).toBe(0);
+    expect(db.releases.at(-1)).toBeInstanceOf(Error);
   });
 
   it("versions count up from 1", async () => {

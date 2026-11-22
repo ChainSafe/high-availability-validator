@@ -69,4 +69,10 @@ One entry point per backend and store, so an application loads only what it uses
 | `file`     | `FileSlashingStore`                                  | `FileHistoryStore`                                 | `dir` (dev, single signer)                                         |
 | `s3`       | `S3SlashingStore`                                    | `S3HistoryStore`                                   | `S3Client`, `bucket`, optional `prefix`                            |
 | `dynamodb` | `DynamoDbSlashingStore`, `DYNAMODB_TABLE_SCHEMA`     | `DynamoDbHistoryStore`, `DYNAMODB_TABLE_SCHEMA`    | `DynamoDBClient`, `tableName`                                      |
-| `postgres` | `PostgresSlashingStore`, `postgresSlashingSchemaSql` | `PostgresHistoryStore`, `postgresHistorySchemaSql` | any `{query(text, values)}` (e.g. a `pg` `Pool`), optional `table` |
+| `postgres` | `PostgresSlashingStore`, `postgresSlashingSchemaSql` | `PostgresHistoryStore`, `postgresHistorySchemaSql` | `pg.Pool` for slashing; `{query(text, values)}` for history; optional `table` |
+
+PostgreSQL slashing reads and writes require native synchronous replication and a pool exposing
+checked-out sessions with notice/error events. Existing-record reads reassert the row and wait for
+durable commit before returning. Cancelled replication warnings fail the operation. See
+[the durability contract](../../specs/remote-signer/03-slashing-store.md#postgresql-durability-boundary);
+managed storage replication needs separate qualification.

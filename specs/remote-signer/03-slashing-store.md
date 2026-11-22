@@ -47,7 +47,9 @@ interface ISlashingStore {
 Backend requirements:
 
 - `put` is linearizable per key.
-- `get` reflects every acknowledged `put`.
+- `get` reflects every acknowledged `put`. Every returned record must also be durable under the
+  configured failover policy, including records whose original writer never received acknowledgment.
+  Identical re-signs can authorize a signature from this read alone.
 - `serverTimeMs` comes from the backend over the signer-terminated TLS session, never from flags or the forwarder.
 - Construction, connection, credentials and shutdown belong to the application. In a TEE the remote signer builds the backend on a transport from `platform.dial` (05).
 
@@ -59,7 +61,7 @@ Backend requirements:
 | `file` | Read file | Lock file + temp file + rename | SHA-256 of the value | Local clock | Dev, single signer, `--tee none` only |
 | `s3` | `GetObject` | `PutObject` + `If-None-Match: *` / `If-Match: <etag>` | ETag | `Date` header | One general purpose bucket, one region |
 | `dynamodb` | `GetItem`, `ConsistentRead` | `PutItem` + `attribute_not_exists(pk)` / `v = :expected` | Counter attribute `v` | `Date` header | No multi-writer global tables. Item ≤ 400 KB. |
-| `postgres` | One `SELECT`: `clock_timestamp()`, `pg_is_in_recovery()`, record | `INSERT ... ON CONFLICT DO NOTHING` / `UPDATE ... WHERE version = $n` | Counter column | `clock_timestamp()` | Primary only: a standby is refused |
+| `postgres` | Reassert row in a synchronous transaction; return record and `clock_timestamp()` after commit | `INSERT ... ON CONFLICT DO NOTHING` / `UPDATE ... WHERE version = $n` | Counter column | `clock_timestamp()` | Primary only: a standby is refused |
 
 Per backend:
 
@@ -69,13 +71,39 @@ Per backend:
 | `file` | One file per key; the file content is the value. Lock file holds the owner pid; a lock whose owner no longer exists is removed. |
 | `s3` | One object per key, optional key prefix. `put` → null on `412`, on `409`, and on `NoSuchKey` for `If-Match`. `get` → absent only on `NoSuchKey` (a missing bucket is an error). |
 | `dynamodb` | Table key schema `pk` (HASH, S) + `sk` (RANGE, S). Record item: `pk` = key, `sk` = `record`, `d` = value (B), `v` = version (N). `put` → null on `ConditionalCheckFailedException`. |
-| `postgres` | Table `slashing_records(key text COLLATE "C" PRIMARY KEY, value bytea, version bigint)`. Single statements, autocommit, Read Committed. No driver import: any object with `query(text, values)`. |
+| `postgres` | Table `slashing_records(key text COLLATE "C" PRIMARY KEY, value bytea, version bigint)`. Read Committed transactions on an exclusively checked-out pool connection. No driver import: `PgPool`/`PgSession` include query, notice/error events and release. History still accepts `PgQueryable`. |
+
+### PostgreSQL durability boundary
+
+The adapter requires native synchronous replication: non-empty `synchronous_standby_names`, `fsync=on`
+and `full_page_writes=on`. Each operation checks out a dedicated session, starts a Read Committed
+transaction and sets `synchronous_commit=on` and `client_min_messages=warning` locally. Results are
+withheld until COMMIT finishes without a server notice or connection error. Any ambiguous session is
+destroyed. Cancellation of a replication wait can produce a WARNING and a successful COMMIT response;
+treating only rejected queries as failures is insufficient.
+
+For an existing record, `get` executes `UPDATE ... SET value = value ... RETURNING value, version`.
+This emits WAL and waits for synchronous commit without changing the logical record or version. It
+makes a visible but not replicated reservation durable before the generic identical-retry path can
+sign. Absent reads do not authorize signing; a following create must itself commit durably. Row locking
+and Read Committed rechecks preserve concurrent CAS semantics. This adds writes to reads and must be
+included in capacity planning; the slashing role already needs UPDATE permission.
+
+Database administration must preserve synchronous replication, safe promotion and fencing. A count of
+connected replicas is not a substitute. The adapter cannot protect against an administrator disabling
+replication after the configuration check. Managed services using storage-level replication rather than
+PostgreSQL synchronous standbys need separate qualification; an empty standby setting is rejected,
+including on an otherwise Multi-AZ service. No silent local-durability override is provided.
+
+Regression coverage includes unit tests and the opt-in real-server cancellation test in
+`packages/signer/test/e2e/postgresDurability.test.ts`. Multi-host promotion remains part of the AWS
+acceptance run in [11](./11-aws-deployment.md).
 
 `file` and `s3` versions are derived from the value. That is sound because record contents never repeat: every write adds an entry or raises `lowerBound`.
 
 `now()` is not used for `postgres`: it is the transaction start time, not the current instant.
 
-Unit tests run every backend against the same contract suite. `s3` and `dynamodb` run the real SDK against an in-memory service at the HTTP layer; `postgres` runs against a stand-in that does not parse SQL. Not yet run against real services.
+Unit tests run every backend against the same contract suite. `s3` and `dynamodb` run the real SDK against an in-memory service at the HTTP layer; `postgres` contract tests use a stand-in that does not parse SQL. The opt-in PostgreSQL cancellation regression also runs against a real server; cloud services and multi-host failover remain unverified.
 
 v1 order: `memory`, `file`, then one cloud backend (TBD), then the rest.
 

@@ -17,7 +17,8 @@ export interface StoreRead {
  * Authoritative slashing protection store. Versioned key-value with compare-and-swap.
  */
 export interface ISlashingStore {
-  /** Strongly consistent read */
+  /** Strongly consistent read. Returned records must survive the configured failover policy, even
+   * if their original writer never received acknowledgment: identical retries can sign from a read. */
   get(key: string): Promise<StoreRead>;
   /**
    * Atomic conditional write.

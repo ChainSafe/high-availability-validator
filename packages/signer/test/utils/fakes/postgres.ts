@@ -1,11 +1,12 @@
-import {PgQueryable} from "../../../src/util/postgres.js";
+import {EventEmitter} from "node:events";
+import {PgPool, PgQueryable, PgSession} from "../../../src/util/postgres.js";
 
 /**
  * In-memory stand-in for a Postgres connection. It recognises the statements the stores send by
  * their shape and applies the documented semantics (create-only insert, versioned update, byte-ordered
  * names). It does not parse SQL: it cannot tell whether a statement is valid Postgres.
  */
-export class FakePg implements PgQueryable {
+export class FakePg implements PgQueryable, PgPool {
   readonly records = new Map<string, {value: Buffer; version: bigint}>();
   readonly history = new Map<string, Buffer>();
   /** Unix ms returned as `clock_timestamp()` */
@@ -17,6 +18,26 @@ export class FakePg implements PgQueryable {
   /** When set, the next query rejects with this error, then clears */
   failNext: Error | null = null;
 
+  standbyNames = "ANY 1 (standby_a, standby_b)";
+  fsync = "on";
+  fullPageWrites = "on";
+  commitHook: ((session: EventEmitter) => Promise<void>) | null = null;
+  readonly releases: (Error | undefined)[] = [];
+
+  async connect(): Promise<PgSession> {
+    const session = new EventEmitter();
+    return Object.assign(session, {
+      query: async (text: string, values?: unknown[]) => {
+        const result = await this.query(text, values);
+        if (text === "COMMIT") await this.commitHook?.(session);
+        return result;
+      },
+      release: (error?: Error) => {
+        this.releases.push(error);
+      },
+    });
+  }
+
   async query(text: string, values: unknown[] = []): Promise<{rows: any[]}> {
     this.statements.push({text, values});
     if (this.failNext !== null) {
@@ -26,7 +47,23 @@ export class FakePg implements PgQueryable {
     }
     const sql = text.replace(/\s+/g, " ").trim();
 
-    if (sql.startsWith("SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS now_ms")) {
+    if (sql === "BEGIN ISOLATION LEVEL READ COMMITTED" || sql === "COMMIT") return {rows: []};
+    if (sql.startsWith("SELECT set_config")) {
+      return {
+        rows: [
+          {
+            synchronous_commit: "on",
+            standby_names: this.standbyNames,
+            fsync: this.fsync,
+            full_page_writes: this.fullPageWrites,
+          },
+        ],
+      };
+    }
+    if (
+      sql.startsWith("WITH r AS (UPDATE") ||
+      sql.startsWith("SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS now_ms")
+    ) {
       const record = this.records.get(values[0] as string);
       return {
         rows: [
