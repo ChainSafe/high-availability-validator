@@ -282,7 +282,7 @@ Node cannot issue the ioctl. Options:
 | A. `snp` module in our native addon (`open`, one ioctl, return 1184 bytes) | ~100 lines of Zig | Same pattern as the `nsm` module |
 | B. Microsoft's SKR sidecar container | A second container, a Go HTTP server on `http://localhost:<port>` (default 8080; gRPC 50000) with `attest/raw`, `attest/maa`, `key/release`, unauthenticated | [Z21]. See [Sidecar or in-process](#sidecar-or-in-process). |
 
-Recommended: A. Consequence: `@lodestar/native-nitro` is no longer Nitro-only. Rename or split (TODO D-f).
+Recommended: A. Consequence: `@lodestar/native-nitro` is no longer Nitro-only. Rename or split (Z-e; D-f keeps the current package for now).
 
 ## Key release (`azure-skr`)
 
@@ -562,7 +562,7 @@ Not edited. Required if Azure is built:
 | 06 `--tee` | `none` \| `mock` \| `nitro` | Add `azure`. On Azure `LaunchConfig` comes from one environment variable, not argv (already in TODO). |
 | 06 Boot step 1–2 | — | Add the lock check before release. |
 | 08 | Row "Azure confidential containers (ACI)" | No change; still undocumented by Microsoft. |
-| Addon | `@lodestar/native-nitro` | Gains an `snp` module, or a second package (D-f). |
+| Addon | `@lodestar/native-nitro` | Gains an `snp` module, or a second package (Z-e). |
 
 Corrections to other documents: see the report that accompanies this file (image research line 186 / O12; image research §3 policy).
 
@@ -574,7 +574,7 @@ Corrections to other documents: see the report that accompanies this file (image
 | Z-b | Vault key type | RSA-HSM (A, recommended) or oct-HSM (B) |
 | Z-c | Immutable release policy | Required for mainnet (recommended), accepting new key + new bundles per release; or mutable |
 | Z-d | SNP report access | Addon module (recommended) or Microsoft sidecar |
-| Z-e | Addon naming | Rename `@lodestar/native-nitro`, or a separate package (extends D-f) |
+| Z-e | Addon naming | Rename `@lodestar/native-nitro`, or a separate package. D-f (2026-11-22): the package stays as built for now. |
 | Z-f | Stdio in the policy | Enabled (logs readable, recommended) or disabled |
 | Z-g | Network exposure | Public IP, or virtual network + NAT gateway + load balancer (depends on O6) |
 | Z-h | Bundle source on Azure | Blob Storage with managed identity, or plain HTTPS |

@@ -101,7 +101,7 @@ Selected by bundle header `keyRelease.type` + platform:
 
 Any other combination: refuse to start. The KMS key policy, not the signer, is what enforces attestation.
 
-Cloud API credentials (KMS, secret source): from the instance metadata service through `platform.dial`. Not secret from the operator; useless without the attestation. Store credentials are different: bundle only (D4).
+Cloud API credentials (KMS, secret source): on Nitro the forwarder reads the instance-role credentials and passes them in `LaunchConfig.credentials` (05a, 06); the signer gives them to each client explicitly. Default credential chains and metadata clients are never used. Not secret from the operator; useless without the attestation. Store credentials are different: bundle only (D4), static keys for now (Q8).
 
 ### `passphrase`
 
@@ -128,11 +128,18 @@ KMS key policy (operator-managed, required):
   "Principal": {"AWS": "<instance role>"},
   "Action": "kms:Decrypt",
   "Resource": "*",
-  "Condition": {"StringEqualsIgnoreCase": {"kms:RecipientAttestation:ImageSha384": "<PCR0 of released EIF>"}}
+  "Condition": {
+    "StringEqualsIgnoreCase": {
+      "kms:RecipientAttestation:ImageSha384": "<PCR0 of released EIF>",
+      "kms:RecipientAttestation:PCR1": "<PCR1>",
+      "kms:RecipientAttestation:PCR2": "<PCR2>",
+      "kms:RecipientAttestation:PCR3": "<PCR3: parent instance role>"
+    }
+  }
 }
 ```
 
-No other principal may have `kms:Decrypt`.
+PCR0–2 identify the image, PCR3 the parent's IAM role (05a). No other principal may have `kms:Decrypt`.
 
 ## Memory handling
 
