@@ -84,6 +84,10 @@ graph LR
   S3 --> DB
 ```
 
+For AWS PostgreSQL placement, explicit administrator trust and the required failure behavior, see
+[11 — AWS deployment](./11-aws-deployment.md). Separate hosts establish a security boundary only when
+administrative access is also separated; shared parents are trusted for database integrity.
+
 ## Boot flow
 
 Steps marked _Nitro_ exist only there; elsewhere the signer process is started directly and connects directly.

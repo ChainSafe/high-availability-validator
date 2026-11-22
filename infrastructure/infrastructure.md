@@ -24,6 +24,16 @@ Both stores support S3, DynamoDB and PostgreSQL. They can select different backe
 
 The security design targets a TEE high-security environment (HSE), initially AWS Nitro Enclaves. Compromise of either everyday operator identity should permit at most disruption, not plaintext key recovery or slashing through unsafe history/configuration. Missing duties and denial of service are lower priority than secret theft and slashable signatures. Trusted-host mode receives best-effort isolation, but an operator controlling that host can use its credentials and memory; it does not meet the HSE objective.
 
+## PostgreSQL placement options
+
+Keep managed RDS, split EC2 signer/database hosts and shared EC2 signer/database hosts available as
+separate deployment choices. The [AWS deployment specification](../specs/remote-signer/11-aws-deployment.md)
+defines the failure matrix, operational choices, enclave restart behavior and pending decisions.
+Shared hosts explicitly trust parent administrators for database integrity and therefore do not satisfy
+the stronger HSE operator-compromise objective above. Split hosts only improve that boundary if
+database administration and access remain separate. Neither option protects against an administrator
+who controls both tiers.
+
 ## Identities and CRUD authority
 
 The two everyday identities are **secrets publisher** and **DevOps**. These are different tasks, not two approvals of the same task. The publisher authorizes a release; DevOps deploys it. Neither may edit the protected IAM/KMS policies, role trust, or grant itself additional roles.
