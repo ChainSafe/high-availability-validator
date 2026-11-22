@@ -8,7 +8,7 @@ import {resolveKeys} from "../keys.js";
 import {Metrics, createMetrics, instrumentHistoryStore, instrumentSlashingStore} from "../metrics/metrics.js";
 import {createMetricsServer} from "../metrics/server.js";
 import {resolveNetwork} from "../network.js";
-import {TeePlatform} from "../platform/interface.js";
+import {TeePlatform, isHostTrusted} from "../platform/interface.js";
 import {NonePlatform} from "../platform/none.js";
 import {Served, isLoopback, serve} from "../platform/serve.js";
 import {getVersion} from "../util/version.js";
@@ -40,9 +40,10 @@ export interface SignerNodeOptions {
   onFatal?: (reason: string) => void;
 }
 
+/** Platforms behind a forwarder are created by the `enclave` entry point and passed in */
 export function createPlatform(tee: string): TeePlatform {
   if (tee === "none") return new NonePlatform();
-  throw new Error(`--tee ${tee} is not available yet`);
+  throw new Error(`--tee ${tee} runs behind a forwarder: start it with the enclave entry point`);
 }
 
 /**
@@ -107,8 +108,8 @@ export class SignerNode {
       await initSlashingStore(stores.slashing, network.genesisValidatorsRoot);
       slashingStore = instrumentSlashingStore(stores.slashing, metrics);
 
-      // 08: the host is trusted without a TEE. Any TEE needs a QuorumClock, which is not built yet.
-      if (launch.tee !== "none") throw new Error(`No clock is available for --tee ${launch.tee}`);
+      // 08: a trusted host's clock is trusted. A TEE needs a QuorumClock, which is not built yet.
+      if (!isHostTrusted(launch.tee)) throw new Error(`No clock is available for --tee ${launch.tee}`);
       const clock = new SystemClock();
 
       signer = await Signer.init({

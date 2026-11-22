@@ -162,7 +162,11 @@ As 05, unchanged:
 | API port (default 9000) | Forwarder connects per inbound TCP connection |
 | Metrics port (default 8008) | Same |
 
-Launch, watch and stop: 05 "Forwarder launch". The forwarder must stay alive: it is the enclave's only network path, and if the process holding the enclave exits the enclave ends [A12].
+Launch, watch and stop: 05 "Forwarder launch". The forwarder must stay alive: it is the enclave's only network path.
+
+- `nitro-cli run-enclave` returns at once; a separate process holds the enclave (`ProcessID`: "the process holding the enclave's resources" [A6]). The forwarder's death therefore does not end the enclave through the driver [A12].
+- The signer ends it instead: when its `LOG_PORT` stream closes it exits (05 "Liveness"), and `init` reboots when the command exits [A11].
+- `run-enclave` prints progress lines, then one JSON object with `EnclaveID` [A6]. `describe-enclaves` prints a JSON array with `State` `RUNNING` or `TERMINATING` [A23].
 
 ### Packaging on the parent
 
@@ -361,7 +365,7 @@ Restart: the supervisor restarts the forwarder, which launches a new enclave; it
 | --- | --- |
 | Wrong or modified EIF | PCRs differ → KMS denies → signer exits 1 |
 | Debug mode | PCRs zero → KMS denies |
-| Forwarder dies | Enclave ends [A12] |
+| Forwarder dies | The signer sees `LOG_PORT` close and exits; `init` reboots; the enclave ends |
 | Enclave exits | Forwarder sees it in `describe-enclaves`, exits 1 (05) |
 | Forwarder tampers with traffic | TLS failure; denial of service only |
 | Forwarder sends a different `LaunchConfig` | Different bundle URIs or ports. A bundle only decrypts with a key the caller's policy releases (04). |
@@ -440,6 +444,7 @@ Fetched 2026-11-18.
 | A19 | Linux `drivers/misc/nsm.c` and `drivers/misc/Kconfig` at v6.12; `nsm.c` present at v6.8, absent at v6.7. Fetched 2026-11-22. |
 | A20 | aws/aws-nitro-enclaves-sdk-bootstrap @ `f718dea60a9d` `kernel/{kernel.nix,nsm.patch,0001-vsock-virtio-Remove-queued_replies-pushback-logic.patch,microvm-kernel-config-*}` |
 | A21 | Linux `net/vmw_vsock/virtio_transport.c` at v6.6, v6.12, v6.18, v7.3. Fetched 2026-11-22. |
+| A23 | AWS, `nitro-cli describe-enclaves`, `nitro-cli terminate-enclave` — https://docs.aws.amazon.com/enclaves/latest/user/cmd-nitro-describe-enclaves.html. Fetched 2026-11-22. |
 | A22 | kernel.org, Longterm release kernels — https://www.kernel.org/category/releases.html. Fetched 2026-11-22. |
 | A17 | AWS KMS, Default key policy — https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html |
 | A16 | lidofinance/tee-signer @ `5f968db`: `platform-aws/deploy/{README.md,parent-run.sh,signer-runner.service,enclave/Dockerfile,kms-key-policy.json.tmpl}`, `platform-aws/nitro/cms.go`, `scripts/{nitro-eif.sh,kms-policy.sh}` |

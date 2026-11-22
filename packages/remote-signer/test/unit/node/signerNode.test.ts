@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
 import {hashToken} from "../../../src/api/auth.js";
+import {SignerConfig} from "../../../src/bundle/types.js";
 import {SignerNode, assertExposureAllowed} from "../../../src/node/signerNode.js";
+import {NonePlatform} from "../../../src/platform/none.js";
 import {
   CURRENT_EPOCH,
   CURRENT_SLOT,
@@ -358,14 +360,29 @@ describe("SignerNode", () => {
       );
     });
 
-    it("refuses an unknown platform", async () => {
+    it("refuses to create a forwarded platform by itself", async () => {
       await expect(
         SignerNode.init({
           launch: testLaunchConfig({tee: "nitro"}),
           config: testSignerConfig({api: {tls: {cert: "c", key: "k"}, auth: {}}}),
           logger: testLogger,
         })
-      ).rejects.toThrow("--tee nitro is not available yet");
+      ).rejects.toThrow("--tee nitro runs behind a forwarder");
+    });
+
+    it("refuses what a real TEE cannot trust: a local file store and the host clock", async () => {
+      const api = {tls: {cert: "c", key: "k"}, auth: {}};
+      const init = (store: SignerConfig["store"]): Promise<SignerNode> =>
+        SignerNode.init({
+          launch: testLaunchConfig({tee: "nitro"}),
+          config: testSignerConfig({api, store}),
+          logger: testLogger,
+          platform: new NonePlatform(),
+        });
+      await expect(init({type: "file", dir: "/tmp/never-created"})).rejects.toThrow(
+        "Store type file is not available with --tee nitro"
+      );
+      await expect(init({type: "memory"})).rejects.toThrow("No clock is available for --tee nitro");
     });
 
     it("keeps slashing protection across a restart on the file store", async () => {

@@ -1,10 +1,13 @@
 import {LogLevel, LogLevels} from "@lodestar/logger";
-import {CliCommand, CliCommandOptions} from "@lodestar/utils";
+import {CliCommand, CliCommandOptions, Logger} from "@lodestar/utils";
 import {PASSPHRASE_ENV, loadBundles, mergePayloads} from "../../bundle/index.js";
 import {SignerConfig} from "../../bundle/types.js";
+import {Forwarder} from "../../forwarder/forwarder.js";
 import {createLogger} from "../../logger.js";
 import {LaunchConfig, SignerNode} from "../../node/signerNode.js";
 import {PAYLOAD_ARG_NAMES, PayloadArgs, payloadFromArgs, payloadOptions} from "../payloadArgs.js";
+import {runNode} from "../runNode.js";
+import {startForwarder} from "../startForwarder.js";
 
 export type StartArgs = PayloadArgs & {
   tee: string;
@@ -19,6 +22,11 @@ export type StartArgs = PayloadArgs & {
   "history.retention": number;
   "dangerously-insecure": boolean;
   dataDir?: string;
+  "nitro.eif"?: string;
+  "nitro.cid": number;
+  "nitro.memory": number;
+  "nitro.cpus": number;
+  "forward.allow"?: string[];
 };
 
 const startOptions: CliCommandOptions<StartArgs> = {
@@ -26,7 +34,7 @@ const startOptions: CliCommandOptions<StartArgs> = {
   tee: {
     description: "Trusted execution environment the signer runs in",
     type: "string",
-    choices: ["none"],
+    choices: ["none", "mock", "nitro"],
     default: "none",
   },
   bundle: {
@@ -57,9 +65,24 @@ const startOptions: CliCommandOptions<StartArgs> = {
     description: "Plaintext mode: directory of the file store (slashing protection and history)",
     type: "string",
   },
+  "nitro.eif": {description: "--tee nitro: path of the enclave image file", type: "string", group: "forwarder"},
+  "nitro.cid": {description: "--tee nitro: vsock CID of the enclave", type: "number", default: 16, group: "forwarder"},
+  "nitro.memory": {
+    description: "--tee nitro: enclave memory in MiB",
+    type: "number",
+    default: 2048,
+    group: "forwarder",
+  },
+  "nitro.cpus": {description: "--tee nitro: enclave vCPUs", type: "number", default: 2, group: "forwarder"},
+  "forward.allow": {
+    description: "--tee mock | nitro: host:port the signer may connect to, repeatable",
+    type: "array",
+    string: true,
+    group: "forwarder",
+  },
 };
 
-export const start: CliCommand<StartArgs, Record<never, never>, SignerNode> = {
+export const start: CliCommand<StartArgs, Record<never, never>, SignerNode | Forwarder> = {
   command: "start",
   describe: "Run the remote signer",
   examples: [
@@ -68,10 +91,16 @@ export const start: CliCommand<StartArgs, Record<never, never>, SignerNode> = {
       description: "Plaintext mode on mainnet, API on http://127.0.0.1:9000",
     },
     {command: "start --bundle ./bundle.json", description: "Keys and settings from an encrypted bundle"},
+    {
+      command: "start --tee nitro --nitro.eif ./signer.eif --bundle ./bundle.json --host 0.0.0.0",
+      description: "On a Nitro parent instance: launch the enclave and forward its connections",
+    },
   ],
   options: startOptions,
   handler: async (args) => {
     const logger = createLogger({level: args.logLevel as LogLevel});
+    if (args.tee !== "none") return runForwarder(args, logger);
+
     const launch = launchConfigFromArgs(args);
     const config = await signerConfigFromArgs(args);
     // The bundles are open: nothing later needs the passphrase, and children must not inherit it
@@ -84,42 +113,42 @@ export const start: CliCommand<StartArgs, Record<never, never>, SignerNode> = {
     if (args.bundle === undefined || args.bundle.length === 0) {
       logger.warn("Plaintext mode: keys and settings are read from local files, the host is trusted");
     }
-    // Signal handlers go in before boot: the signer logs "ready" inside `init`, and a supervisor
-    // may stop it the instant it sees that line. A signal with no handler kills the process with
-    // no shutdown: history not flushed, the data directory still claimed.
-    let node: SignerNode | undefined;
-    let stopRequested: string | null = null;
-    // 06 Lifecycle: no in-process restart; a supervisor restarts the process
-    const stop = (running: SignerNode): void => {
-      running.close().then(
-        () => process.exit(0),
-        (e: Error) => {
-          logger.error("Shutdown failed", {}, e);
-          process.exit(1);
-        }
-      );
-    };
-    const onSignal = (signal: string): void => {
-      if (stopRequested !== null) return;
-      stopRequested = signal;
-      logger.info("Received signal", {signal});
-      // During boot: finish booting, then stop. Nothing is half-written that way.
-      if (node !== undefined) stop(node);
-    };
-    process.on("SIGINT", () => onSignal("SIGINT"));
-    process.on("SIGTERM", () => onSignal("SIGTERM"));
-
-    node = await SignerNode.init({
-      launch,
-      config,
-      logger,
-      // The node has already stopped itself; a supervisor must not see a clean exit
-      onFatal: () => process.exit(1),
-    });
-    if (stopRequested !== null) stop(node);
-    return node;
+    return runNode({launch, config, logger});
   },
 };
+
+/**
+ * `--tee mock | nitro`: this process is the forwarder (05). It exits when the signer does, with
+ * the same success or failure (06 Lifecycle).
+ */
+async function runForwarder(args: StartArgs, logger: Logger): Promise<Forwarder> {
+  const plaintextArgs = [...PAYLOAD_ARG_NAMES, "dataDir" as const].filter((name) => args[name] !== undefined);
+  if (plaintextArgs.length > 0) {
+    throw new Error(
+      `--tee ${args.tee} takes its settings from --bundle, not ${plaintextArgs.map((n) => `--${n}`).join(", ")}`
+    );
+  }
+  if (args["dangerously-insecure"]) throw new Error("--dangerously-insecure requires --tee none");
+
+  let forwarder: Forwarder | undefined;
+  let stopRequested = false;
+  const onSignal = (signal: string): void => {
+    if (stopRequested) return;
+    stopRequested = true;
+    logger.info("Received signal", {signal});
+    // During launch: finish launching, then stop
+    void forwarder?.stop();
+  };
+  process.on("SIGINT", () => onSignal("SIGINT"));
+  process.on("SIGTERM", () => onSignal("SIGTERM"));
+
+  forwarder = await startForwarder(args, logger);
+  // The signer has its copy (mock); the forwarder never needs it
+  delete process.env[PASSPHRASE_ENV];
+  void forwarder.exited.then((code) => process.exit(code));
+  if (stopRequested) void forwarder.stop();
+  return forwarder;
+}
 
 export function launchConfigFromArgs(args: StartArgs): LaunchConfig {
   return {

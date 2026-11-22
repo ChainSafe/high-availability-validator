@@ -73,11 +73,12 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 
 | Function | Direction | Detail |
 | --- | --- | --- |
-| Launch | — | Start the enclave, watch it, exit when it exits |
-| Launch config | Signer → forwarder | Signer connects `CONFIG_PORT`, reads one `LaunchConfig` (06) as length-prefixed JSON. On Nitro it carries the instance-role credentials (05a). |
+| Launch | — | Start the signer (enclave, or child process for `mock`), watch it, exit when it exits |
+| Launch config | Signer → forwarder | Signer connects `CONFIG_PORT`, reads one `LaunchConfig` (06): 4-byte big-endian length, then UTF-8 JSON. On Nitro it carries the instance-role credentials (05a). |
 | Inbound | Client → signer | TCP `--host:--port` → vsock `<cid>:<port>`. Same for the metrics port. Port numbers map 1:1. |
-| Outbound | Signer → world | Signer connects `PROXY_PORT`, sends `CONNECT <host> <port>\n`, forwarder replies `OK\n` or `ERR <msg>\n`, then raw bytes |
+| Outbound | Signer → world | Signer connects `PROXY_PORT`, sends `CONNECT <host> <port>\n`, forwarder replies `OK\n` or `ERR <msg>\n`, then raw bytes. Line ≤ 512 bytes; host is `[A-Za-z0-9._:-]{1,253}`. |
 | Logs | Signer → forwarder | Signer connects `LOG_PORT`, writes log lines; forwarder prints them |
+| Liveness | Forwarder → signer | The signer keeps the `LOG_PORT` stream open. When it closes the forwarder is gone: the signer stops and exits 1, which frees the store for the next signer. |
 
 | Constant | Value |
 | --- | --- |
@@ -85,7 +86,11 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 | `PROXY_PORT` | 5001 (forwarder listens, CID 3) |
 | `LOG_PORT` | 5002 (forwarder listens, CID 3) |
 
-- Inbound TCP listeners open only after the enclave accepts on the API vsock port. Timeout 120 s → terminate, exit 1.
+- Inbound TCP listeners open only after the signer accepts on its API port. Timeout 120 s → terminate, exit 1. The forwarder then logs `Forwarder ready host=… port=…`.
+- API and metrics ports must differ: both map 1:1 onto the signer's side of the channel.
+- Channel: vsock on Nitro; for `mock`, unix sockets `<dir>/<forwarder|signer>-<port>.sock` in a directory the forwarder creates.
+- `mock` signer: `remote-signer enclave --tee mock --mock.dir <dir>` as a child process. The host is trusted there: `file` and `memory` stores and the host clock are allowed. TLS and tokens stay mandatory.
+- Stop on Nitro is `terminate-enclave`: the signer gets no signal, so the history buffer is not flushed (TODO 40).
 - Outbound allowlist of `host:port` from flags (06). Defence in depth only; the signer does not rely on it.
 - `file://` bundles: the forwarder reads the file and includes the bytes in `LaunchConfig.files`. Bundles are authenticated ciphertext.
 - Launch config is untrusted input to the signer (01).

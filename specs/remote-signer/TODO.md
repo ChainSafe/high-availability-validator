@@ -50,6 +50,8 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 
 Built without a TEE (09): bundle with `passphrase` release and `file://` source, plaintext mode, `TeePlatform` `none`, API server with bearer roles, metrics, `start`, `bundle create`, `bundle inspect`, Dockerfile, kurtosis config.
 
+Built for a TEE (09): forwarder, `mock` and `nitro` platforms, `enclave` entry point, `start --tee mock | nitro`. `mock` runs end to end; `nitro` is untested in an enclave and lacks the items below.
+
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
 | 10 | Run it on Hoodi, and for longer | 09, `docs/pages/remote-signer/testing.md` | Done on a kurtosis devnet (2026-11-21), about half an hour per run. Not yet: a public network, other validator clients, TLS and tokens end to end, days of running. |
@@ -57,10 +59,10 @@ Built without a TEE (09): bundle with `passphrase` release and `file://` source,
 | 37 | Open audit items | [10-audit.md](./10-audit.md) | Attested query fan-out; per-client connection limits; body limit against Gloas payload envelopes; a wrong host clock is untested |
 | 11 | Networked stores in the application: `postgres`, `s3`, `dynamodb` on `platform.dial` | N-doc §9 | Needed for more than one signer. `Transport` module (`connectTls`, agents, `pg` stream factory) comes with it. |
 | 12 | lodestar validator client flag to send a bearer token | 06 | Until then a lodestar client needs a signer without tokens |
-| 14 | `mock` platform and forwarder | 05 | |
-| 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | Until then nothing proves the seam is complete |
+| 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | Until then nothing proves the seam is complete. `mock` exists now. |
 | 16 | AWS: `aws-kms` release, `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Credentials come from `LaunchConfig.credentials` (D-a). Trusted-host `aws-kms`, `awssm://` and `ssm://` exist on `feat/aws-infrastructure`, not on `dial`. |
-| 17 | Nitro: `nitro` platform on `@lodestar/native-nitro`; `aws-kms-nitro` release (RSA keypair, CMS decryption of `CiphertextForRecipient`); forwarder launch; forwarder reads instance-role credentials into `LaunchConfig` (D-a) | 04, 05, 06 | CMS decryption is not written or researched |
+| 17 | Nitro: `aws-kms-nitro` release (RSA keypair, CMS decryption of `CiphertextForRecipient`); forwarder reads instance-role credentials into `LaunchConfig` (D-a) | 04, 05, 06 | CMS decryption is not written or researched. Platform, forwarder and launch are built. |
+| 40 | Graceful stop on Nitro: the forwarder asks the signer to stop before `terminate-enclave`, so history is flushed | 05, 06 Lifecycle | Today the signer gets no signal |
 | 39 | Clock in a TEE (D-g): NTS `TimeSource` adapters (NTS-KE over `dial`, NTP through a datagram relay), the relay in the forwarder, `QuorumClock` in `SignerNode` in place of the `--tee` refusal, coarse time for certificate validity before the quorum | 08 | Implementation choice is D-n. Counter qualification on Nitro is unverified (08). |
 | 18 | Root CA set per destination, passed as explicit `ca` | N6 | AWS services, RDS; later GCP, Azure |
 | 19 | Latency of TLS over a non-socket stream on the signing path | N4 | Benchmark `mock` against `none` |

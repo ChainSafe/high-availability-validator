@@ -3,6 +3,7 @@ import {IHistoryStore, ISlashingStore, MemoryHistoryStore, MemorySlashingStore} 
 import {FileHistoryStore} from "@lodestar/signer/historyStore/stores/file";
 import {FileSlashingStore} from "@lodestar/signer/slashingStore/stores/file";
 import {StorePayload} from "../bundle/types.js";
+import {isHostTrusted} from "../platform/interface.js";
 
 export interface Stores {
   slashing: ISlashingStore;
@@ -30,7 +31,7 @@ export function createStores(store: StorePayload, tee: string): Stores {
       };
     case "file":
       // 03: the file backend trusts the local clock and file system
-      if (tee !== "none") throw new Error(`Store type file is not available with --tee ${tee}`);
+      if (!isHostTrusted(tee)) throw new Error(`Store type file is not available with --tee ${tee}`);
       {
         const slashing = new FileSlashingStore({dir: path.join(store.dir, "slashing")});
         return {
