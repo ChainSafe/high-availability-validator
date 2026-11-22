@@ -26,6 +26,15 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 | `network.ts` | Config `network` → chain config and genesis values | 04 |
 | `platform/interface.ts` | `TeePlatform`, `Listener` | 05 |
 | `platform/none.ts` | TCP `listen` / `dial` | 05 |
+| `platform/forwarded.ts` | `listen` / `dial` through a forwarder: channel listeners, `CONNECT` handshake | 05 |
+| `platform/mock.ts`, `platform/nitro.ts` | `mock`: unix channel, fake attestation. `nitro`: vsock channel and NSM attestation from `@lodestar/native-nitro` | 05, 05a |
+| `forwarder/protocol.ts` | Ports, frame and `CONNECT` line encoding, bounded reads | 05 |
+| `forwarder/channel.ts` | Signer ↔ forwarder transport: `UnixChannel`, `VsockChannel` | 05 |
+| `forwarder/forwarder.ts` | The forwarder: launch config, log, outbound proxy with allowlist, inbound TCP | 05 |
+| `forwarder/launcher.ts` | Starts and watches the signer: child process (`mock`), `nitro-cli` (`nitro`) | 05, 05a |
+| `forwarder/launchConfig.ts` | Signer-side validation of `LaunchConfig`; bundles sent by the forwarder | 06 |
+| `cli/cmds/enclave.ts` | Hidden entry point of a forwarded signer | 05, 06 |
+| `cli/startForwarder.ts`, `cli/runNode.ts` | `start --tee mock \| nitro`; signals and exit codes of a node | 06 |
 | `platform/serve.ts` | Feeds listener connections into an HTTP(S) server; drain on close | 05, 06 |
 | `api/server.ts` | fastify routes, error mapping, TLS | 06 |
 | `api/auth.ts` | Bearer tokens → roles | 06 |
@@ -99,7 +108,7 @@ sequenceDiagram
 
 | Seam | Today | With a TEE |
 | --- | --- | --- |
-| `TeePlatform.listen` / `dial` | TCP sockets (`NonePlatform`) | Streams through the forwarder (05, 05a) |
+| `TeePlatform.listen` / `dial` | TCP sockets (`NonePlatform`) | Streams through the forwarder (05, 05a). Built; run end to end with `mock`. |
 | `TeePlatform.attest` | Throws | Attestation document |
 | `KeyRelease` | `passphrase` | `aws-kms-nitro`, `gcp-kms`, `azure-skr` (04) |
 | `SecretSource` | `file://` | `s3://`, `awssm://`; on Nitro, bytes passed in `LaunchConfig.files` |
@@ -113,7 +122,8 @@ Everything above the seams (CLI, config, API, `Signer`) is the code that will ru
 
 | Item | Effect today |
 | --- | --- |
-| `mock` platform and leak-detector test | Nothing proves that no code opens a socket outside `TeePlatform`. Known direct users: none in `src/` besides `platform/none.ts`. |
+| Leak-detector test | Nothing proves that no code opens a socket outside `TeePlatform`. Known direct users in the signer: none besides `platform/none.ts`. The forwarder uses `net` by design. |
+| `--tee nitro` end to end | Forwarder, platform and entry point are built and tested over vsock loopback. A Nitro signer still refuses to start: no networked store (TODO 11), no TEE clock (TODO 39), no `aws-kms-nitro` release (TODO 17). Never run in an enclave. |
 | EIP-3076 import / export | A bundle with `interchange` refuses to start. Only fresh keys are safe. |
 | Networked stores in the application (`postgres`, `s3`, `dynamodb`) | `store.type` other than `memory` / `file` refuses to start. One signer per store directory, so no HA yet. |
 | KMS key release, `s3://` / `awssm://`, `bundle tls`, `history export` | Not available |
@@ -126,6 +136,8 @@ Everything above the seams (CLI, config, API, `Signer`) is the code that will ru
 - The built executable in plaintext mode on Hoodi's config: keys listed, health, metrics, clean exit on `SIGTERM`.
 
 - A kurtosis devnet (2026-11-21): two signers, 256 keys, lodestar v1.51.0 beacon nodes and validator clients. Every duty signed through the signers, finality reached, and the adversarial and failure-injection runs in `docs/pages/remote-signer/testing.md`.
+- `--tee mock` end to end (`test/e2e-mainnet/mockPlatform.test.ts`): the executable as forwarder with the signer as its child; TLS ends in the signer; restart keeps slashing protection; a killed forwarder or signer ends the other.
+- Forwarder and forwarded platform over real `AF_VSOCK` (loopback, Linux 6.10 in Docker): launch config, inbound, outbound proxy, 8 MiB through one stream.
 - Hardening end-to-end tests: hostile clients, damaged store, crashes under load, one signer per directory.
 - Load: 8,000 keys in one process (`specs/performance-optimization.md`).
 

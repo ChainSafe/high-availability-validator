@@ -12,6 +12,9 @@ export const REPO_DIR = path.resolve(PACKAGE_DIR, "../..");
 export const BIN = path.join(PACKAGE_DIR, "bin/remote-signer.js");
 const READY = /Remote signer ready host=\S+ port=(\d+)/;
 const METRICS = /Metrics server listening host=\S+ port=(\d+)/;
+/** `--tee mock`: the ports clients use are the forwarder's, not the signer's */
+export const FORWARDER_READY = /Forwarder ready host=\S+ port=(\d+)/;
+export const FORWARDER_METRICS = /Forwarding metrics host=\S+ port=(\d+)/;
 const START_TIMEOUT_MS = 30_000;
 
 /** The tests run `lib/`: refuse to test a build older than the sources */
@@ -69,8 +72,10 @@ export interface SignerProcess {
  */
 export function startSigner(
   args: string[],
-  opts: {env?: Record<string, string>; command?: string} = {}
+  opts: {env?: Record<string, string>; command?: string; ready?: RegExp; metrics?: RegExp} = {}
 ): Promise<SignerProcess> {
+  const readyPattern = opts.ready ?? READY;
+  const metricsPattern = opts.metrics ?? METRICS;
   const [command, argv] =
     opts.command === undefined ? [process.execPath, [BIN, "start", ...args]] : [opts.command, args];
   const child: ChildProcess = spawn(command, argv, {
@@ -96,11 +101,11 @@ export function startSigner(
     const onData = (d: Buffer): void => {
       output += d.toString();
       // biome-ignore lint/suspicious/noControlCharactersInRegex: strips terminal colors from the log
-      const ready = READY.exec(output.replace(/\u001b\[[0-9;]*m/g, "").replaceAll(",", ""));
+      const ready = readyPattern.exec(output.replace(/\u001b\[[0-9;]*m/g, "").replaceAll(",", ""));
       if (ready === null) return;
       clearTimeout(timeout);
       // biome-ignore lint/suspicious/noControlCharactersInRegex: strips terminal colors from the log
-      const metrics = METRICS.exec(output.replace(/\u001b\[[0-9;]*m/g, "").replaceAll(",", ""));
+      const metrics = metricsPattern.exec(output.replace(/\u001b\[[0-9;]*m/g, "").replaceAll(",", ""));
       resolve({
         port: Number(ready[1]),
         metricsPort: metrics === null ? null : Number(metrics[1]),

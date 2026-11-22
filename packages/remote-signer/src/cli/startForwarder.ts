@@ -1,0 +1,115 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {Logger} from "@lodestar/utils";
+import {FileSecretSource, bundleUriToPath} from "../bundle/secretSource.js";
+import {Channel, UnixChannel} from "../forwarder/channel.js";
+import {Forwarder} from "../forwarder/forwarder.js";
+import {ChildProcessLauncher, Launcher, NitroLauncher} from "../forwarder/launcher.js";
+import {EnclaveLaunchConfig} from "../forwarder/protocol.js";
+import {createNitroForwarderChannel, loadNativeNitro} from "../platform/nitro.js";
+
+export interface ForwarderArgs {
+  tee: string;
+  bundle?: string[];
+  host: string;
+  port: number;
+  metrics: boolean;
+  "metrics.port": number;
+  "metrics.address": string;
+  logLevel: string;
+  history: boolean;
+  "history.retention": number;
+  "nitro.eif"?: string;
+  "nitro.cid": number;
+  "nitro.memory": number;
+  "nitro.cpus": number;
+  "forward.allow"?: string[];
+}
+
+/** The executable, to start `remote-signer enclave` as a child process (`--tee mock`) */
+const BIN = path.resolve(import.meta.dirname, "../../bin/remote-signer.js");
+const ALLOWED_DESTINATION = /^[A-Za-z0-9._:-]{1,253}:[1-9][0-9]{0,4}$/;
+
+/**
+ * `start --tee mock | nitro` (05, 06): this process is the forwarder; the signer runs in the
+ * child process or enclave it launches. Nothing here handles a secret.
+ */
+export async function startForwarder(args: ForwarderArgs, logger: Logger): Promise<Forwarder> {
+  if (args.bundle === undefined || args.bundle.length === 0) throw new Error(`--tee ${args.tee} requires --bundle`);
+  // Ports map 1:1 onto the signer's side of the channel, where both listeners share one namespace
+  if (args.metrics && args["metrics.port"] === args.port) throw new Error("--port and --metrics.port must differ");
+  const allow = new Set<string>();
+  for (const destination of args["forward.allow"] ?? []) {
+    if (!ALLOWED_DESTINATION.test(destination)) throw new Error(`--forward.allow must be host:port: ${destination}`);
+    allow.add(destination);
+  }
+
+  // The signer has no disk: local bundles travel in the launch config. They are ciphertext.
+  const files: EnclaveLaunchConfig["files"] = [];
+  const fileSource = new FileSecretSource();
+  for (const uri of args.bundle) {
+    if (!isLocal(uri)) continue;
+    files.push({uri, bytes: Buffer.from(await fileSource.fetch(uri)).toString("base64")});
+  }
+
+  const launch: EnclaveLaunchConfig = {
+    tee: args.tee,
+    bundleUris: args.bundle,
+    files,
+    api: {port: args.port},
+    metrics: {enabled: args.metrics, port: args["metrics.port"]},
+    logLevel: args.logLevel,
+    history: {enabled: args.history, retentionDays: args["history.retention"]},
+  };
+
+  let channel: Channel;
+  let launcher: Launcher;
+  let cleanup = (): void => {};
+  if (args.tee === "mock") {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "remote-signer-mock-"));
+    cleanup = () => fs.rmSync(dir, {recursive: true, force: true});
+    channel = new UnixChannel(dir, "forwarder");
+    launcher = new ChildProcessLauncher(process.execPath, [BIN, "enclave", "--tee", "mock", "--mock.dir", dir]);
+  } else {
+    const eifPath = args["nitro.eif"];
+    if (eifPath === undefined) throw new Error("--tee nitro requires --nitro.eif");
+    // A vsock port is a real port on both sides: there is no "any free port"
+    if (args.port === 0 || (args.metrics && args["metrics.port"] === 0)) {
+      throw new Error("--tee nitro requires explicit ports");
+    }
+    channel = createNitroForwarderChannel(await loadNativeNitro(), args["nitro.cid"]);
+    launcher = new NitroLauncher({
+      eifPath,
+      cid: args["nitro.cid"],
+      memoryMib: args["nitro.memory"],
+      cpuCount: args["nitro.cpus"],
+    });
+  }
+
+  try {
+    const forwarder = await Forwarder.start({
+      channel,
+      launcher,
+      launch,
+      api: {host: args.host, port: args.port},
+      metrics: {enabled: args.metrics, host: args["metrics.address"], port: args["metrics.port"]},
+      allow,
+      logger,
+    });
+    void forwarder.exited.finally(cleanup);
+    return forwarder;
+  } catch (e) {
+    cleanup();
+    throw e;
+  }
+}
+
+function isLocal(uri: string): boolean {
+  try {
+    bundleUriToPath(uri);
+    return true;
+  } catch {
+    return false;
+  }
+}
