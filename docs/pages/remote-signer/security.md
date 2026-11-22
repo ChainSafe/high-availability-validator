@@ -69,10 +69,10 @@ These apply to every client, with or without a token.
 
 | Limit                                 | Value                                       |
 | ------------------------------------- | ------------------------------------------- |
-| Time to send complete request headers | 10 seconds                                  |
-| Time to send a complete request       | 20 seconds                                  |
+| Time to send complete request headers | 2 seconds                                   |
+| Time to send a complete request       | 5 seconds                                   |
 | Idle time on a kept-alive connection  | 30 seconds                                  |
-| TLS handshake                         | 10 seconds                                  |
+| TLS handshake                         | 5 seconds                                   |
 | Request body                          | 1 MiB                                       |
 | Open connections                      | 768; further connections are closed at once |
 

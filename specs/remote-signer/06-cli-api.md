@@ -161,7 +161,7 @@ Error body: `{"code": "<SignerErrorCode>", "message": ".."}`. For `5xx` the mess
 
 A decoded message must re-encode (`toJson`) to the JSON that was sent, apart from unsigned JSON integers for decimal strings and hex letter case; else `400`. Wrapper objects read field by field (`beacon_block`, `deposit`, `fork_info`, versioned wrappers, ...) refuse unknown fields. `beacon_block` with both `block_header` and `block` → `400`. Client-supplied values in error messages and logs are cut at 64 characters.
 
-Server: fastify (as lodestar), fed connections from `platform.listen` (05). The server never listens, so Node's connection check is started by hand (`server.emit("listening")`); without it no header or request timeout applies. Limits: headers 10 s, request 20 s, keep-alive 30 s, TLS handshake 10 s, 768 open connections.
+Server: fastify (as lodestar), fed connections from `platform.listen` (05). The server never listens, so Node's connection check is started by hand (`server.emit("listening")`); without it no header or request timeout applies. Limits: headers 2 s, request 5 s, keep-alive 30 s (longer than a slot, so a validator client keeps its connections), TLS handshake 5 s, 768 open connections.
 
 `store.type: memory` refuses to start without `--dangerously-insecure`.
 

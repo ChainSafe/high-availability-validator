@@ -55,14 +55,14 @@ Last run: 129 blocks and 1,024 attestations over 256 keys, 337 signatures obtain
 
 ## Hostile clients
 
-| Tested                                                                                                                                             | How                                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| A client that connects and sends nothing, half a header, half a body, or one header line every half second is disconnected within 10 to 20 seconds | Hardening                                        |
-| 300 idle connections do not affect signing or shutdown                                                                                             | Hardening                                        |
-| Garbage on the wire (a TLS handshake on a plain port, invalid HTTP, 100,000-character paths, 5,000 headers) gets `400` or a closed connection      | Hardening                                        |
-| Without a valid token the answer is `401` from the headers alone; the body is never read                                                           | Unit                                             |
-| Malformed JSON, wrong types, oversized bodies, deep nesting, wrong public keys: never `200`, never `5xx`                                           | Unit, adversarial                                |
-| 2,000 valid requests at once                                                                                                                       | Adversarial: all answered in about half a second |
+| Tested                                                                                                                                           | How                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| A client that connects and sends nothing, half a header, half a body, or one header line every half second is disconnected within 2 to 5 seconds | Hardening                                        |
+| 300 idle connections do not affect signing or shutdown                                                                                           | Hardening                                        |
+| Garbage on the wire (a TLS handshake on a plain port, invalid HTTP, 100,000-character paths, 5,000 headers) gets `400` or a closed connection    | Hardening                                        |
+| Without a valid token the answer is `401` from the headers alone; the body is never read                                                         | Unit                                             |
+| Malformed JSON, wrong types, oversized bodies, deep nesting, wrong public keys: never `200`, never `5xx`                                         | Unit, adversarial                                |
+| 2,000 valid requests at once                                                                                                                     | Adversarial: all answered in about half a second |
 
 ## Damaged store and crashes
 

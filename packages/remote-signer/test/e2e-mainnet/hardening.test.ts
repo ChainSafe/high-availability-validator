@@ -64,7 +64,7 @@ describe("remote-signer hardening", () => {
   }
 
   describe("hostile clients", () => {
-    it("drops clients that connect and never finish a request", {timeout: 40_000}, async () => {
+    it("drops clients that connect and never finish a request", {timeout: 20_000}, async () => {
       signer = await start("slow");
       const silent = rawClient(signer.port);
       const partialHeaders = rawClient(signer.port, "POST /api/v1/eth2/sign/x HTTP/1.1\r\nHost: a\r\n");
@@ -77,11 +77,11 @@ describe("remote-signer hardening", () => {
         if (!drip.socket.destroyed) drip.socket.write("X-Pad: 1\r\n");
       }, 500);
       try {
-        // headersTimeout is 10 s and requestTimeout 20 s, checked once a second
-        expect(await silent.closed).toBeLessThan(13_000);
-        expect(await partialHeaders.closed).toBeLessThan(13_000);
-        expect(await drip.closed).toBeLessThan(13_000);
-        expect(await partialBody.closed).toBeLessThan(23_000);
+        // headersTimeout is 2 s and requestTimeout 5 s, checked once a second
+        expect(await silent.closed).toBeLessThan(4_500);
+        expect(await partialHeaders.closed).toBeLessThan(4_500);
+        expect(await drip.closed).toBeLessThan(4_500);
+        expect(await partialBody.closed).toBeLessThan(7_500);
       } finally {
         clearInterval(dripTimer);
       }
@@ -118,7 +118,7 @@ describe("remote-signer hardening", () => {
         "\0".repeat(4096),
       ]) {
         const client = rawClient(signer.port, payload);
-        expect(await client.closed).toBeLessThan(13_000);
+        expect(await client.closed).toBeLessThan(4_500);
         expect(client.data()).not.toContain(" 200 ");
         expect(client.data()).not.toContain(" 500 ");
       }

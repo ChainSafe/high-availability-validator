@@ -250,7 +250,12 @@ function parseSigningRoot(body: Json): Root | undefined {
   return fromHex(value);
 }
 
-/** A client-supplied value for an error message or the log: never more than a few characters of it */
+/**
+ * A client-supplied value for an error message or the log, cut to 64 characters. The value is
+ * whatever the client sent where a short name was expected and can be as large as the body limit
+ * (1 MiB); in full, every bad message would be echoed in the response and written to the log.
+ * 64 characters hold any valid type, field name or fork version.
+ */
 function show(value: unknown): string {
   const text = typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
   return text.length > 64 ? `${text.slice(0, 64)}…` : text;

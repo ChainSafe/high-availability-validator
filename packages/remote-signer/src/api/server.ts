@@ -14,23 +14,35 @@ import {parseSignMessage} from "./signMessage.js";
 // from the platform listener, so the same code runs inside a TEE.
 
 const BODY_LIMIT_BYTES = 1024 * 1024;
+
+/** The `http.ServerOptions` that bound how long a client may take, all required, in milliseconds */
+export type HttpTimeouts = Readonly<
+  Required<
+    Pick<http.ServerOptions, "headersTimeout" | "requestTimeout" | "keepAliveTimeout" | "connectionsCheckingInterval">
+  >
+>;
+
 /**
  * Limits on how long a client may take. A sign message is small and a validator client sends it
  * at once; anything slower is broken or hostile. Enforced by Node's connection tracking, which
  * `serve` starts (it does not start by itself on a server that never listens).
  */
-export const HTTP_TIMEOUTS = {
+export const HTTP_TIMEOUTS: HttpTimeouts = {
   /** Connect to complete request headers */
-  headersTimeout: 10_000,
+  headersTimeout: 2_000,
   /** Connect to complete request, body included */
-  requestTimeout: 20_000,
-  /** Idle time between requests on one connection */
+  requestTimeout: 5_000,
+  /**
+   * Idle time between requests on one connection. Deliberately longer than a slot (12 s): a
+   * validator client signs every slot, and a shorter value would make it reconnect, and redo
+   * the TLS handshake, for each one. An idle connection costs a socket, bounded by the cap.
+   */
   keepAliveTimeout: 30_000,
   /** How often the limits above are checked */
   connectionsCheckingInterval: 1_000,
 };
 /** Connect to completed TLS handshake */
-const TLS_HANDSHAKE_TIMEOUT_MS = 10_000;
+const TLS_HANDSHAKE_TIMEOUT_MS = 5_000;
 const MAX_ATTESTED_PUBKEYS = 4096;
 const PUBKEY_HEX = /^0x[0-9a-fA-F]{96}$/;
 const UINT_DECIMAL = /^(0|[1-9][0-9]{0,14})$/;
