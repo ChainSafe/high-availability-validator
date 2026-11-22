@@ -50,6 +50,35 @@ describe("enclave launch config", () => {
     expect(parseEnclaveLaunchConfig(config).bundleUris).toEqual([]);
   });
 
+  describe("credentials", () => {
+    const credentials = {accessKeyId: "ASIAEXAMPLE", secretAccessKey: "secret/key+1", sessionToken: "token=="};
+
+    it("accepts the instance role credentials", () => {
+      expect(parseEnclaveLaunchConfig({...valid(), credentials}).credentials).toEqual(credentials);
+      expect(parseEnclaveLaunchConfig(valid()).credentials).toBeUndefined();
+    });
+
+    it.each([
+      ["a missing field", {accessKeyId: "a", secretAccessKey: "b"}],
+      ["an extra field", {...credentials, expiration: "2026-11-22T16:00:00Z"}],
+      ["an empty value", {...credentials, sessionToken: ""}],
+      ["a value that would break an HTTP header", {...credentials, sessionToken: "token\r\nHost: evil"}],
+      ["a value with a space", {...credentials, accessKeyId: "ASIA EXAMPLE"}],
+      ["a value that is not a string", {...credentials, secretAccessKey: 1}],
+      ["a list", [credentials]],
+    ])("refuses %s without echoing it", (_name, value) => {
+      let message = "";
+      try {
+        parseEnclaveLaunchConfig({...valid(), credentials: value});
+      } catch (e) {
+        message = (e as Error).message;
+      }
+      expect(message).not.toBe("");
+      expect(message).not.toContain("secret/key+1");
+      expect(message).not.toContain("evil");
+    });
+  });
+
   it("refuses values that are not objects", () => {
     for (const value of [null, undefined, [], "config", 1]) {
       expect(() => parseEnclaveLaunchConfig(value)).toThrow();

@@ -24,6 +24,16 @@ const MAX_LINE_BYTES = 512;
 export const MAX_LAUNCH_CONFIG_BYTES = 512 * 1024 * 1024;
 const FRAME_HEADER_BYTES = 4;
 
+/**
+ * Temporary credentials of the parent instance's IAM role (05a "Credentials"). For KMS and the
+ * bundle source, at boot. Not secret from the operator, and useless without the attestation.
+ */
+export interface LaunchCredentials {
+  accessKeyId: string;
+  secretAccessKey: string;
+  sessionToken: string;
+}
+
 /** `LaunchConfig` of 06 as it crosses the channel: JSON, bundle bytes in base64 */
 export interface EnclaveLaunchConfig {
   tee: string;
@@ -34,6 +44,8 @@ export interface EnclaveLaunchConfig {
   metrics: {enabled: boolean; port: number};
   logLevel: string;
   history: {enabled: boolean; retentionDays: number};
+  /** Nitro: read by the forwarder from the instance metadata service */
+  credentials?: LaunchCredentials;
 }
 
 /** One message: 4-byte big-endian length, then that many bytes of UTF-8 JSON */

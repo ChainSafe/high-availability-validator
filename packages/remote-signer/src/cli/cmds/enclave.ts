@@ -1,7 +1,7 @@
 import type {Duplex} from "node:stream";
 import {LogLevel} from "@lodestar/logger";
 import {CliCommand, CliCommandOptions} from "@lodestar/utils";
-import {PASSPHRASE_ENV, loadBundles} from "../../bundle/index.js";
+import {BundleContext, PASSPHRASE_ENV, loadBundles} from "../../bundle/index.js";
 import {selectSecretSource} from "../../bundle/secretSource.js";
 import {LaunchFilesSource, parseEnclaveLaunchConfig} from "../../forwarder/launchConfig.js";
 import {
@@ -102,8 +102,9 @@ export const createEnclaveCommand = (
         uris: launch.bundleUris,
         tee: args.tee,
         hostTrusted: platform.hostTrusted,
+        context: {platform, credentials: launch.credentials},
         // No disk of the signer's own: a local bundle is one the forwarder sent along
-        secretSource: (uri) => (files.has(uri) ? files : selectRemoteSource(uri)),
+        secretSource: (uri, context) => (files.has(uri) ? files : selectRemoteSource(uri, context)),
       });
       // The bundles are open: nothing later needs a passphrase, where one was allowed
       delete process.env[PASSPHRASE_ENV];
@@ -180,11 +181,11 @@ export async function readLaunchConfig(platform: ForwardedPlatform, tee: string)
   return launch;
 }
 
-function selectRemoteSource(uri: string): ReturnType<typeof selectSecretSource> {
+function selectRemoteSource(uri: string, context: BundleContext): ReturnType<typeof selectSecretSource> {
   if (uri.startsWith("file://") || !/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(uri)) {
     throw new Error(`The forwarder sent no bytes for bundle ${uri}`);
   }
-  return selectSecretSource(uri);
+  return selectSecretSource(uri, context);
 }
 
 /**

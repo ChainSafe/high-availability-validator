@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
+import type {BundleContext} from "./index.js";
 
 /** Fetches raw bundle file bytes (04). Dispatches on the URI scheme. */
 export interface SecretSource {
@@ -25,7 +26,7 @@ export function bundleUriToPath(uri: string): string {
   return uri;
 }
 
-export function selectSecretSource(uri: string): SecretSource {
+export function selectSecretSource(uri: string, _context: BundleContext = {}): SecretSource {
   // Throws for a scheme that has no source yet (s3://, awssm://)
   bundleUriToPath(uri);
   return new FileSecretSource();

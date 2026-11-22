@@ -49,7 +49,8 @@ export async function startForwarder(
     history: {enabled: args.history, retentionDays: args["history.retention"]},
   };
 
-  const {channel, launcher, cleanup = () => {}} = await tee.launch(args);
+  const {channel, launcher, credentials, cleanup = () => {}} = await tee.launch(args, logger);
+  if (credentials !== undefined) launch.credentials = credentials;
 
   try {
     const forwarder = await Forwarder.start({

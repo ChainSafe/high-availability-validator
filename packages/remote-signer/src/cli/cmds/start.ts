@@ -28,6 +28,7 @@ export type StartArgs = PayloadArgs & {
   "nitro.memory": number;
   "nitro.cpus": number;
   probe?: boolean;
+  "nitro.credentials": string;
 };
 
 const startOptions: CliCommandOptions<StartArgs> = {
@@ -80,6 +81,14 @@ const startOptions: CliCommandOptions<StartArgs> = {
     hidden: true,
     description: "--tee nitro: the image is the hardware probe, not a signer. Diagnostics only",
     type: "boolean",
+    group: "forwarder",
+  },
+  "nitro.credentials": {
+    description:
+      "--tee nitro: where the signer's cloud API credentials come from. imds: the instance role, read by the forwarder",
+    type: "string",
+    choices: ["imds", "none"],
+    default: "imds",
     group: "forwarder",
   },
 };
