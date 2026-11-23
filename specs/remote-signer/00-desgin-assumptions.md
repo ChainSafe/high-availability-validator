@@ -8,6 +8,8 @@ results, protocol deadlines, or a production SLA.
 This document covers the signing service and its authoritative slashing store. The existing
 [architecture](./01-architecture.md), [slashing rules](./03-slashing-store.md), and
 [storage threat model](./03d-storage-considerations.md) still define the safety requirements.
+AWS instance pricing, storage choices, and the deployment benchmark plan are in
+[AWS implementation research](./aws-implementation.md).
 
 ## Deployment assumptions
 

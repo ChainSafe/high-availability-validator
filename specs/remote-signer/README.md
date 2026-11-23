@@ -67,6 +67,7 @@ graph LR
 | [04-secrets.md](./04-secrets.md) | Secret bundle, sources, key release |
 | [05-tee.md](./05-tee.md) | `TeePlatform` interface, `none`, `nitro`, Nitro forwarder |
 | [05a-tee-aws.md](./05a-tee-aws.md) | AWS Nitro in detail: enclave model, image, boot, attestation, KMS key release, parent setup |
+| [aws-implementation.md](./aws-implementation.md) | Ohio On-Demand instance comparison, colocated PostgreSQL, EBS versus local NVMe, and the hardware benchmark plan |
 | [05b-tee-gcp.md](./05b-tee-gcp.md) | GCP Confidential Space: launcher, attestation token, workload identity federation, Cloud KMS; the mutable release rule |
 | [05c-tee-azure.md](./05c-tee-azure.md) | Azure confidential containers: CCE policy, SNP report, Azure Attestation, Key Vault secure key release |
 | [06-cli-api.md](./06-cli-api.md) | CLI, Web3Signer API, TLS, metrics |
