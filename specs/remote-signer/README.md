@@ -75,6 +75,7 @@ graph LR
 | [08-clock.md](./08-clock.md) | Time sources and their trust per platform, proposed clock design, open items |
 | [09-implementation.md](./09-implementation.md) | What is built today (no TEE): modules, boot, sign path, where the TEE attaches |
 | [10-audit.md](./10-audit.md) | Audit findings and their status |
+| [11-secrity-procedures.md](./11-secrity-procedures.md) | Operational roles, code approval, first-deployment credential boundaries, and deferred recovery procedures |
 | [../performance-optimization.md](../performance-optimization.md) | Measurements at 8,000 keys and ranked optimizations (not applied) |
 
 ## Exclusions
