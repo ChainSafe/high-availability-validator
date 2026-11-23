@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import {afterEach, beforeEach, describe, expect, it} from "vitest";
+import {Duplex, PassThrough} from "node:stream";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {UnixChannel} from "../../../src/forwarder/channel.js";
 import {Forwarder} from "../../../src/forwarder/forwarder.js";
 import {CONFIG_PORT, LOG_PORT, PROXY_PORT, encodeFrame, readFrame, readLine} from "../../../src/forwarder/protocol.js";
@@ -95,6 +96,43 @@ describe("Forwarder", () => {
     setTimeout(() => void signer.exit(7), 50);
     await expect(starting).rejects.toThrow("exited with code 7");
   });
+
+  it.each(["timeout", "exit"])(
+    "interrupts a pending readiness connection on %s and destroys a late result",
+    async (reason) => {
+      const signer = new FakeSigner(dir, API_PORT, {neverListen: true});
+      const channel = new UnixChannel(dir, "forwarder");
+      let resolveConnect: (stream: Duplex) => void = () => {};
+      const connect = vi.spyOn(channel, "connect").mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveConnect = resolve;
+          })
+      );
+      let late: PassThrough | undefined;
+      const starting = startTestForwarder(dir, signer, {channel, startTimeoutMs: reason === "timeout" ? 30 : 5000});
+      const rejected = expect(starting).rejects.toThrow(reason === "timeout" ? "did not accept" : "exited with code 7");
+      try {
+        await expect.poll(() => connect.mock.calls.length).toBe(1);
+        if (reason === "exit") await signer.exit(7);
+        await Promise.race([
+          rejected,
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error("readiness stayed pending")), 250)),
+        ]);
+        expect(signer.stopped).toBe(true);
+      } finally {
+        late = new PassThrough();
+        resolveConnect(late);
+        // Also release the original implementation on a failing regression run.
+        await starting.then(
+          (running) => running.stop(),
+          () => {}
+        );
+        await rejected.catch(() => {});
+      }
+      expect(late.destroyed).toBe(true);
+    }
+  );
 
   it("exits with the signer's code and closes its ports when the signer stops by itself", async () => {
     const signer = new FakeSigner(dir, API_PORT);

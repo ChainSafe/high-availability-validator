@@ -183,23 +183,38 @@ async function waitUntilAccepting(
   launched: Launched,
   timeoutMs: number
 ): Promise<void> {
-  let exitCode: number | null = null;
-  void launched.exited.then((code) => {
-    exitCode = code;
-  });
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    if (exitCode !== null) throw new Error(`The signer exited with code ${exitCode} before it was ready`);
-    try {
-      const probe = await channel.connect(port);
-      probe.on("error", () => {});
-      probe.destroy();
-      return;
-    } catch {
-      // Not listening yet
+  let finished = false;
+  let timer: NodeJS.Timeout | undefined;
+  const probe = async (): Promise<void> => {
+    while (!finished) {
+      try {
+        const stream = await channel.connect(port);
+        stream.on("error", () => {});
+        // Also dispose of a connection that arrives after timeout or signer exit.
+        stream.destroy();
+        return;
+      } catch {
+        // Not listening yet
+      }
+      if (!finished) await new Promise((resolve) => setTimeout(resolve, PROBE_INTERVAL_MS));
     }
-    if (Date.now() >= deadline) throw new Error(`The signer did not accept connections within ${timeoutMs} ms`);
-    await new Promise((resolve) => setTimeout(resolve, PROBE_INTERVAL_MS));
+  };
+  try {
+    await Promise.race([
+      probe(),
+      launched.exited.then((code) => {
+        throw new Error(`The signer exited with code ${code} before it was ready`);
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`The signer did not accept connections within ${timeoutMs} ms`)),
+          timeoutMs
+        );
+      }),
+    ]);
+  } finally {
+    finished = true;
+    clearTimeout(timer);
   }
 }
 
