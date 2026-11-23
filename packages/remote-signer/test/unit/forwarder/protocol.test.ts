@@ -6,6 +6,7 @@ import {
   formatConnect,
   formatConnectError,
   formatProxyRequest,
+  isAllowed,
   parseProxyRequest,
   readFrame,
   readLine,
@@ -79,6 +80,15 @@ describe("forwarder protocol", () => {
     it("writes TCP and UDP destinations differently on the allowlist", () => {
       expect(allowKey({kind: "tcp", host: "time.example", port: 123})).toBe("time.example:123");
       expect(allowKey({kind: "udp", host: "time.example", port: 123})).toBe("time.example:123/udp");
+    });
+
+    it("allows every host on a port listed with host *, for that protocol only", () => {
+      const allow = new Set(["kms.example:443", "*:4123/udp"]);
+      expect(isAllowed(allow, {kind: "tcp", host: "kms.example", port: 443})).toBe(true);
+      expect(isAllowed(allow, {kind: "udp", host: "194.58.200.20", port: 4123})).toBe(true);
+      expect(isAllowed(allow, {kind: "tcp", host: "194.58.200.20", port: 4123})).toBe(false);
+      expect(isAllowed(allow, {kind: "udp", host: "194.58.200.20", port: 123})).toBe(false);
+      expect(isAllowed(allow, {kind: "tcp", host: "other.example", port: 443})).toBe(false);
     });
 
     it.each([

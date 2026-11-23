@@ -106,7 +106,8 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 - Channel: vsock on Nitro; for `mock`, unix sockets `<dir>/<forwarder|signer>-<port>.sock` in a directory the forwarder creates.
 - `mock` signer: `remote-signer enclave --tee mock --mock.dir <dir>` as a child process. The host is trusted there: `file` and `memory` stores and the host clock are allowed. TLS and tokens stay mandatory.
 - `STOP` comes from the untrusted side and is harmless: whoever can send it can also end the enclave.
-- Outbound allowlist from flags (06): `host:port` for TCP, `host:port/udp` for UDP. Defence in depth only; the signer does not rely on it.
+- Outbound allowlist from flags (06): `host:port` for TCP, `host:port/udp` for UDP; host `*` is every host on that port. Defence in depth only; the signer does not rely on it.
+- A UDP destination that refuses or cannot be sent to closes the association.
 - Probe image (05a "Hardware probe"): `remote-signer enclave-probe` in place of `enclave`, started with `start --probe`. Diagnostics over plain HTTP on the API port; no bundle, no key, no signing.
 - `file://` bundles: the forwarder reads the file and includes the bytes in `LaunchConfig.files`. Bundles are authenticated ciphertext.
 - Launch config is untrusted input to the signer (01).

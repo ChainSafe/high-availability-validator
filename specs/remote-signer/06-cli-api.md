@@ -77,7 +77,7 @@ Forwarder only (not passed to the signer):
 | `--nitro.memory` | `2048` | MiB |
 | `--nitro.cpus` | `2` | |
 | `--probe` | off | The EIF is the hardware probe (05a), not a signer: no `--bundle`. With `mock`: runs the probe as the child process. |
-| `--forward.allow` | bundle URI hosts, KMS endpoint | Extra outbound destination, repeatable: `host:port` (TCP) or `host:port/udp`. Store endpoint must be listed (it is inside the bundle). NTS servers: TODO 39. Built: the flag only; the defaults come with the AWS clients (TODO 16). |
+| `--forward.allow` | bundle URI hosts, KMS endpoint | Extra outbound destination, repeatable: `host:port` (TCP) or `host:port/udp`. Host `*`: every host on that port. Store endpoint must be listed (it is inside the bundle). NTS servers: TODO 39. Built: the flag only; the defaults come with the AWS clients (TODO 16). |
 
 ## `bundle tls` options
 
