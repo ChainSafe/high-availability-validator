@@ -84,9 +84,15 @@ export function createPostgresStores(opts: PostgresStoresOptions): Stores {
   });
   // An idle connection that dies emits here; without a listener that is an uncaught exception
   pool.on("error", (e) => logger.warn("PostgreSQL connection lost", {reason: redact(e.message, store)}));
+  let warnedNoPassword = false;
   pool.on("connect", (client) => {
     const auth = (client as unknown as ScramOnlyClient).authMechanism ?? "none";
     logger.debug("PostgreSQL connection opened", {tls: store.tls !== undefined, auth});
+    // `trust` in pg_hba.conf: the server let this role in without asking for the password
+    if (auth === "none" && !warnedNoPassword) {
+      warnedNoPassword = true;
+      logger.warn("PostgreSQL server did not ask for a password: anyone who reaches it can log in as this role");
+    }
   });
 
   const db = {
