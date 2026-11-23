@@ -1,13 +1,13 @@
 # PostgreSQL infrastructure for caller-owned EC2 hosts
 
 Creates the security group and root-managed administrator-secret container for exactly three
-PostgreSQL hosts in three AZs. Host creation belongs to the separate [ec2 module](../ec2/README.md).
-Installation and runtime configuration belong to the manual [Ansible roles](../../ansible/README.md).
+PostgreSQL hosts in three AZs. Host creation belongs to the separate [ec2 module](../../ec2/README.md).
+Installation and runtime configuration belong to the manual [Ansible roles](../../../ansible/README.md).
 Terraform does not run Ansible or render software scripts into user data.
 
 ```hcl
 module "database" {
-  source                   = "../resources/ec2-postgres"
+  source                   = "../resources/postgres/ec2-postgres"
   name                     = "signer-postgres"
   vpc_id                   = module.network.vpc_id
   client_security_group_id = aws_security_group.signers.id
@@ -35,7 +35,7 @@ strict synchronous quorum replication, and a required watchdog.
 Account root provisions the emergency password separately at `admin_secret_arn`. Both the secret
 and its policy remain root-only; hosts and Ansible receive only its SCRAM verifier. The secret is
 initially empty; Terraform never reads/writes its value. Terraform runs managing this module require
-root because of the secret policy precondition. See [administrator credentials](../../README.md#administrator-credentials).
+root because of the secret policy precondition. See [administrator credentials](../../../README.md#administrator-credentials).
 The ordinary secrets uploader cannot publish this administrator secret.
 
 The deployment supplies encrypted persistent disks, operational TLS/replication material, and a
@@ -48,7 +48,7 @@ Bootstrap is for initial creation and safe retries. It does not perform rolling 
 Patroni configuration updates, credential rotation, stale-node recovery, or backups/restoration.
 Automatic `pg_rewind` remains disabled. WAL retention is capped at 2 GiB per replication slot, so
 lagged replicas can need reseeding. Do not reset quorum or promote stale state to bypass an outage.
-Three nodes do not establish signer safety; the [durability and regional boundary](../../README.md#availability-boundary)
+Three nodes do not establish signer safety; the [durability and regional boundary](../../../README.md#availability-boundary)
 still applies.
 
 Run `terraform init -backend=false`, `terraform validate`, and `terraform test` here. Terraform tests

@@ -6,7 +6,7 @@ connect to the writer endpoint, whose output waits for the instances to be creat
 
 ```hcl
 module "database" {
-  source                   = "../resources/aurora-postgres"
+  source                   = "../resources/postgres/aurora-postgres"
   name                     = "signer-aurora"
   vpc_id                   = module.network.vpc_id
   subnet_ids               = module.network.private_subnet_ids
@@ -24,7 +24,7 @@ Secrets Manager. Root is the only customer identity allowed to access or manage 
 policy, including writes, deletion, and replication. Only AWS's RDS service-linked role has a limited
 exception for managed rotation; it cannot retrieve the password or change the policy. Terraform
 exports only the ARN and rejects non-root policy management. Runs managing this module require root;
-see [administrator credentials](../../README.md#administrator-credentials) for lifecycle implications.
+see [administrator credentials](../../../README.md#administrator-credentials) for lifecycle implications.
 The caller provisions a separate application role and distributes its credentials; validate the RDS
 server certificate.
 
@@ -39,7 +39,7 @@ deletion protection, and a replacement needs a new name if its final snapshot na
 
 The three compute instances share Aurora's distributed storage; they are not three independently
 writable databases. Regional replication, Serverless, autoscaling, and reader routing are outside
-this module. See the [AWS availability boundary](../../README.md#availability-boundary) and the
+this module. See the [AWS availability boundary](../../../README.md#availability-boundary) and the
 application durability work that remains before production use.
 
 Sources: [Aurora availability](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html),

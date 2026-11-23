@@ -5,7 +5,7 @@ AWS manages replication and failover. This is not an `aws_db_instance` with `mul
 
 ```hcl
 module "database" {
-  source                   = "../resources/rds-postgres"
+  source                   = "../resources/postgres/rds-postgres"
   name                     = "signer-rds"
   vpc_id                   = module.network.vpc_id
   subnet_ids               = module.network.private_subnet_ids
@@ -29,7 +29,7 @@ identity allowed to access or manage the secret and its policy, including writes
 replication. Only AWS's RDS service-linked role has a limited exception for managed rotation;
 it cannot retrieve the password or change the policy. Terraform receives only the ARN and rejects
 non-root policy management. Runs managing this module require root; see
-[administrator credentials](../../README.md#administrator-credentials) for lifecycle implications.
+[administrator credentials](../../../README.md#administrator-credentials) for lifecycle implications.
 The deployment must create a separate application role and distribute its credentials. Use the
 writer endpoint and validate the AWS RDS TLS certificate.
 No reader endpoint is exported for signing traffic.
@@ -40,7 +40,7 @@ Deliberate teardown requires disabling deletion protection; retain the final sna
 a new cluster name for a replacement if `<name>-final` already exists. There is no storage
 autoscaling in this topology, so capacity monitoring belongs in the deployment.
 
-See the [AWS availability boundary](../../README.md#availability-boundary), including the
+See the [AWS availability boundary](../../../README.md#availability-boundary), including the
 application durability work still required before production use.
 
 Sources: [RDS Multi-AZ clusters](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts.html),

@@ -7,9 +7,10 @@ There are no single-node or cross-region topology switches.
 ```text
 aws/
   resources/
-    rds-postgres/
-    aurora-postgres/
-    ec2-postgres/
+    postgres/
+      rds-postgres/
+      aurora-postgres/
+      ec2-postgres/
     ec2/
     host-maintenance/
   ansible/
@@ -20,9 +21,9 @@ aws/
 
 | Module | What it provides |
 | --- | --- |
-| [rds-postgres](./resources/rds-postgres/README.md) | RDS Multi-AZ PostgreSQL cluster, with three AWS-managed instances |
-| [aurora-postgres](./resources/aurora-postgres/README.md) | Aurora PostgreSQL cluster and three instances with explicit AZ placement |
-| [ec2-postgres](./resources/ec2-postgres/README.md) | Three-AZ topology checks, database network access, and root-only administrator secret |
+| [rds-postgres](./resources/postgres/rds-postgres/README.md) | RDS Multi-AZ PostgreSQL cluster, with three AWS-managed instances |
+| [aurora-postgres](./resources/postgres/aurora-postgres/README.md) | Aurora PostgreSQL cluster and three instances with explicit AZ placement |
+| [ec2-postgres](./resources/postgres/ec2-postgres/README.md) | Three-AZ topology checks, database network access, and root-only administrator secret |
 | [ec2](./resources/ec2/README.md) | One private enclave-capable host and optional retained encrypted data disk |
 | [host-maintenance](./resources/host-maintenance/README.md) | Dedicated maintenance role limited to a fixed service-status operation |
 
