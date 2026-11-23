@@ -16,6 +16,9 @@ export function adoptSocket(fd) {
   }
 }
 
+/** How long `close` waits for the accept thread before it stops waiting */
+const CLOSE_TIMEOUT_MS = 5000;
+
 /**
  * A listener driven by the addon's control socket: each message is the descriptor of one
  * accepted connection.
@@ -67,14 +70,27 @@ export class Server extends EventEmitter {
     return !this.#closed;
   }
 
-  /** Stops accepting. Connections already delivered stay open. */
+  /**
+   * Stops accepting. Connections already delivered stay open. Resolves once the accept thread
+   * has closed the listening socket: the address can be listened on again at once.
+   */
   close() {
     if (this.#closePromise) return this.#closePromise;
     if (this.#closed) return Promise.resolve();
     this.#closed = true;
     this.#closePromise = new Promise((resolve) => {
-      this.#control.once("close", () => resolve());
-      this.#control.destroy();
+      // The thread did not answer: give up on it rather than hang the caller
+      const timer = setTimeout(() => this.#control.destroy(), CLOSE_TIMEOUT_MS);
+      this.#control.once("close", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      // Half-close only. The accept thread sees it, closes the listening socket and then its
+      // end of the control socket; that end of stream closes this one. Destroying it here
+      // would report "closed" while the thread still holds the address.
+      this.#control.end();
+      // Offers still in flight are not taken any more, but must be read for the end to arrive
+      this.#control.resume();
     });
     return this.#closePromise;
   }
