@@ -30,8 +30,8 @@ export interface ForwarderArgs {
 
 /** The executable, to start `remote-signer enclave` as a child process (`--tee mock`) */
 const BIN = path.resolve(import.meta.dirname, "../../bin/remote-signer.js");
-/** `host:port` (TCP) or `host:port/udp` */
-const ALLOWED_DESTINATION = /^[A-Za-z0-9._:-]{1,253}:[1-9][0-9]{0,4}(\/udp)?$/;
+/** `host:port` (TCP) or `host:port/udp`. Host `*`: every host on that port. */
+const ALLOWED_DESTINATION = /^(\*|[A-Za-z0-9._:-]{1,253}):[1-9][0-9]{0,4}(\/udp)?$/;
 
 /**
  * `start --tee mock | nitro` (05, 06): this process is the forwarder; the signer runs in the

@@ -17,6 +17,7 @@ import {
   allowKey,
   encodeFrame,
   formatConnectError,
+  isAllowed,
   parseProxyRequest,
   readLine,
 } from "./protocol.js";
@@ -42,7 +43,7 @@ export interface ForwarderOptions {
   /** Address clients connect to. The port maps 1:1 to the signer's port. */
   api: {host: string; port: number};
   metrics: {enabled: boolean; host: string; port: number};
-  /** Outbound destinations the signer may reach: `host:port` for TCP, `host:port/udp` for UDP */
+  /** Outbound destinations the signer may reach: `host:port` for TCP, `host:port/udp` for UDP; host `*` is any */
   allow: ReadonlySet<string>;
   logger: Logger;
   /** Receives the signer's log bytes. Default: this process's stdout. */
@@ -246,7 +247,7 @@ async function proxyOutbound(
   try {
     request = parseProxyRequest(await readLine(signer, CONNECT_LINE_TIMEOUT_MS));
     // Defence in depth only: the signer does not rely on this list (05)
-    if (!allow.has(allowKey(request))) {
+    if (!isAllowed(allow, request)) {
       logger.warn("Refused an outbound destination that is not on the allowlist", {destination: allowKey(request)});
       signer.end(formatConnectError("destination is not allowed"));
       return;

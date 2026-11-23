@@ -76,7 +76,8 @@ const startOptions: CliCommandOptions<StartArgs> = {
   },
   "nitro.cpus": {description: "--tee nitro: enclave vCPUs", type: "number", default: 2, group: "forwarder"},
   "forward.allow": {
-    description: "--tee mock | nitro: destination the signer may reach, host:port (TCP) or host:port/udp, repeatable",
+    description:
+      "--tee mock | nitro: destination the signer may reach, host:port (TCP) or host:port/udp, repeatable. Host *: any",
     type: "array",
     string: true,
     group: "forwarder",

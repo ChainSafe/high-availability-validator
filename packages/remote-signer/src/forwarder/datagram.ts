@@ -92,8 +92,9 @@ export async function dialUdp(host: string, port: number): Promise<DatagramSocke
     onClose: () => {},
     send: (data) => {
       if (data.length > MAX_DATAGRAM_BYTES) throw new Error(`Datagram of ${data.length} bytes is too large`);
-      // Best effort: a datagram the stack refuses is a lost datagram
-      if (!closed) udp.send(data, () => {});
+      // With a callback, `dgram` reports a send error here and not as an "error" event. Linux
+      // reports a refused port (ICMP) on the next send; macOS on the socket.
+      if (!closed) udp.send(data, (error) => error !== null && finish(error));
     },
     close: () => {
       if (closed) return;
@@ -110,7 +111,6 @@ export async function dialUdp(host: string, port: number): Promise<DatagramSocke
   udp.on("message", (message) => {
     if (!closed) socket.onMessage(message);
   });
-  // Linux reports an ICMP "port unreachable" for a connected socket here
   udp.on("error", finish);
   udp.on("close", () => finish());
   return socket;

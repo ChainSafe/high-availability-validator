@@ -154,6 +154,23 @@ describe("dialUdp", () => {
     await echo.close();
   });
 
+  it("reports a destination that refuses the datagrams, once", async () => {
+    const echo = await startUdpEchoServer();
+    await echo.close();
+    const socket = await dialUdp("127.0.0.1", echo.port);
+    const closes: (Error | undefined)[] = [];
+    socket.onClose = (error) => closes.push(error);
+    // The refusal (ICMP) comes back on a later send (Linux) or as a socket error (macOS)
+    socket.send(Buffer.from("x"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    socket.send(Buffer.from("y"));
+    await expect.poll(() => closes.length, {timeout: 2000}).toBe(1);
+    expect(closes[0]).toBeInstanceOf(Error);
+    socket.send(Buffer.from("z"));
+    socket.close();
+    expect(closes).toHaveLength(1);
+  });
+
   it("rejects a name that does not resolve", async () => {
     await expect(dialUdp("does-not-exist.invalid", 123)).rejects.toThrow();
   });
