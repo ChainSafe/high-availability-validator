@@ -17,6 +17,9 @@ export interface Launcher {
   start(): Promise<Launched>;
 }
 
+/** A stuck signal handler must not keep the child alive indefinitely. */
+const CHILD_TERMINATE_TIMEOUT_MS = 5000;
+
 /** `mock`: the signer is `remote-signer enclave` as a child process */
 export class ChildProcessLauncher implements Launcher {
   constructor(
@@ -40,15 +43,27 @@ export class ChildProcessLauncher implements Launcher {
     return {
       exited,
       stop: async (graceMs = 0) => {
-        let gone = false;
-        void exited.then(() => {
-          gone = true;
-        });
-        await Promise.race([exited, delay(graceMs)]);
-        if (!gone) child.kill("SIGTERM");
+        if (await waitForExit(exited, graceMs)) return;
+        child.kill("SIGTERM");
+        if (!(await waitForExit(exited, CHILD_TERMINATE_TIMEOUT_MS))) child.kill("SIGKILL");
         await exited;
       },
     };
+  }
+}
+
+/** Unlike racing a bare delay, this leaves no timer behind when the process exits early. */
+async function waitForExit(exited: Promise<number>, ms: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      exited.then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

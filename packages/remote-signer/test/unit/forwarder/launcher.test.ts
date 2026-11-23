@@ -1,4 +1,6 @@
-import {describe, expect, it} from "vitest";
+import childProcess from "node:child_process";
+import {syncBuiltinESMExports} from "node:module";
+import {describe, expect, it, vi} from "vitest";
 import {
   ChildProcessLauncher,
   NitroCli,
@@ -134,6 +136,54 @@ describe("NitroLauncher", () => {
 });
 
 describe("ChildProcessLauncher", () => {
+  it("kills a child that ignores SIGTERM after a bounded wait", async () => {
+    vi.useFakeTimers();
+    const child = new childProcess.ChildProcess();
+    const spawn = vi.spyOn(childProcess, "spawn").mockReturnValue(child);
+    syncBuiltinESMExports();
+    const signals: string[] = [];
+    vi.spyOn(child, "kill").mockImplementation((signal) => {
+      signals.push(String(signal));
+      if (signal === "SIGKILL") child.emit("close", null, signal);
+      return true;
+    });
+    try {
+      const launched = await new ChildProcessLauncher("signer", []).start();
+      const stopping = launched.stop(100);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(signals).toEqual(["SIGTERM"]);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(signals).toEqual(["SIGTERM", "SIGKILL"]);
+      await stopping;
+      expect(await launched.exited).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      child.emit("close", null, "SIGKILL");
+      spawn.mockRestore();
+      syncBuiltinESMExports();
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears the grace timer when the child exits early", async () => {
+    vi.useFakeTimers();
+    const child = new childProcess.ChildProcess();
+    const spawn = vi.spyOn(childProcess, "spawn").mockReturnValue(child);
+    syncBuiltinESMExports();
+    try {
+      const launched = await new ChildProcessLauncher("signer", []).start();
+      const stopping = launched.stop(30_000);
+      child.emit("close", 0, null);
+      await stopping;
+      expect(await launched.exited).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      spawn.mockRestore();
+      syncBuiltinESMExports();
+      vi.useRealTimers();
+    }
+  });
+
   it("reports the child's exit code", async () => {
     const launched = await new ChildProcessLauncher(process.execPath, ["-e", "process.exit(3)"]).start();
     expect(await launched.exited).toBe(3);

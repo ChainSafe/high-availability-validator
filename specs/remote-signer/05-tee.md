@@ -93,7 +93,7 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 | Outbound UDP | Signer ↔ one address | Same port and reply, request `UDP <host> <port>\n`. Then datagrams both ways, each a 2-byte big-endian length and that many bytes. The forwarder resolves the name once and uses a connected UDP socket: only that address is relayed. While 1 MiB waits unsent, datagrams are dropped. |
 | Logs | Signer → forwarder | Signer connects `LOG_PORT`, writes log lines; forwarder prints them |
 | Liveness | Forwarder → signer | The signer keeps the `LOG_PORT` stream open. When it closes the forwarder is gone: the signer stops and exits 1, which frees the store for the next signer. |
-| Stop | Forwarder → signer | The forwarder writes `STOP\n` on the `LOG_PORT` stream. The signer drains, flushes history, releases the store and exits 0. Still running after 30 s: ended from outside (`SIGTERM`, or `terminate-enclave`). |
+| Stop | Forwarder → signer | The forwarder writes `STOP\n` on the `LOG_PORT` stream. The signer drains, flushes history, releases the store and exits 0. Still running after 30 s: ended from outside (`SIGTERM`, then `SIGKILL` after another 5 s if needed; or `terminate-enclave`). |
 
 | Constant | Value |
 | --- | --- |
