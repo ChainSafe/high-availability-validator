@@ -70,37 +70,53 @@ Image retirement and stopping obsolete deployments therefore need explicit proce
 ## First deployment and database credentials
 
 The immediate scope is the first deployment. Keep an emergency database administrator password in
-Secrets Manager and restrict retrieval to **the AWS account root identity** for every PostgreSQL
-installation: RDS, Aurora, and EC2. Keep this separate from the signer's application credential.
+Secrets Manager. Both **the secret and its resource policy are root-managed** for every PostgreSQL
+installation: RDS, Aurora, and EC2. This covers access, modification, deletion, and replication, not
+only password retrieval. Keep this separate from the signer's application credential.
 
 ### Administrator authentication
 
 RDS and Aurora retain AWS-generated administrator passwords and managed rotation. Terraform obtains
-only the secret ARN and attaches a resource policy denying `GetSecretValue` unless `aws:PrincipalArn`
-equals the current account's root ARN. The condition is essential: a root ARN in the policy's
+only the secret ARN and attaches a resource policy denying `secretsmanager:*` to non-root customer
+identities. The exception matches `aws:PrincipalArn`. The condition is essential: a root ARN in the policy's
 `Principal` field by itself delegates authority to the account, rather than limiting access to root.
 [AWS password management](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html),
 [AWS principal ARN condition](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html#condition-keys-principalarn)
 
 This explicit deny also covers batch retrieval, which requires `GetSecretValue` on each secret.
-IAM users, DevOps roles, uploader roles, and host roles cannot retrieve the emergency password just
-because another policy grants read access. The restriction applies to retrieval after publication;
-the uploader remains trusted when creating EC2 credentials.
+IAM users, DevOps roles, uploader roles, and host roles cannot retrieve or replace the emergency
+password, move its version stages, delete/replicate the secret, or edit/remove its policy even if
+another policy grants administrator access.
 [AWS BatchGetSecretValue](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_BatchGetSecretValue.html)
 
-For EC2, Terraform creates an empty secret container with the same policy. The uploader publishes
-the administrator password outside Terraform and supplies its corresponding SCRAM verifier for
+RDS and Aurora have a limited service exception to retain managed rotation: the account's exact
+`AWSServiceRoleForRDS` service-linked role can perform the listed metadata and rotation operations.
+A second deny blocks every other action by that role, including password retrieval, policy changes,
+deletion, and replication. This exception grants no new service permissions and applies to no human
+or customer workload role. EC2 has no service exception.
+[RDS service-linked role](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAM.ServiceLinkedRoles.html),
+[RDS service permissions](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonRDSServiceRolePolicy.html)
+
+For EC2, Terraform creates an empty secret container with the same root-only customer boundary.
+Root provisioning publishes the administrator password outside Terraform and supplies its SCRAM verifier for
 database initialization. Hosts receive the verifier, not the password. Patroni uses local peer
 authentication for administration: the kernel identifies the operating-system user over a local
 connection. This trusts the corresponding host authority. Replication credentials are separate.
 [PostgreSQL peer authentication](https://www.postgresql.org/docs/17/auth-peer.html)
 
-Root-only retrieval does not remove the database administrator identity or protect against a
-principal that can replace the resource policy, reset the database password, or control the EC2
-host. Those powers remain part of the broader separation-of-duties design. Creating the secret and
-attaching its policy are separate operations; provisioning identities should not have secret-value
-read permission during that interval. Initial application-role provisioning must not quietly give
-DevOps the emergency password to work around this boundary.
+Terraform rejects non-root management of the secret policy. Runs refreshing or managing these
+combined database modules require root, including policy creation, updates, and teardown. For
+deliberate teardown, Terraform removes the policy before deleting the database/secret. AWS validates
+resource policies against caller lockout; do not create a non-root exception to bypass that check.
+[AWS policy validation](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_ValidateResourcePolicy.html)
+
+The ordinary secrets uploader cannot publish or update the EC2 administrator secret; its role still
+handles separate application secrets and validator keys. Root-only Secrets Manager access does not
+remove the SQL administrator identity or restrict RDS control-plane APIs or EC2 host-root access.
+Those privileges require separate controls. Account-level listing and RDS APIs can expose metadata
+such as the secret ARN. Creating a secret and attaching its policy are separate operations; unrelated
+identities must not have secret access during that interval. Initial application-role provisioning
+must not quietly give DevOps the emergency password to work around this boundary.
 
 ### Terraform's boundary
 
