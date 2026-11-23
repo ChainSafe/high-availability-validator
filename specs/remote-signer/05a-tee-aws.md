@@ -153,8 +153,8 @@ As 05, unchanged:
 | Parent vsock port (CID 3) | Use |
 | --- | --- |
 | 5000 `CONFIG_PORT` | Signer reads `LaunchConfig` |
-| 5001 `PROXY_PORT` | Signer sends `CONNECT <host> <port>\n`; forwarder dials TCP, replies `OK\n` / `ERR <msg>\n`, then copies bytes |
-| 5002 `LOG_PORT` | Signer writes log lines |
+| 5001 `PROXY_PORT` | Signer sends `CONNECT <host> <port>\n` (TCP) or `UDP <host> <port>\n`; forwarder replies `OK\n` / `ERR <msg>\n`, then copies bytes or framed datagrams |
+| 5002 `LOG_PORT` | Signer writes log lines; forwarder writes `STOP\n` to stop it |
 | 9000 | Reserved: `nitro-cli` boot heartbeat |
 
 | Enclave vsock port | Use |
@@ -167,6 +167,34 @@ Launch, watch and stop: 05 "Forwarder launch". The forwarder must stay alive: it
 - `nitro-cli run-enclave` returns at once; a separate process holds the enclave (`ProcessID`: "the process holding the enclave's resources" [A6]). The forwarder's death therefore does not end the enclave through the driver [A12].
 - The signer ends it instead: when its `LOG_PORT` stream closes it exits (05 "Liveness"), and `init` reboots when the command exits [A11].
 - `run-enclave` prints progress lines, then one JSON object with `EnclaveID` [A6]. `describe-enclaves` prints a JSON array with `State` `RUNNING` or `TERMINATING` [A23].
+
+### Images
+
+Built by the repository `Dockerfile`; commands and expected results: [`enclave/README.md`](../../enclave/README.md).
+
+| Target | Content | Use |
+| --- | --- | --- |
+| `enclave` | Signer + native addon, `CMD remote-signer enclave --tee nitro` | `nitro-cli build-enclave --docker-uri` |
+| `enclave-probe` | Same files, `CMD remote-signer enclave-probe --tee nitro` | Hardware probe |
+| `parent` | The same tree and its Node binary, as files | The forwarder on the parent: `docker build --target parent --output type=local,dest=<dir>` |
+
+- `nitro-cli build-enclave` takes the command from the image's `CMD` and uses `ENTRYPOINT` only when there is no `CMD` [A25].
+- The addon is linked against glibc 2.28. Linked against the build image's glibc 2.36 it does not load on Amazon Linux 2023 (glibc 2.34): observed 2026-11-23.
+- **Not reproducible yet**: base image by tag, unpinned build stage packages, stock `nitro-cli` kernel. PCRs of these images are for testing only (TODO 9, 38).
+
+### Hardware probe
+
+`remote-signer enclave-probe`: an enclave image that answers diagnostics instead of signing. It exists because nothing else can start on Nitro until store, clock and key release are built, and because O1, O4, O5, O8 can only be answered on hardware.
+
+| `GET` on the API port | Answers |
+| --- | --- |
+| `/` | Kernel, clock source, entropy source, `/dev/nsm` present, the enclave's wall clock |
+| `/attest?nonce=<hex>&publicKey=<hex>` | The attestation document, base64, unverified |
+| `/tcp?host=&port=[&tls=0]` | `dial` through the forwarder, then a TLS handshake that ends in the enclave; reports the verification result |
+| `/udp?host=&port=` | One plain NTP exchange through the datagram relay; server time minus enclave time. Unauthenticated: a diagnostic, not a time source (08) |
+
+- Plain HTTP, no tokens: it holds no secret. `start --probe` on the parent sends no bundle.
+- Its `CMD` differs from the signer's, so its PCR2 differs: a key policy for the signer image never matches it.
 
 ### Packaging on the parent
 
@@ -415,6 +443,8 @@ Pending edits; listed in [TODO](./TODO.md).
 | O9 | KMS limits on the attestation document's age and on the RSA key size | Not found in AWS documents; test on hardware |
 | O10 | An own 6.12 kernel boots under the Nitro hypervisor with AWS's microvm config carried forward | Hardware |
 | O11 | AWS's vsock patch applies to 6.12; the kernel build is reproducible | Build twice in CI (TODO 38) |
+| O13 | Datagram relay, `STOP`, and the signer ending the enclave when its forwarder dies, on hardware | Run the probe (`enclave/README.md`) |
+| O14 | Node 24 on the stock `nitro-cli` kernel | The probe's `/` reports the kernel; a failed boot is the answer |
 
 ## Sources
 
@@ -445,6 +475,7 @@ Fetched 2026-11-18.
 | A20 | aws/aws-nitro-enclaves-sdk-bootstrap @ `f718dea60a9d` `kernel/{kernel.nix,nsm.patch,0001-vsock-virtio-Remove-queued_replies-pushback-logic.patch,microvm-kernel-config-*}` |
 | A21 | Linux `net/vmw_vsock/virtio_transport.c` at v6.6, v6.12, v6.18, v7.3. Fetched 2026-11-22. |
 | A23 | AWS, `nitro-cli describe-enclaves`, `nitro-cli terminate-enclave` — https://docs.aws.amazon.com/enclaves/latest/user/cmd-nitro-describe-enclaves.html. Fetched 2026-11-22. |
+| A25 | aws/aws-nitro-enclaves-cli @ `536dca352e13`: `enclave_build/src/docker.rs` (`extract_image`: `CMD` if set, else `ENTRYPOINT`); aws/aws-nitro-enclaves-sdk-bootstrap @ `f718dea`: `init/init.c` (runs `/cmd` with `/env`, `reboot` when it exits). Fetched 2026-11-23. |
 | A22 | kernel.org, Longterm release kernels — https://www.kernel.org/category/releases.html. Fetched 2026-11-22. |
 | A17 | AWS KMS, Default key policy — https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html |
 | A16 | lidofinance/tee-signer @ `5f968db`: `platform-aws/deploy/{README.md,parent-run.sh,signer-runner.service,enclave/Dockerfile,kms-key-policy.json.tmpl}`, `platform-aws/nitro/cms.go`, `scripts/{nitro-eif.sh,kms-policy.sh}` |
