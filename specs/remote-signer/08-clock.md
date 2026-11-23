@@ -10,9 +10,13 @@ The guarantee is conditional: at most one selected operator lies or violates its
 
 **Built in this PR:** a separate [`@lodestar/clock`](../../packages/clock/README.md) package with asynchronous startup/background synchronization and synchronous reads; interval quorum and exchange-bound calculation; sample ageing, timeout, retry, shutdown and continuity checks; clock status; corrected store sampling; one `Clock` interface for Guarded and Slashable signing, with `SystemClock` for trusted hosts; adversarial tests. `QuorumClock` is transport independent and takes trusted `TimeSource` adapters. It has no dependency on Ethereum, stores or the signer.
 
-**Still required for production:** an authenticated NTS adapter/helper inside the trusted boundary, platform counter qualification, certificate bootstrap, provider policy configuration, Linux/TEE deployment measurements, and application integration of health reporting. There is no default clock: the application injects one per platform. `SystemClock` and `StoreClock` make **no ±1 s claim**. The remote-signer application is currently a stub; this PR does not introduce a production NTS network stack or claim that the default application already satisfies the target.
+**Built on `feat/nts-adapters` (2026-11-23):** `NtsTimeSource`, an NTS client in the signer's own process, as a `TimeSource`; see [NTS adapter](#nts-adapter). Verified against an in-process NTS server and, on the wire, against one public operator (Netnod). No quorum of public operators was reachable from the test network.
 
-**Decided 2026-11-22 (D-g):** the TEE clock is to be built: NTS `TimeSource` adapters, a datagram relay in the Nitro forwarder, `QuorumClock` in the application ([TODO](./TODO.md) 39). Open: which NTS implementation runs in the enclave (D-n).
+**Still required for production:** platform counter qualification, certificate bootstrap, operator selection and provider policy configuration, Linux/TEE deployment measurements, the datagram relay in the Nitro forwarder, `QuorumClock` in the application, and application integration of health reporting. There is no default clock: the application injects one per platform. `SystemClock` and `StoreClock` make **no ±1 s claim**. The remote-signer application is currently a stub; this PR does not introduce a production NTS network stack or claim that the default application already satisfies the target.
+
+**Decided 2026-11-22 (D-g):** the TEE clock is to be built: NTS `TimeSource` adapters, a datagram relay in the Nitro forwarder, `QuorumClock` in the application ([TODO](./TODO.md) 39).
+
+**D-n, decided by building, to confirm:** the instruction of 2026-11-23 was to build the network time adapters. That was read as: an own client in the signer, no second process in the enclave. It departs from the recommendation below (a mature implementation as a helper). What it costs and what limits it: [NTS adapter](#nts-adapter).
 
 The [original research snapshot](https://github.com/ChainSafe/high-availability-validator/blob/be03c22fda935afe474199f0646763c2d957aac1/specs/remote-signer/08-clock.md) preserves the earlier platform and other-signer survey. Claims below distinguish what was independently checked from what remains unresolved.
 
@@ -177,6 +181,38 @@ For the TEE deployment, use a helper that exports **per-operator authenticated o
 
 The adapter must reject authentication/nonce mismatches, duplicates/replays, unsynchronized replies, bad strata, invalid era conversion, nonfinite/error fields and rate-limited replies. Respect NTS-KE's negotiated target and port within policy. A build-time era pivot is a sanity bound, not current time. Establish associations before entering the normal two-second sample deadline; observed cold TLS exchanges can exceed it.
 
+### NTS adapter
+
+`NtsTimeSource` in `@lodestar/clock` (`packages/clock/src/nts/`). One instance per operator. All I/O through an injected `NtsTransport` (`dial` for NTS-KE, `dialDatagram` for NTP), so a TEE platform supplies its forwarder and the adapter trusts neither.
+
+| Concern of this section | In the adapter |
+| --- | --- |
+| No new JavaScript cryptography | No cipher is implemented. AEAD_AES_SIV_CMAC_256 is OpenSSL's `aes-128-siv` through `node:crypto` (Node 24.22.1 / OpenSSL 3.5.9, and the `node:24` Linux image / 3.5.8). The constructor runs RFC 5297 A.2 and refuses a runtime that fails it. New code is protocol framing: NTS-KE records, NTP header, four extension fields |
+| Key exchange outside the sample deadline | `establish()` before `clock.start()`; later runs start in the background and `sample()` fails at once meanwhile |
+| Authentication, nonce, replay | Unique identifier (32 random bytes), random transmit timestamp echoed as origin, AEAD under the S2C key: checked in that order before any header field is read. Datagrams that fail are ignored, so a forger cannot end an exchange early |
+| Unsynchronized, bad stratum, error fields | Refused: leap indicator 3, stratum 0 or above 15, zero timestamp, `root delay / 2 + root dispersion + precision` above `maxServerErrorMs` (default 250 ms) |
+| Rate-limited replies | `RATE` doubles the poll interval; `DENY`/`RSTR` stop the source; `NTSN` leads to a new key exchange after one more poll |
+| Negotiated target within policy | Refused unless in `allowedNtpServers` |
+| Era conversion | Timestamp placed in the 2^32 s from a build-time pivot (2026-01-01); never used as time |
+| Polling policy | `minPollIntervalMs` per source (default 16 s, RFC 5905 MINPOLL). NTS-KE retries follow RFC 8915 4.2 |
+| Cached observations | Returned with the original instant: inside the poll interval, and when a request goes unanswered. `QuorumClock` ages and expires them |
+| Cancellation | Abort and `close()` close the exchange's socket and timer |
+| Relay delay | The interval spans the whole measured round trip, relay included |
+| Time scale | `additionalServerErrorMs` per source widens the bound for an operator that does not serve UTC. Default 0 |
+| Certificates | Always verified. Additionally every server timestamp must lie inside the validity period of the certificate that authenticated the key exchange (RFC 8915 8.5) |
+
+Deviations and limits:
+
+| Item | State |
+| --- | --- |
+| Helper process recommended above | Not used (D-n). The adapter is new, unaudited protocol code on audited primitives |
+| "Same IP address as the NTS-KE server" (RFC 8915 4.1.7) | Kept by `NodeNtsTransport`. Behind a forwarder the name is resolved again for UDP: a different server of the same operator may answer with an NTS NAK, which costs a key exchange |
+| Unauthenticated kiss codes | RFC 8915 5.7 requires compliance when the unique identifier matches. Honoured only if no authentic reply to the same request arrives; anyone on the path can produce one. A forged `DENY` then stops a source until restart |
+| Leap seconds | Announcement reported in `status()`, not acted on |
+| Certificate bootstrap | Open, as below. The validity-period check bounds what an expired stolen key can assert; it is not a time source |
+| Persisted cookies (RFC 8915 5.7 SHOULD) | Not implemented: every start runs NTS-KE |
+| Operators' servers | Netnod named a different NTP address at each of several key exchanges (port 4123), so its policy entry is `*:4123`, and a forwarder allowlist must cover all of them |
+
 Certificate bootstrap is a separate dependency. RFC 8915 §8.5 discusses the circular dependency between accurate time and certificate validity. Pinning a CA does not remove expiration checks, and globally disabling certificate validation is unacceptable. Provision a bounded coarse time from an appropriately trusted platform source or an independently authenticated pinned-key service; check certificate validity across that interval, then require the NTS quorum before signing. Define key rotation and expired-image recovery. The production bootstrap mechanism remains open.
 
 Use one documented time scale. [RFC 8633](https://www.rfc-editor.org/rfc/rfc8633.html) warns against mixing smear policies. [AWS](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/set-time.html) distinguishes smeared NTP from its PTP clock; [Google](https://developers.google.com/time/smear) documents its smear. Either select compatible unsmeared sources with an explicit UTC-to-Unix leap policy, or explicitly convert and include conversion uncertainty. Detect leap-window ambiguity and stop if the bound cannot be maintained. Agreement among sources sharing one smear mistake is not independent validation.
@@ -198,6 +234,25 @@ The authenticated Linux UDP probe (`research/nts-probe-linux.json`, Go 1.26.0) s
 The earlier signer implementation passed **451 unit tests across 25 files**, type checking, Biome lint, the TypeScript build and built-package imports in **Linux/arm64 with Node 24.22.1**. Historical output is retained in `research/clock-linux-validation.txt`. The checks include direct use of the public slashing-protection API, where an invalid lower-bound callback must also fail before writing.
 
 The separate clock package and synchronous signer integration passed **463 unit tests across 26 files** and all four workspace packages passed type checks, lint, builds and built-package imports in the same Linux runtime. New tests cover shared startup, background recovery, immediate expiration without I/O, delayed timeout callbacks, cancellation-ignoring source quarantine, terminal shutdown, overflowing observations, signer readiness and shared-clock ownership. The first full run found only two Markdown formatting errors after tests and types passed; after formatting, lint/build/import checks passed. Both runs are retained in `research/clock-package-linux-validation.txt`, with exact code and local image revisions in `research/clock-package-validation-environment.json`. Existing upstream configuration warnings remain visible.
+
+**NTS adapter (2026-11-23).** 166 unit tests in `packages/clock/test/unit/nts/`: RFC 5297 A.1/A.2 and 2,000 random comparisons of OpenSSL's AES-SIV with an independent S2V/CMAC; record and packet parsing on hostile input; a complete in-process NTS server (real TLS 1.3 from a throwaway CA, datagrams in memory) for forged, replayed, modified, delayed and dropped replies, kiss codes, cookie exhaustion, cancellation; five such operators through `QuorumClock` with one liar and one silent. This shows the adapter against its own reading of the RFCs, not against other implementations.
+
+Live probe, `packages/clock/test/scripts/ntsLiveProbe.mjs`, one network path, three runs on macOS/arm64 (Node 24.22.1) and one in the `node:24` Linux/arm64 image (`research/nts-adapter-probe-macos.json`, `research/nts-adapter-probe-linux.json`):
+
+| Operator | NTS-KE | NTP server named | Authenticated NTP replies | Round trip | Radius |
+| --- | --- | --- | --- | --- | --- |
+| PTB | 3 of 4 | `ptbtime1.ptb.de:123` | 0 of 6 | — | — |
+| BEV | 4 of 4 | `bevtime1.metrologie.at:123` | 0 of 6 | — | — |
+| Netnod | 4 of 4 | four addresses, port 4123 | 5 of 8 | 228–286 ms | 115–144 ms |
+| Cloudflare | 3 of 4 | `time.cloudflare.com:123` | 0 of 6 | — | — |
+| NIC.br | 3 of 4 | `a.st1.ntp.br:123` | 0 of 6 | — | — |
+| Meta | 4 of 4 | `time.meta.com:123` | 0 of 8 | — | — |
+
+- Port 123: a plain NTP request from the same host to Cloudflare, Meta, BEV and `time.apple.com` got no reply either, while Netnod's port 4123 answered. The path drops UDP/123, as in the probe above. Nothing here says the adapter works with those operators' NTP servers.
+- Netnod's three unanswered requests are not explained; plain NTP to the same address answered minutes later, and three Netnod-only runs answered 6 of 6. After a loss the next request carried a placeholder and the cookie count returned to eight.
+- Four key exchanges in one run ended before End of Message; the same servers answered in the next run. Not explained; the network was dropping connections that day.
+- `QuorumClock` refused time in every run: one usable operator. That is the required outcome.
+- The radius assumes a 500 ppm counter and each server's stated error. The host is not a reference.
 
 Linux is the target runtime. Build the isolated research image from this worktree (no Go/client installation on the host):
 

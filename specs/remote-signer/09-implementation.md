@@ -6,7 +6,7 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 
 | Package | Role |
 | --- | --- |
-| `@lodestar/clock` | `Clock`, `SystemClock`, `QuorumClock` (08) |
+| `@lodestar/clock` | `Clock`, `SystemClock`, `QuorumClock`, `NtsTimeSource` (08). The application uses `SystemClock` only. |
 | `@lodestar/signer` | `Signer`: keys, slashing protection, signing, stores, history (02, 03). No network server, no secrets handling. |
 | `@chainsafe/remote-signer` | The application: CLI, bundle, platform, API server, metrics, lifecycle (04, 05, 06) |
 
@@ -128,6 +128,7 @@ Everything above the seams (CLI, config, API, `Signer`) is the code that will ru
 - A kurtosis devnet (2026-11-21): two signers, 256 keys, lodestar v1.51.0 beacon nodes and validator clients. Every duty signed through the signers, finality reached, and the adversarial and failure-injection runs in `docs/pages/remote-signer/testing.md`.
 - Hardening end-to-end tests: hostile clients, damaged store, crashes under load, one signer per directory.
 - Load: 8,000 keys in one process (`specs/performance-optimization.md`).
+- `NtsTimeSource` (08 "NTS adapter"): unit tests against an in-process NTS server; authenticated exchanges with one public operator. Not wired into the application.
 
 Audit findings and their status: [10-audit.md](./10-audit.md).
 
