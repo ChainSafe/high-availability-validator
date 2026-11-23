@@ -110,6 +110,7 @@ describe.runIf(native !== null)("VsockChannel over vsock loopback", () => {
   });
 
   it("relays datagrams and delivers the stop request", async () => {
+    const logged: string[] = [];
     const udp = await startUdpEchoServer();
     forwarder = await Forwarder.start({
       channel: new VsockChannel(vsock, CID_LOCAL),
@@ -119,7 +120,7 @@ describe.runIf(native !== null)("VsockChannel over vsock loopback", () => {
       metrics: {enabled: false, host: "127.0.0.1", port: 0},
       allow: new Set([`127.0.0.1:${udp.port}/udp`]),
       logger: testLogger,
-      onSignerLog: () => {},
+      onSignerLog: (chunk) => logged.push(chunk.toString()),
     });
     const signerSide = new VsockChannel(vsock, CID_LOCAL);
     const platform = new ForwardedPlatform("nitro", signerSide, async () => ({format: "none", data: new Uint8Array()}));
@@ -137,14 +138,14 @@ describe.runIf(native !== null)("VsockChannel over vsock loopback", () => {
     await expect(platform.dial("127.0.0.1", udp.port)).rejects.toThrow("destination is not allowed");
 
     const log = await signerSide.connect(LOG_PORT);
-    const lines: string[] = [];
-    log.on("data", (data: Buffer) => lines.push(data.toString()));
+    const stopRequest = new Promise<string>((resolve) => log.once("data", (data: Buffer) => resolve(data.toString())));
     log.write("ready\n");
-    // The forwarder has the log connection once it has read from it; give it a moment
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    await forwarder.stop();
+    // The forwarder can only ask over a log connection it has accepted
+    await expect.poll(() => logged.join("")).toBe("ready\n");
+    const stopping = forwarder.stop();
     forwarder = undefined;
-    expect(lines.join("")).toBe("STOP\n");
+    expect(await stopRequest).toBe("STOP\n");
+    await stopping;
     log.destroy();
     await udp.close();
   });
