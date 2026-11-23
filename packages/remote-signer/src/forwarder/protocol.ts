@@ -183,14 +183,14 @@ class StreamReader {
         await this.more();
         continue;
       }
-      const searchFrom = seen.length;
-      seen = Buffer.concat([seen, chunk]);
-      const index = seen.indexOf(0x0a, searchFrom);
+      const index = chunk.indexOf(0x0a);
+      const prefix = index === -1 ? chunk : chunk.subarray(0, index);
+      if (seen.length + prefix.length > maxBytes) throw new Error(`Line exceeds ${maxBytes} bytes`);
+      seen = Buffer.concat([seen, prefix]);
       if (index !== -1) {
-        if (index + 1 < seen.length) this.stream.unshift(seen.subarray(index + 1));
-        return seen.subarray(0, index);
+        if (index + 1 < chunk.length) this.stream.unshift(chunk.subarray(index + 1));
+        return seen;
       }
-      if (seen.length > maxBytes) throw new Error(`Line exceeds ${maxBytes} bytes`);
     }
   }
 

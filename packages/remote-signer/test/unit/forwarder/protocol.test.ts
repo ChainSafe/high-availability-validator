@@ -61,6 +61,24 @@ describe("forwarder protocol", () => {
       stream.write("x".repeat(600));
       await expect(readLine(stream, 1000)).rejects.toThrow("exceeds");
     });
+
+    it.each([0, 512])("refuses an oversized terminated line with %i bytes in the first chunk", async (prefix) => {
+      const stream = new PassThrough();
+      const pending = readLine(stream, 1000);
+      if (prefix > 0) {
+        stream.write("x".repeat(prefix));
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      stream.write(`${"x".repeat(513 - prefix)}\n`);
+      await expect(pending).rejects.toThrow("exceeds");
+    });
+
+    it("accepts a line at the limit without counting the tunnel bytes after it", async () => {
+      const stream = new PassThrough();
+      stream.write(`${"x".repeat(512)}\n${"y".repeat(1024)}`);
+      expect(await readLine(stream, 1000)).toBe("x".repeat(512));
+      expect(stream.read()?.toString()).toBe("y".repeat(1024));
+    });
   });
 
   describe("proxy request", () => {
