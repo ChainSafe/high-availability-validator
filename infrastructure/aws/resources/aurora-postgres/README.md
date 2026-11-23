@@ -20,11 +20,13 @@ Standard storage and I/O, backups, and Secrets Manager. EC2 prices do not price 
 
 Fixed settings: three private instances, encrypted Aurora storage, required TLS, synchronous
 commits, database `signer`, seven-day backups, and an AWS-managed administrator password in
-Secrets Manager. The secret policy explicitly denies value retrieval to every identity except the
-AWS account root, including IAM administrators and batch retrieval. Terraform exports its ARN after
-attaching that policy without reading the password. Policy editing and database password resets
-remain privileged infrastructure operations. The caller provisions
-a separate application role and distributes its credentials; validate the RDS server certificate.
+Secrets Manager. Root is the only customer identity allowed to access or manage the secret and its
+policy, including writes, deletion, and replication. Only AWS's RDS service-linked role has a limited
+exception for managed rotation; it cannot retrieve the password or change the policy. Terraform
+exports only the ARN and rejects non-root policy management. Runs managing this module require root;
+see [administrator credentials](../../README.md#administrator-credentials) for lifecycle implications.
+The caller provisions a separate application role and distributes its credentials; validate the RDS
+server certificate.
 
 The module selects the latest available Aurora PostgreSQL 17 release in the provider's region at
 plan time. Review version changes in each plan. Major upgrades require a deliberate module change.

@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Patroni invokes this once on the initial primary, before releasing the bootstrap lock.
 # Application-role creation and secret distribution belong to the deployment.
-# The uploader stores the password in Secrets Manager and delivers only this verifier.
+# Root provisioning stores the password in Secrets Manager and delivers only this verifier.
 verifier=$(head -c 1025 /etc/signer-postgres/admin-password.scram)
 pattern='^SCRAM-SHA-256\$[1-9][0-9]{0,6}:[A-Za-z0-9+/]{1,128}={0,2}\$[A-Za-z0-9+/]{43}=:[A-Za-z0-9+/]{43}=$'
 if test "${#verifier}" -gt 1024 || ! [[ "$verifier" =~ $pattern ]]; then

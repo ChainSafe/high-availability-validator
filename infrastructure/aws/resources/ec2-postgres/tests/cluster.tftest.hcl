@@ -1,6 +1,6 @@
 mock_provider "aws" {
   mock_data "aws_caller_identity" {
-    defaults = { account_id = "123456789012" }
+    defaults = { account_id = "123456789012", arn = "arn:aws:iam::123456789012:root" }
   }
   mock_data "aws_partition" {
     defaults = { partition = "aws" }
@@ -41,18 +41,15 @@ run "admin_secret_root_only" {
   command = apply
 
   assert {
-    condition = jsondecode(aws_secretsmanager_secret_policy.admin.policy) == {
-      Version = "2012-10-17"
-      Statement = [{
-        Sid       = "DenyAdminPasswordRetrievalExceptAccountRoot"
-        Effect    = "Deny"
-        Principal = "*"
-        Action    = "secretsmanager:GetSecretValue"
-        Resource  = "*"
-        Condition = { ArnNotEquals = { "aws:PrincipalArn" = "arn:aws:iam::123456789012:root" } }
-      }]
-    }
-    error_message = "Deny secret retrieval to every identity except this account's root, without role or service exceptions."
+    condition = alltrue([
+      length(jsondecode(aws_secretsmanager_secret_policy.admin.policy).Statement) == 1,
+      jsondecode(aws_secretsmanager_secret_policy.admin.policy).Statement[0].Effect == "Deny",
+      jsondecode(aws_secretsmanager_secret_policy.admin.policy).Statement[0].Principal == "*",
+      jsondecode(aws_secretsmanager_secret_policy.admin.policy).Statement[0].Resource == "*",
+      jsondecode(aws_secretsmanager_secret_policy.admin.policy).Statement[0].Action == "secretsmanager:*",
+      jsondecode(aws_secretsmanager_secret_policy.admin.policy).Statement[0].Condition.ArnNotEquals["aws:PrincipalArn"] == ["arn:aws:iam::123456789012:root"]
+    ])
+    error_message = "Deny non-root IAM identities every operation on the administrator secret and its policy, including writes, deletion, and replication."
   }
   assert {
     condition     = aws_secretsmanager_secret_policy.admin.block_public_policy && aws_secretsmanager_secret_policy.admin.secret_arn == output.admin_secret_arn
@@ -140,4 +137,16 @@ run "reject_two_nodes" {
     }
   }
   expect_failures = [var.nodes]
+}
+
+run "reject_nonroot_secret_management" {
+  command = plan
+  override_data {
+    target = data.aws_caller_identity.current
+    values = {
+      account_id = "123456789012"
+      arn        = "arn:aws:iam::123456789012:role/Administrator"
+    }
+  }
+  expect_failures = [aws_secretsmanager_secret_policy.admin]
 }

@@ -24,12 +24,14 @@ snapshot named `<name>-final`. The module selects the latest available PostgreSQ
 in the provider's region at plan time; review version changes in each plan. Maintenance changes
 are deferred to the maintenance window. Major upgrades require a deliberate module change.
 
-AWS generates and rotates the administrator password in Secrets Manager. Its resource policy
-explicitly denies value retrieval to every identity except the AWS account root, including IAM
-administrators. The same rule covers batch retrieval. Terraform receives the secret ARN, not its
-value, and does not grant the deployment permission to retrieve it. Policy editing and database
-password resets remain privileged infrastructure operations. The deployment must create a separate
-application role and distribute its credentials. Use the writer endpoint and validate the AWS RDS TLS certificate.
+AWS generates and rotates the administrator password in Secrets Manager. Root is the only customer
+identity allowed to access or manage the secret and its policy, including writes, deletion, and
+replication. Only AWS's RDS service-linked role has a limited exception for managed rotation;
+it cannot retrieve the password or change the policy. Terraform receives only the ARN and rejects
+non-root policy management. Runs managing this module require root; see
+[administrator credentials](../../README.md#administrator-credentials) for lifecycle implications.
+The deployment must create a separate application role and distribute its credentials. Use the
+writer endpoint and validate the AWS RDS TLS certificate.
 No reader endpoint is exported for signing traffic.
 
 The caller supplies three private subnets and a client security group in the same VPC. The module

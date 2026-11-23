@@ -23,7 +23,7 @@ output "database_name" {
 }
 
 output "admin_secret_arn" {
-  description = "Publish the emergency administrator password here; only account root can retrieve it."
+  description = "Only account root may publish, retrieve, or manage this emergency administrator secret."
   value       = aws_secretsmanager_secret.admin.arn
   depends_on  = [aws_secretsmanager_secret_policy.admin]
 }

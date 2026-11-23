@@ -25,24 +25,34 @@ dependencies explicitly. Application code and signer deployment are separate wor
 
 ## Administrator credentials
 
-All three modules expose `admin_secret_arn` with the same Secrets Manager policy: an explicit deny
-of `GetSecretValue` unless `aws:PrincipalArn` is the current account's root ARN. This blocks IAM
-users, assumed roles, and cross-account access even if an identity policy grants read access.
+All three modules expose `admin_secret_arn` with root-only customer access to the secret and its
+resource policy. An explicit deny of `secretsmanager:*` blocks IAM users, assumed roles, and other
+accounts from retrieving or changing values, moving version stages, deleting or replicating the
+secret, or reading/replacing/deleting its policy. An identity-level administrator grant cannot
+override it. The exception matches the caller's `aws:PrincipalArn`, not an account-level Principal.
 Batch retrieval also requires `GetSecretValue` for each secret, so it cannot bypass the restriction.
 [AWS root principal condition](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html#condition-keys-principalarn),
 [batch authorization](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_BatchGetSecretValue.html)
 
-RDS and Aurora retain AWS-generated passwords and managed rotation. The policy denies retrieval
-only; it does not deny the write/rotation actions in the RDS service-linked role policy. EC2 creates
-an empty secret container for the uploader to populate outside Terraform. EC2 hosts receive the
-matching SCRAM verifier and use local peer authentication for routine administration.
+RDS and Aurora retain AWS-generated passwords and managed rotation. Only the account's exact
+`AWSServiceRoleForRDS` service-linked role is exempted for a fixed set of secret metadata and
+rotation operations. A second deny blocks every other action by that role, including password
+retrieval, policy changes, deletion, and replication. This grants no new service permissions.
+EC2 has no service exception: root populates its empty secret container outside Terraform. Hosts
+receive the matching SCRAM verifier and use local peer authentication for routine administration.
 [RDS service permissions](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonRDSServiceRolePolicy.html)
 
-These policies protect retrieval while attached; they do not prevent a principal with policy-editing
-or database-reset powers from changing the controls. Secret creation and policy attachment are
-separate AWS operations. Deployment permissions must not grant unneeded secret reads during that
-interval. No module fetches or exports an administrator password. Live retrieval-denial and managed
-rotation checks are still required before production use.
+Terraform rejects a non-root caller for management of these policies. Runs that refresh, apply,
+change, or destroy these combined modules therefore require the account root identity. Terraform
+does not require the password value. For deliberate teardown, Terraform removes the policy before
+deleting the database/secret, allowing RDS to clean up its managed secret after root removes the
+protection. Secret creation and policy attachment are separate AWS operations; unrelated identities
+must not receive secret permissions during that interval.
+
+These are Secrets Manager controls. They do not restrict RDS control-plane APIs or EC2 host-root
+access, so those identities' database reset and lifecycle permissions remain separate concerns.
+Account-level listing and RDS APIs may still expose secret metadata such as its ARN. Live secret
+authorization and managed rotation checks are required before production use.
 
 ## Availability boundary
 

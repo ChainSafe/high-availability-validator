@@ -13,7 +13,7 @@ output "database_name" {
 }
 
 output "admin_secret_arn" {
-  description = "AWS-managed administrator secret; only the account root can retrieve its value."
+  description = "Root-managed administrator secret; AWS retains only its managed rotation operations."
   value       = aws_rds_cluster.database.master_user_secret[0].secret_arn
   depends_on  = [aws_secretsmanager_secret_policy.admin]
 }

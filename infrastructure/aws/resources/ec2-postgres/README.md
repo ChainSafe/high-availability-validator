@@ -2,7 +2,7 @@
 
 Configures **three PostgreSQL 17 nodes in three AZs**, coordinated by Patroni and a three-member
 etcd cluster. The module creates their security group, an administrator secret container with a
-root-only retrieval policy, and one cloud-init object per node. It does not own EC2 instances,
+root-only access/management policy, and one cloud-init object per node. It does not own EC2 instances,
 network interfaces, AMIs, volumes, secret values, or the signer.
 
 Host ownership stays in the deployment or a later host module. A dedicated database deployment and
@@ -56,19 +56,21 @@ syntax. Patroni uses local peer authentication for administration; startup rejec
 `PATRONI_SUPERUSER_PASSWORD`. Deliver runtime material outside Terraform: no password values,
 verifiers, or private keys in Terraform inputs or rendered cloud-init.
 
-The secrets uploader generates the emergency `postgres` password, publishes it as a Secrets Manager
+Root provisioning generates the emergency `postgres` password, publishes it as a Secrets Manager
 JSON value (`username`, `password`) at `admin_secret_arn`, and derives its SCRAM-SHA-256 verifier.
 The deployment delivers only the verifier to all three nodes. Initial bootstrap installs that
 verifier in PostgreSQL. The secret resource is initially empty; Terraform never creates a secret
-version or reads a value. The uploader needs separately scoped write permission; hosts need no
-administrator-secret retrieval permission. Replication credentials remain separate.
+version or reads a value. The ordinary secrets uploader cannot publish or update this administrator
+secret. Hosts need no access to it. Replication credentials remain separate.
 
-As with RDS and Aurora, the secret policy explicitly denies value retrieval to every identity except
-the AWS account root. This includes batch retrieval and overrides IAM administrator read grants.
-This controls secret retrieval, not host-root privileges or the power to replace the policy or reset
-database credentials. Local `postgres` administration remains available; no remote administrator
-HBA rule is added. EC2 credential rotation must update the database and secret together; unlike RDS,
-it is not provided by the AWS-managed database integration.
+As with RDS and Aurora, the secret and its policy are root-managed. Non-root identities cannot read,
+write, delete, replicate, or change access to this secret, even with an IAM administrator policy.
+EC2 has no service exception. Terraform rejects non-root policy management, so runs managing this
+module require root; see [administrator credentials](../../README.md#administrator-credentials).
+This does not restrict host-root privileges or SQL administration. Local `postgres` administration
+remains available; no remote administrator HBA rule is added. EC2 credential rotation must update
+the database and secret together under root authorization; unlike RDS, it is not provided by the
+AWS-managed database integration.
 
 Mount the volume and deliver TLS/credentials **before** the module's `runcmd`. Merge the returned
 `write_files` and `runcmd` arrays explicitly when composing cloud-init with signer setup; a plain
