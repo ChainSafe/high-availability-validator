@@ -1,0 +1,25 @@
+all:
+  vars:
+    postgres_cluster_name: test-postgres
+    bootstrap_admin_role_arn: arn:aws:iam::123456789012:role/InfrastructureAdmin
+    ansible_aws_ssm_bucket_name: test-transfer-bucket
+    runtime_directory: /test-only/runtime
+  children:
+    managed_hosts:
+      children:
+        postgres:
+          hosts:
+            postgres-a:
+              ansible_host: i-00000000000000001
+              private_ip: 10.0.1.10
+              availability_zone: us-east-2a
+              data_volume_id: vol-00000000000000001
+            postgres-b:
+              ansible_host: i-00000000000000002
+              private_ip: 10.0.2.10
+              availability_zone: us-east-2b
+              data_volume_id: vol-00000000000000002
+            postgres-c:
+              ansible_host: i-00000000000000003
+              private_ip: 10.0.3.10
+              availability_zone: us-east-2c

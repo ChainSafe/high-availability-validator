@@ -10,18 +10,36 @@ aws/
     rds-postgres/
     aurora-postgres/
     ec2-postgres/
+    ec2/
+    host-maintenance/
+  ansible/
+    roles/host/
+    roles/postgres/
+    roles/signer/
 ```
 
 | Module | What it provides |
 | --- | --- |
 | [rds-postgres](./resources/rds-postgres/README.md) | RDS Multi-AZ PostgreSQL cluster, with three AWS-managed instances |
 | [aurora-postgres](./resources/aurora-postgres/README.md) | Aurora PostgreSQL cluster and three instances with explicit AZ placement |
-| [ec2-postgres](./resources/ec2-postgres/README.md) | Security group and repeatable PostgreSQL/Patroni/etcd installation on three caller-owned Amazon Linux 2023 hosts |
+| [ec2-postgres](./resources/ec2-postgres/README.md) | Three-AZ topology checks, database network access, and root-only administrator secret |
+| [ec2](./resources/ec2/README.md) | One private enclave-capable host and optional retained encrypted data disk |
+| [host-maintenance](./resources/host-maintenance/README.md) | Dedicated maintenance role limited to a fixed service-status operation |
 
 Future deployment roots, such as `colocated-postgres-signer/`, `rds-signer/`, `aurora-signer/`,
 and `dynamodb-signer/`, belong beside `resources/`. Each root owns its provider configuration,
 Terraform state, provider lock file, network, and composition. Resource modules receive network
 dependencies explicitly. Application code and signer deployment are separate work.
+
+## Manual host configuration
+
+Terraform only provisions resources. Run [Ansible](./ansible/README.md) manually afterwards. Bootstrap
+may use the infrastructure admin role or root; routine operations use separate restricted roles.
+Host, PostgreSQL, and signer preparation are separate Ansible roles. Colocation applies both workload
+roles to the same hosts. The signer role currently prepares Nitro/allocator prerequisites only.
+
+The maintenance role initially grants status only. It has no arbitrary session, update, secret, or
+policy-edit access. Software updates require their own reviewed operation and failover checks.
 
 ## Administrator credentials
 

@@ -1,0 +1,104 @@
+- name: Require the complete PostgreSQL topology and runtime directory
+  ansible.builtin.assert:
+    that:
+      - postgres_cluster_name is match('^[a-z][a-z0-9-]{0,39}$')
+      - groups['postgres'] | length == 3
+      - data_volume_id is match('^vol-[0-9a-f]{8,17}$')
+      - runtime_directory is match('^/')
+
+- name: Create the private configuration directory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: [/etc/signer-postgres, /etc/signer-postgres/tls, /usr/local/libexec]
+
+- name: Install guarded provisioning helpers
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "/usr/local/libexec/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - { src: install-dependencies.sh, dest: install-signer-postgres-dependencies }
+    - { src: start.sh, dest: start-signer-postgres }
+    - { src: check-host.sh, dest: check-signer-postgres-host }
+    - { src: create-database.sh, dest: create-signer-database }
+
+- name: Install and verify database dependencies
+  ansible.builtin.command: /usr/local/libexec/install-signer-postgres-dependencies
+  register: database_install
+  changed_when: "'changed=yes' in database_install.stdout_lines"
+  when: not ansible_check_mode
+
+- name: Inspect existing cluster configuration
+  ansible.builtin.stat:
+    path: "/etc/signer-postgres/{{ item }}.yml"
+    checksum_algorithm: sha256
+  loop: [etcd, patroni]
+  register: existing_configs
+
+- name: Require a maintenance procedure for changes to existing cluster configuration
+  ansible.builtin.assert:
+    that:
+      - not item.stat.exists or item.stat.checksum == (lookup('ansible.builtin.template', item.item ~ '.yml.j2') | hash('sha256'))
+    fail_msg: Existing cluster configuration differs. Bootstrap cannot perform a configuration rollout.
+  loop: "{{ existing_configs.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Write initial cluster configuration
+  ansible.builtin.template:
+    src: "{{ item }}.yml.j2"
+    dest: "/etc/signer-postgres/{{ item }}.yml"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: [etcd, patroni]
+
+- name: Deliver operational material without rotating existing files
+  ansible.builtin.copy:
+    src: "{{ runtime_directory }}/{{ inventory_hostname }}/{{ item.path }}"
+    dest: "/etc/signer-postgres/{{ item.path }}"
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "{{ item.mode }}"
+    force: false
+  loop:
+    - { path: credentials.env, owner: root, mode: '0600' }
+    - { path: admin-password.scram, owner: postgres, mode: '0400' }
+    - { path: tls/ca.crt, owner: root, mode: '0644' }
+    - { path: tls/node.crt, owner: root, mode: '0644' }
+    - { path: tls/node.key, owner: postgres, mode: '0600' }
+  no_log: true
+  diff: false
+
+- name: Install systemd services
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: [signer-etcd.service, signer-postgres.service]
+
+- name: Persist required software watchdog setup
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ item.path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - { path: /etc/modules-load.d/signer-postgres.conf, content: "softdog\n" }
+    - { path: /etc/modprobe.d/signer-postgres.conf, content: "options softdog soft_noboot=0 soft_panic=0 nowayout=0\n" }
+    - { path: /etc/udev/rules.d/99-signer-watchdog.rules, content: 'KERNEL=="watchdog*", OWNER="postgres", GROUP="postgres", MODE="0600"' }
+
+- name: Start the cluster without restarting healthy services
+  ansible.builtin.command: /usr/local/libexec/start-signer-postgres
+  register: database_start
+  changed_when: "'services_changed=yes' in database_start.stdout_lines"
+  when: not ansible_check_mode

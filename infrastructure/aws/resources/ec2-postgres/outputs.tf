@@ -1,7 +1,6 @@
-output "cloud_init" {
-  description = "Cloud-init objects keyed by node name. Merge with caller bootstrap before YAML encoding."
-  value       = local.cloud_init
-  depends_on  = [aws_security_group.database]
+output "ansible_vars" {
+  description = "Non-secret PostgreSQL group variables for the manual Ansible bootstrap."
+  value       = { postgres_cluster_name = var.name }
 }
 
 output "security_group_id" {
@@ -11,7 +10,7 @@ output "security_group_id" {
 
 output "data_mount" {
   description = "Caller-owned encrypted persistent volume must be mounted here before startup."
-  value       = local.data_dir
+  value       = "/var/lib/signer-postgres"
 }
 
 output "port" {

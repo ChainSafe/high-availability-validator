@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 022
+changed=no
 
 fail() { echo "$*" >&2; exit 1; }
 test "$EUID" -eq 0 || fail "Run database installation as root"
@@ -20,6 +21,7 @@ esac
 # Standard AL2023 EC2 images include flock. Also support its minimal base image.
 if ! command -v flock >/dev/null; then
   dnf install -y util-linux
+  changed=yes
 fi
 mkdir -p /run/lock
 exec 9>/run/lock/signer-postgres-install.lock
@@ -68,6 +70,7 @@ if test "${#packages[@]}" -gt 0; then
     fail "Refusing to install missing RPM dependencies underneath a running Patroni service"
   fi
   dnf install -y "${packages[@]}"
+  changed=yes
 fi
 
 patroni_ready() {
@@ -84,9 +87,11 @@ if ! patroni_ready; then
   /usr/bin/python3.11 -m venv /opt/patroni
   /opt/patroni/bin/python -m pip install --disable-pip-version-check --force-reinstall "patroni[etcd3,psycopg3]==$patroni_version"
   patroni_ready || fail "Patroni dependency verification failed"
+  changed=yes
 fi
 
 if ! test -x /usr/local/bin/etcd || ! test -x /usr/local/bin/etcdctl; then
+  changed=yes
   download_dir=$(mktemp -d)
   trap 'rm -rf -- "$download_dir"' EXIT
   archive="etcd-v$etcd_version-linux-$architecture.tar.gz"
@@ -107,3 +112,4 @@ if ! test -x /usr/local/bin/etcd || ! test -x /usr/local/bin/etcdctl; then
 fi
 
 echo "PostgreSQL 17, Patroni $patroni_version, and etcd $etcd_version dependencies are installed."
+echo "changed=$changed"

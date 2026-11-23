@@ -57,58 +57,15 @@ run "admin_secret_root_only" {
   }
 }
 
-run "render_three_node_cluster" {
+run "cluster_network_and_inventory" {
   command = plan
-
   assert {
-    condition     = length(output.cloud_init) == 3 && alltrue([for name, config in output.cloud_init : jsondecode(one([for file in config.write_files : file.content if file.path == "/etc/signer-postgres/patroni.yml"])).name == name])
-    error_message = "Render one distinct PostgreSQL configuration per host."
+    condition     = length(aws_vpc_security_group_ingress_rule.cluster) == 4 && length(aws_vpc_security_group_egress_rule.cluster) == 4 && aws_vpc_security_group_ingress_rule.postgres.from_port == 5432 && aws_vpc_security_group_ingress_rule.postgres.to_port == 5432
+    error_message = "Separate peer ports from application PostgreSQL ingress."
   }
   assert {
-    condition = alltrue([for config in output.cloud_init : alltrue([
-      one([for file in config.write_files : file.content if file.path == "/usr/local/libexec/install-signer-postgres-dependencies"]) == file("${path.module}/files/install-dependencies.sh"),
-      one([for file in config.write_files : file.permissions if file.path == "/usr/local/libexec/install-signer-postgres-dependencies"]) == "0755",
-      one([for file in config.write_files : file.content if file.path == "/etc/modules-load.d/signer-postgres.conf"]) == "softdog\n",
-      one([for file in config.write_files : file.content if file.path == "/etc/modprobe.d/signer-postgres.conf"]) == "options softdog soft_noboot=0 soft_panic=0 nowayout=0\n",
-      config.runcmd == [["/usr/local/libexec/start-signer-postgres"]],
-      length(base64gzip("#cloud-config\n${yamlencode(config)}")) <= 21844
-    ])])
-    error_message = "Include the executable installer and persistent watchdog setup, and fit compressed EC2 user data within 16 KiB."
-  }
-  assert {
-    condition = alltrue([for config in output.cloud_init : alltrue([
-      jsondecode(config.write_files[1].content).bootstrap.dcs.synchronous_mode == "quorum",
-      jsondecode(config.write_files[1].content).bootstrap.dcs.synchronous_mode_strict,
-      jsondecode(config.write_files[1].content).bootstrap.dcs.synchronous_node_count == 1,
-      jsondecode(config.write_files[1].content).bootstrap.dcs.postgresql.parameters.synchronous_commit == "on",
-      jsondecode(config.write_files[1].content).watchdog.mode == "required",
-      jsondecode(config.write_files[1].content).watchdog.safety_margin == -1
-    ])])
-    error_message = "The cluster must require replicated commits and fencing before promotion."
-  }
-  assert {
-    condition = alltrue([for config in output.cloud_init : alltrue([
-      length(split(",", jsondecode(config.write_files[0].content).initial-cluster)) == 3,
-      jsondecode(config.write_files[0].content).client-transport-security.client-cert-auth,
-      jsondecode(config.write_files[0].content).peer-transport-security.client-cert-auth,
-      jsondecode(config.write_files[1].content).restapi.verify_client == "required",
-      jsondecode(config.write_files[1].content).ctl.certfile == "/etc/signer-postgres/tls/node.crt",
-      jsondecode(config.write_files[1].content).ctl.keyfile == "/etc/signer-postgres/tls/node.key",
-      jsondecode(config.write_files[1].content).postgresql.parameters.ssl == "on"
-    ])])
-    error_message = "Both etcd transports, Patroni control traffic, and PostgreSQL must use TLS."
-  }
-  assert {
-    condition     = length(aws_vpc_security_group_ingress_rule.cluster) == 4 && aws_vpc_security_group_ingress_rule.postgres.from_port == 5432 && aws_vpc_security_group_ingress_rule.postgres.to_port == 5432
-    error_message = "Cluster ports must stay separate from application PostgreSQL ingress."
-  }
-  assert {
-    condition = alltrue([for config in output.cloud_init : alltrue([
-      jsondecode(config.write_files[1].content).postgresql.use_unix_socket,
-      jsondecode(config.write_files[1].content).postgresql.authentication.superuser == { username = "postgres" },
-      contains(jsondecode(config.write_files[1].content).postgresql.pg_hba, "local all postgres peer")
-    ])])
-    error_message = "Patroni must administer PostgreSQL over the local peer-authenticated socket without an administrator password."
+    condition     = output.ansible_vars.postgres_cluster_name == "test-postgres" && output.data_mount == "/var/lib/signer-postgres"
+    error_message = "Export only the topology handoff; configuration belongs to Ansible."
   }
 }
 

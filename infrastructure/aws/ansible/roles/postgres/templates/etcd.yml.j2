@@ -1,0 +1,20 @@
+name: {{ inventory_hostname | to_json }}
+data-dir: /var/lib/signer-postgres/etcd
+listen-client-urls: https://{{ private_ip }}:2379
+advertise-client-urls: https://{{ private_ip }}:2379
+listen-peer-urls: https://{{ private_ip }}:2380
+initial-advertise-peer-urls: https://{{ private_ip }}:2380
+initial-cluster: "{% for peer in groups['postgres'] | sort %}{{ peer }}=https://{{ hostvars[peer].private_ip }}:2380{{ ',' if not loop.last else '' }}{% endfor %}"
+initial-cluster-token: {{ postgres_cluster_name | to_json }}
+initial-cluster-state: new
+auto-compaction-retention: "1"
+client-transport-security:
+  cert-file: /etc/signer-postgres/tls/node.crt
+  key-file: /etc/signer-postgres/tls/node.key
+  trusted-ca-file: /etc/signer-postgres/tls/ca.crt
+  client-cert-auth: true
+peer-transport-security:
+  cert-file: /etc/signer-postgres/tls/node.crt
+  key-file: /etc/signer-postgres/tls/node.key
+  trusted-ca-file: /etc/signer-postgres/tls/ca.crt
+  client-cert-auth: true

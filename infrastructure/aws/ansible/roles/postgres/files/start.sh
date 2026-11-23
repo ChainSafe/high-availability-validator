@@ -57,7 +57,9 @@ fi
 systemctl disable postgresql.service
 systemctl mask postgresql.service
 systemctl daemon-reload
+services_changed=no
 for service in signer-etcd.service signer-postgres.service; do
-  if ! systemctl is-enabled --quiet "$service"; then systemctl enable "$service"; fi
-  if ! systemctl is-active --quiet "$service"; then systemctl start "$service"; fi
+  if ! systemctl is-enabled --quiet "$service"; then systemctl enable "$service"; services_changed=yes; fi
+  if ! systemctl is-active --quiet "$service"; then systemctl start "$service"; services_changed=yes; fi
 done
+echo "services_changed=$services_changed"
