@@ -1,7 +1,8 @@
 data "aws_subnet" "host" { id = var.subnet_id }
 data "aws_region" "current" {}
 data "aws_security_group" "host" {
-  for_each = var.security_group_ids
+  # Index keys remain known when a calling module is creating the security groups.
+  for_each = { for index, id in var.security_group_ids : tostring(index) => id }
   id       = each.value
 }
 data "aws_ami" "host" {

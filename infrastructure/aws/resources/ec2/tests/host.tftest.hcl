@@ -59,7 +59,7 @@ run "reject_wrong_architecture" {
 run "reject_cross_vpc" {
   command = plan
   override_data {
-    target = data.aws_security_group.host["sg-12345678"]
+    target = data.aws_security_group.host["0"]
     values = { vpc_id = "vpc-87654321" }
   }
   expect_failures = [aws_instance.host]
@@ -68,4 +68,11 @@ run "reject_outside_subnet" {
   command = plan
   variables { private_ip = "10.0.2.10" }
   expect_failures = [aws_instance.host]
+}
+
+run "compose_with_new_security_group" {
+  command = plan
+  module {
+    source = "./tests/composition"
+  }
 }

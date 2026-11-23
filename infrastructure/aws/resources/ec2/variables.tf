@@ -28,7 +28,7 @@ variable "private_ip" {
 
 variable "security_group_ids" {
   description = "Deployment-owned workload and bootstrap egress groups. Do not permit SSH ingress."
-  type        = set(string)
+  type        = list(string)
   validation {
     condition     = length(var.security_group_ids) > 0
     error_message = "Supply at least one explicit security group."
