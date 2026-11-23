@@ -326,6 +326,73 @@ describe("cli", () => {
       await expect(run(["bundle", "create", "--out", out, "--nope"])).rejects.toThrow("Unknown argument");
     });
 
+    it("bundles a postgres store with the password from a file", async () => {
+      const out = path.join(dir, "postgres.json");
+      const dbPassword = "cli-Database-Passw0rd";
+      const passwordFile = path.join(dir, "db-password.txt");
+      fs.writeFileSync(passwordFile, `${dbPassword}\n`);
+      const store = ["--store.type", "postgres", "--store.host", "10.0.0.5", "--store.database", "signer"];
+      const account = ["--store.user", "signer", "--store.passwordFile", passwordFile];
+      const create = ["bundle", "create", "--force", "--out", out, "--network", "hoodi"];
+      const keys = ["--importKeystores", keystores, "--importKeystoresPassword", password];
+
+      await run([...create, ...keys, ...store, ...account, "--store.tls.ca", path.join(tls.dir, "cert.pem")]);
+      expect(fs.readFileSync(out, "utf8")).not.toContain(dbPassword);
+      const config = await signerConfigFromArgs({...startDefaults, bundle: [out]});
+      expect(config.store).toEqual({
+        type: "postgres",
+        host: "10.0.0.5",
+        port: 5432,
+        database: "signer",
+        user: "signer",
+        password: dbPassword,
+        tls: {ca: tls.cert},
+      });
+
+      await expect(run([...create, ...store])).rejects.toThrow("--store.user is required with --store.type postgres");
+      await expect(run([...create, ...store, ...account, "--store.tls.serverName", "db"])).rejects.toThrow(
+        "--store.tls.serverName needs --store.tls.ca"
+      );
+      await expect(run([...create, ...store, ...account, "--store.port", "70000"])).rejects.toThrow("store.port");
+      await expect(run([...create, "--store.type", "file", "--store.dir", "/d", ...account])).rejects.toThrow(
+        "--store.user, --store.passwordFile need --store.type postgres"
+      );
+      // There is no flag that takes the password itself
+      await expect(run([...create, ...store, ...account, "--store.password", dbPassword])).rejects.toThrow(
+        "Unknown argument"
+      );
+    });
+
+    it("prints the store's init SQL and writes a SCRAM verifier, without connecting anywhere", async () => {
+      const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+      let sql: string;
+      try {
+        await run(["postgres", "init-sql", "--genesisValidatorsRoot", GVR_HEX, "--role", "signer"]);
+        sql = write.mock.calls.map(([chunk]) => String(chunk)).join("");
+      } finally {
+        write.mockRestore();
+      }
+      expect(sql).toContain("CREATE TABLE IF NOT EXISTS slashing_records");
+      expect(sql).toContain('GRANT SELECT, INSERT, DELETE ON signing_history TO "signer";');
+      await expect(run(["postgres", "init-sql", "--role", "signer"])).rejects.toThrow("Exactly one of --network");
+      await expect(
+        run(["postgres", "init-sql", "--network", "hoodi", "--genesisValidatorsRoot", GVR_HEX, "--role", "signer"])
+      ).rejects.toThrow("Exactly one of --network");
+      await expect(run(["postgres", "init-sql", "--network", "hoodi", "--role", 'a"b'])).rejects.toThrow("role");
+
+      const passwordFile = path.join(dir, "verifier-password.txt");
+      const out = path.join(dir, "verifier.scram");
+      fs.writeFileSync(passwordFile, "verifier-Passw0rd\n");
+      await run(["postgres", "scram-verifier", "--passwordFile", passwordFile, "--out", out]);
+      expect(fs.readFileSync(out, "utf8")).toMatch(
+        /^SCRAM-SHA-256\$4096:[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+\n$/
+      );
+      expect(fs.statSync(out).mode & 0o777).toBe(0o600);
+      await expect(run(["postgres", "scram-verifier", "--passwordFile", passwordFile, "--out", out])).rejects.toThrow(
+        "EEXIST"
+      );
+    });
+
     it("fails to start from a bundle with the wrong passphrase", async () => {
       const out = path.join(dir, "bundle.json");
       vi.stubEnv(PASSPHRASE_ENV, "wrong");

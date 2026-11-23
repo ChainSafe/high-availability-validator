@@ -5,9 +5,10 @@ import {registerCommandToYargs} from "@lodestar/utils";
 import {bundle} from "./cmds/bundle.js";
 import {enclave} from "./cmds/enclave.js";
 import {enclaveProbe} from "./cmds/enclaveProbe.js";
+import {postgres} from "./cmds/postgres.js";
 import {start} from "./cmds/start.js";
 
-export const cmds = [start, bundle, enclave, enclaveProbe];
+export const cmds = [start, bundle, postgres, enclave, enclaveProbe];
 
 /** Factory shared by the executable and the tests */
 export function getRemoteSignerCli(argv: string[] = hideBin(process.argv)): Argv {
