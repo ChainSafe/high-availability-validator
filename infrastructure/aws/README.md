@@ -1,8 +1,9 @@
 # AWS
 
-This implementation uses **one region, three instances, and three Availability Zones**.
+Production database modules use **one region, three instances, and three Availability Zones**.
 The initial deployment region is `us-east-2`; the calling deployment configures the AWS provider.
-There are no single-node or cross-region topology switches.
+There are no single-node or cross-region topology switches in those modules. The separate
+[test-signer deployment](./deployments/test-signer/README.md) prepares one disposable colocated host.
 
 ```text
 aws/
@@ -17,6 +18,11 @@ aws/
     roles/host/
     roles/postgres/
     roles/signer/
+  deployments/
+    test-signer/
+      admin/
+      secrets-uploader/
+      devops/
 ```
 
 | Module | What it provides |
@@ -27,10 +33,12 @@ aws/
 | [ec2](./resources/ec2/README.md) | One private enclave-capable host and optional retained encrypted data disk |
 | [host-maintenance](./resources/host-maintenance/README.md) | Dedicated maintenance role limited to a fixed service-status operation |
 
-Future deployment roots, such as `colocated-postgres-signer/`, `rds-signer/`, `aurora-signer/`,
-and `dynamodb-signer/`, belong beside `resources/`. Each root owns its provider configuration,
-Terraform state, provider lock file, network, and composition. Resource modules receive network
-dependencies explicitly. Application code and signer deployment are separate work.
+Deployment types live under [deployments/](./deployments/README.md). Each installed deployment owns
+its provider configuration, Terraform state, provider lock file, network, and composition through
+`admin/`. Admin performs initial deployment and teardown; the secrets uploader approves application
+material, and DevOps performs subsequent approved software upgrades. Resource modules receive network
+dependencies explicitly. The first single-host test covers infrastructure/bootstrap; application
+integration is separate work. Production deployment recipes will follow as they are implemented.
 
 ## Manual host configuration
 
