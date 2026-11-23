@@ -2,10 +2,17 @@ import {afterEach, describe, expect, it} from "vitest";
 import {VsockChannel} from "../../../src/forwarder/channel.js";
 import {Forwarder} from "../../../src/forwarder/forwarder.js";
 import {Launched, Launcher} from "../../../src/forwarder/launcher.js";
-import {CONFIG_PORT, readFrame} from "../../../src/forwarder/protocol.js";
+import {CONFIG_PORT, LOG_PORT, readFrame} from "../../../src/forwarder/protocol.js";
 import {ForwardedPlatform} from "../../../src/platform/forwarded.js";
 import {NativeNitro, loadNativeNitro} from "../../../src/platform/nitro.js";
-import {connectTcp, roundTrip, startEchoServer, testEnclaveLaunchConfig} from "../../utils/forwarder.js";
+import {
+  connectTcp,
+  datagramRoundTrip,
+  roundTrip,
+  startEchoServer,
+  startUdpEchoServer,
+  testEnclaveLaunchConfig,
+} from "../../utils/forwarder.js";
 import {testLogger} from "../../utils/node.js";
 
 // The forwarder and the signer's platform over real AF_VSOCK sockets, through the native addon.
@@ -100,6 +107,46 @@ describe.runIf(native !== null)("VsockChannel over vsock loopback", () => {
     await expect(platform.dial("127.0.0.1", 1)).rejects.toThrow("destination is not allowed");
 
     await echo.close();
+  });
+
+  it("relays datagrams and delivers the stop request", async () => {
+    const udp = await startUdpEchoServer();
+    forwarder = await Forwarder.start({
+      channel: new VsockChannel(vsock, CID_LOCAL),
+      launcher: new EchoSigner(),
+      launch: testEnclaveLaunchConfig({tee: "nitro", api: {port: API_PORT}}),
+      api: {host: "127.0.0.1", port: 0},
+      metrics: {enabled: false, host: "127.0.0.1", port: 0},
+      allow: new Set([`127.0.0.1:${udp.port}/udp`]),
+      logger: testLogger,
+      onSignerLog: () => {},
+    });
+    const signerSide = new VsockChannel(vsock, CID_LOCAL);
+    const platform = new ForwardedPlatform("nitro", signerSide, async () => ({format: "none", data: new Uint8Array()}));
+
+    const socket = await platform.dialDatagram("127.0.0.1", udp.port);
+    expect(await datagramRoundTrip(socket, "over vsock")).toBe("over vsock");
+    const large = Buffer.alloc(1400, 5);
+    const reply = new Promise<Buffer>((resolve) => {
+      socket.onMessage = (data) => resolve(Buffer.from(data));
+    });
+    socket.send(large);
+    expect((await reply).equals(large)).toBe(true);
+    socket.close();
+    // Allowed for UDP only
+    await expect(platform.dial("127.0.0.1", udp.port)).rejects.toThrow("destination is not allowed");
+
+    const log = await signerSide.connect(LOG_PORT);
+    const lines: string[] = [];
+    log.on("data", (data: Buffer) => lines.push(data.toString()));
+    log.write("ready\n");
+    // The forwarder has the log connection once it has read from it; give it a moment
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await forwarder.stop();
+    forwarder = undefined;
+    expect(lines.join("")).toBe("STOP\n");
+    log.destroy();
+    await udp.close();
   });
 
   it("moves more than the socket buffers hold through an outbound stream", async () => {

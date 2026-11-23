@@ -116,6 +116,26 @@ describe("Forwarder", () => {
     await expect(connectTcp(forwarder.apiPort)).rejects.toThrow("ECONNREFUSED");
   });
 
+  it("asks the signer to stop on its log stream, then gives it time before it is ended", async () => {
+    const lines: string[] = [];
+    const signer = new FakeSigner(dir, API_PORT);
+    forwarder = await startTestForwarder(dir, signer, {
+      onSignerLog: (chunk) => lines.push(chunk.toString()),
+      stopGraceMs: 1234,
+    });
+    const log = await signerSide.connect(LOG_PORT);
+    const received = new Promise<string>((resolve) => log.once("data", (data: Buffer) => resolve(data.toString())));
+    log.write("ready\n");
+    await expect.poll(() => lines.join("")).toBe("ready\n");
+
+    const stopping = forwarder.stop();
+    expect(await received).toBe("STOP\n");
+    await stopping;
+    expect(signer.stopGraceMs).toBe(1234);
+    expect(await forwarder.exited).toBe(0);
+    log.destroy();
+  });
+
   it("fails when its client port is taken, and stops the signer", async () => {
     const echo = await startEchoServer();
     const signer = new FakeSigner(dir, API_PORT);

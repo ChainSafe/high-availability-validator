@@ -27,6 +27,7 @@ export type StartArgs = PayloadArgs & {
   "nitro.memory": number;
   "nitro.cpus": number;
   "forward.allow"?: string[];
+  probe?: boolean;
 };
 
 const startOptions: CliCommandOptions<StartArgs> = {
@@ -75,9 +76,14 @@ const startOptions: CliCommandOptions<StartArgs> = {
   },
   "nitro.cpus": {description: "--tee nitro: enclave vCPUs", type: "number", default: 2, group: "forwarder"},
   "forward.allow": {
-    description: "--tee mock | nitro: host:port the signer may connect to, repeatable",
+    description: "--tee mock | nitro: destination the signer may reach, host:port (TCP) or host:port/udp, repeatable",
     type: "array",
     string: true,
+    group: "forwarder",
+  },
+  probe: {
+    description: "--tee mock | nitro: the image is the hardware probe, not a signer. Diagnostics only",
+    type: "boolean",
     group: "forwarder",
   },
 };

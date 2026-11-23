@@ -25,37 +25,43 @@ export interface ForwarderArgs {
   "nitro.memory": number;
   "nitro.cpus": number;
   "forward.allow"?: string[];
+  probe?: boolean;
 }
 
 /** The executable, to start `remote-signer enclave` as a child process (`--tee mock`) */
 const BIN = path.resolve(import.meta.dirname, "../../bin/remote-signer.js");
-const ALLOWED_DESTINATION = /^[A-Za-z0-9._:-]{1,253}:[1-9][0-9]{0,4}$/;
+/** `host:port` (TCP) or `host:port/udp` */
+const ALLOWED_DESTINATION = /^[A-Za-z0-9._:-]{1,253}:[1-9][0-9]{0,4}(\/udp)?$/;
 
 /**
  * `start --tee mock | nitro` (05, 06): this process is the forwarder; the signer runs in the
  * child process or enclave it launches. Nothing here handles a secret.
  */
 export async function startForwarder(args: ForwarderArgs, logger: Logger): Promise<Forwarder> {
-  if (args.bundle === undefined || args.bundle.length === 0) throw new Error(`--tee ${args.tee} requires --bundle`);
+  const bundles = args.bundle ?? [];
+  // The probe image is not a signer and opens no bundle (05a "Hardware probe")
+  if (args.probe === true && bundles.length > 0) throw new Error("--probe takes no --bundle");
+  if (args.probe !== true && bundles.length === 0) throw new Error(`--tee ${args.tee} requires --bundle`);
   // Ports map 1:1 onto the signer's side of the channel, where both listeners share one namespace
   if (args.metrics && args["metrics.port"] === args.port) throw new Error("--port and --metrics.port must differ");
   const allow = new Set<string>();
   for (const destination of args["forward.allow"] ?? []) {
-    if (!ALLOWED_DESTINATION.test(destination)) throw new Error(`--forward.allow must be host:port: ${destination}`);
+    if (!ALLOWED_DESTINATION.test(destination))
+      throw new Error(`--forward.allow must be host:port or host:port/udp: ${destination}`);
     allow.add(destination);
   }
 
   // The signer has no disk: local bundles travel in the launch config. They are ciphertext.
   const files: EnclaveLaunchConfig["files"] = [];
   const fileSource = new FileSecretSource();
-  for (const uri of args.bundle) {
+  for (const uri of bundles) {
     if (!isLocal(uri)) continue;
     files.push({uri, bytes: Buffer.from(await fileSource.fetch(uri)).toString("base64")});
   }
 
   const launch: EnclaveLaunchConfig = {
     tee: args.tee,
-    bundleUris: args.bundle,
+    bundleUris: bundles,
     files,
     api: {port: args.port},
     metrics: {enabled: args.metrics, port: args["metrics.port"]},
@@ -70,7 +76,8 @@ export async function startForwarder(args: ForwarderArgs, logger: Logger): Promi
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "remote-signer-mock-"));
     cleanup = () => fs.rmSync(dir, {recursive: true, force: true});
     channel = new UnixChannel(dir, "forwarder");
-    launcher = new ChildProcessLauncher(process.execPath, [BIN, "enclave", "--tee", "mock", "--mock.dir", dir]);
+    const command = args.probe === true ? "enclave-probe" : "enclave";
+    launcher = new ChildProcessLauncher(process.execPath, [BIN, command, "--tee", "mock", "--mock.dir", dir]);
   } else {
     const eifPath = args["nitro.eif"];
     if (eifPath === undefined) throw new Error("--tee nitro requires --nitro.eif");

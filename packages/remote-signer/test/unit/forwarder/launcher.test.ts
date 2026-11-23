@@ -81,6 +81,38 @@ describe("NitroLauncher", () => {
     expect(calls).toContainEqual(["terminate-enclave", "--enclave-id", ENCLAVE_ID]);
   });
 
+  it("does not terminate an enclave that stops by itself within the grace period", async () => {
+    const calls: string[][] = [];
+    let stopping = false;
+    const cli: NitroCli = async (args) => {
+      calls.push(args);
+      if (args[0] === "run-enclave") return RUN_OUTPUT;
+      // The signer exits a little after it was asked to: its `init` reboots the enclave
+      return stopping ? "[]" : describeOutput("RUNNING");
+    };
+    const launched = await new NitroLauncher(launchOptions, cli).start();
+    setTimeout(() => {
+      stopping = true;
+    }, 30);
+    await launched.stop(5000);
+    expect(await launched.exited).toBe(0);
+    expect(calls.some((args) => args[0] === "terminate-enclave")).toBe(false);
+  });
+
+  it("terminates an enclave that is still running after the grace period", async () => {
+    const calls: string[][] = [];
+    const cli: NitroCli = async (args) => {
+      calls.push(args);
+      return args[0] === "run-enclave" ? RUN_OUTPUT : describeOutput("RUNNING");
+    };
+    const launched = await new NitroLauncher(launchOptions, cli).start();
+    const started = Date.now();
+    await launched.stop(60);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(50);
+    expect(await launched.exited).toBe(0);
+    expect(calls).toContainEqual(["terminate-enclave", "--enclave-id", ENCLAVE_ID]);
+  });
+
   it("keeps watching when describe-enclaves itself fails", async () => {
     let polls = 0;
     const cli: NitroCli = async (args) => {
@@ -120,6 +152,16 @@ describe("ChildProcessLauncher", () => {
     const unhandled = await new ChildProcessLauncher(process.execPath, ["-e", "setInterval(() => {}, 1000)"]).start();
     await unhandled.stop();
     expect(await unhandled.exited).toBe(1);
+  });
+
+  it("lets a child that stops by itself within the grace period finish", async () => {
+    const launched = await new ChildProcessLauncher(process.execPath, [
+      "-e",
+      // SIGTERM would be reported as 1: this child must not get one
+      "setTimeout(() => process.exit(0), 200)",
+    ]).start();
+    await launched.stop(10_000);
+    expect(await launched.exited).toBe(0);
   });
 
   it("reports failure for a command that cannot start", async () => {

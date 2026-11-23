@@ -1,7 +1,10 @@
 import net from "node:net";
 import type {Duplex} from "node:stream";
 import {Logger} from "@lodestar/utils";
+import {DatagramSocket} from "../platform/interface.js";
+import {withTimeout} from "../util/timeout.js";
 import {Channel, ChannelServer, bridge} from "./channel.js";
+import {datagramsOverStream, dialUdp} from "./datagram.js";
 import {Launched, Launcher} from "./launcher.js";
 import {
   CONFIG_PORT,
@@ -9,9 +12,12 @@ import {
   EnclaveLaunchConfig,
   LOG_PORT,
   PROXY_PORT,
+  ProxyRequest,
+  STOP_REQUEST,
+  allowKey,
   encodeFrame,
   formatConnectError,
-  parseConnect,
+  parseProxyRequest,
   readLine,
 } from "./protocol.js";
 
@@ -21,6 +27,11 @@ const PROBE_INTERVAL_MS = 250;
 /** A signer sends its `CONNECT` line at once */
 const CONNECT_LINE_TIMEOUT_MS = 10_000;
 const OUTBOUND_CONNECT_TIMEOUT_MS = 20_000;
+/**
+ * A signer asked to stop gets this long before it is ended from outside: it drains requests
+ * for up to 5 s, then flushes history and releases its store (06 Lifecycle)
+ */
+const DEFAULT_STOP_GRACE_MS = 30_000;
 
 export interface ForwarderOptions {
   /** The forwarder's end of the channel to the signer */
@@ -31,12 +42,13 @@ export interface ForwarderOptions {
   /** Address clients connect to. The port maps 1:1 to the signer's port. */
   api: {host: string; port: number};
   metrics: {enabled: boolean; host: string; port: number};
-  /** Outbound destinations the signer may reach, as `host:port` */
+  /** Outbound destinations the signer may reach: `host:port` for TCP, `host:port/udp` for UDP */
   allow: ReadonlySet<string>;
   logger: Logger;
   /** Receives the signer's log bytes. Default: this process's stdout. */
   onSignerLog?: (chunk: Buffer) => void;
   startTimeoutMs?: number;
+  stopGraceMs?: number;
 }
 
 /**
@@ -55,7 +67,9 @@ export class Forwarder {
     /** Resolves with the process exit code once the signer is gone and everything is closed */
     readonly exited: Promise<number>,
     private readonly launched: Launched,
-    private readonly closeInbound: () => void
+    private readonly closeInbound: () => void,
+    private readonly askSignerToStop: () => void,
+    private readonly stopGraceMs: number
   ) {}
 
   /** Resolves once the signer accepts connections and the inbound listeners are open */
@@ -89,8 +103,11 @@ export class Forwarder {
       const log = await channel.listen(LOG_PORT);
       servers.push(log);
       const onSignerLog = opts.onSignerLog ?? ((chunk: Buffer) => process.stdout.write(chunk));
+      const logConnections = new Set<Duplex>();
       log.onConnection = (connection) => {
         track(connection);
+        logConnections.add(connection);
+        connection.once("close", () => logConnections.delete(connection));
         connection.on("data", onSignerLog);
       };
 
@@ -122,9 +139,19 @@ export class Forwarder {
         await closeAll();
         return code;
       });
-      return new Forwarder(apiPort, metricsPort, exited, launched, () => {
-        for (const server of tcpServers) server.close();
-      });
+      return new Forwarder(
+        apiPort,
+        metricsPort,
+        exited,
+        launched,
+        () => {
+          for (const server of tcpServers) server.close();
+        },
+        () => {
+          for (const connection of logConnections) if (connection.writable) connection.write(STOP_REQUEST);
+        },
+        opts.stopGraceMs ?? DEFAULT_STOP_GRACE_MS
+      );
     } catch (e) {
       // Stop the signer first: it must not outlive the only process that can reach it
       await launched?.stop().catch(() => {});
@@ -133,11 +160,15 @@ export class Forwarder {
     }
   }
 
-  /** Stop accepting clients, stop the signer, close everything. Idempotent. */
+  /**
+   * Stop accepting clients, ask the signer to stop and wait for it, end it if it does not,
+   * close everything. Idempotent.
+   */
   stop(): Promise<void> {
     this.stopping ??= (async () => {
       this.closeInbound();
-      await this.launched.stop();
+      this.askSignerToStop();
+      await this.launched.stop(this.stopGraceMs);
       await this.exited;
     })();
     return this.stopping;
@@ -200,36 +231,52 @@ async function listenInbound(
   return server;
 }
 
-/** One `CONNECT <host> <port>` line, then raw bytes to and from that destination */
+/**
+ * One request line, then that destination's bytes: a TCP connection's stream for `CONNECT`,
+ * framed datagrams for `UDP`
+ */
 async function proxyOutbound(
   signer: Duplex,
   allow: ReadonlySet<string>,
   track: (stream: Duplex) => void,
   logger: Logger
 ): Promise<void> {
-  let destination: string;
-  let remote: net.Socket;
+  let request: ProxyRequest;
+  let remote: net.Socket | DatagramSocket;
   try {
-    const target = parseConnect(await readLine(signer, CONNECT_LINE_TIMEOUT_MS));
-    destination = `${target.host}:${target.port}`;
+    request = parseProxyRequest(await readLine(signer, CONNECT_LINE_TIMEOUT_MS));
     // Defence in depth only: the signer does not rely on this list (05)
-    if (!allow.has(destination)) {
-      logger.warn("Refused an outbound connection that is not on the allowlist", {destination});
+    if (!allow.has(allowKey(request))) {
+      logger.warn("Refused an outbound destination that is not on the allowlist", {destination: allowKey(request)});
       signer.end(formatConnectError("destination is not allowed"));
       return;
     }
-    remote = await connectTcp(target.host, target.port);
+    remote =
+      request.kind === "tcp"
+        ? await connectTcp(request.host, request.port)
+        : await withTimeout(dialUdp(request.host, request.port), OUTBOUND_CONNECT_TIMEOUT_MS, (late) => late.close());
   } catch (e) {
     if (!signer.destroyed) signer.end(formatConnectError((e as Error).message));
     return;
   }
-  track(remote);
+  if (remote instanceof net.Socket) track(remote);
   if (signer.destroyed) {
-    remote.destroy();
+    if (remote instanceof net.Socket) remote.destroy();
+    else remote.close();
     return;
   }
   signer.write(`${CONNECT_OK}\n`);
-  bridge(signer, remote);
+  if (remote instanceof net.Socket) {
+    bridge(signer, remote);
+    return;
+  }
+  // The signer's stream is tracked: closing it, from either side or at shutdown, closes the socket
+  const udp = remote;
+  const local = datagramsOverStream(signer);
+  local.onMessage = (data) => udp.send(data);
+  local.onClose = () => udp.close();
+  udp.onMessage = (data) => local.send(data);
+  udp.onClose = () => local.close();
 }
 
 function connectTcp(host: string, port: number): Promise<net.Socket> {

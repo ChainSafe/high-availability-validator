@@ -5,7 +5,15 @@ import {Forwarder} from "../../../src/forwarder/forwarder.js";
 import {ForwardedPlatform} from "../../../src/platform/forwarded.js";
 import {isHostTrusted} from "../../../src/platform/interface.js";
 import {MOCK_EVIDENCE_FORMAT, createMockPlatform} from "../../../src/platform/mock.js";
-import {FakeSigner, makeChannelDir, roundTrip, startEchoServer, startTestForwarder} from "../../utils/forwarder.js";
+import {
+  FakeSigner,
+  datagramRoundTrip,
+  makeChannelDir,
+  roundTrip,
+  startEchoServer,
+  startTestForwarder,
+  startUdpEchoServer,
+} from "../../utils/forwarder.js";
 
 describe("ForwardedPlatform (mock)", () => {
   let dir: string;
@@ -41,13 +49,63 @@ describe("ForwardedPlatform (mock)", () => {
     );
   });
 
+  it("exchanges datagrams through the forwarder", async () => {
+    const echo = await startUdpEchoServer();
+    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000), {
+      allow: new Set([`127.0.0.1:${echo.port}/udp`]),
+    });
+    const socket = await platform.dialDatagram("127.0.0.1", echo.port);
+    expect(await datagramRoundTrip(socket, "one")).toBe("one");
+    // Boundaries survive the stream: two datagrams stay two
+    const replies: string[] = [];
+    const both = new Promise<void>((resolve) => {
+      socket.onMessage = (data) => {
+        replies.push(Buffer.from(data).toString());
+        if (replies.length === 2) resolve();
+      };
+    });
+    socket.send(Buffer.from("two"));
+    socket.send(Buffer.alloc(0));
+    await both;
+    expect(replies.sort()).toEqual(["", "two"]);
+    socket.close();
+    await echo.close();
+  });
+
+  it("rejects a datagram association the forwarder refuses", async () => {
+    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000), {
+      // Allowed for TCP only
+      allow: new Set(["127.0.0.1:123"]),
+    });
+    await expect(platform.dialDatagram("127.0.0.1", 123)).rejects.toThrow(
+      "Forwarder refused 127.0.0.1:123: ERR destination is not allowed"
+    );
+  });
+
+  it("tells the caller when the forwarder ends a datagram association", async () => {
+    const echo = await startUdpEchoServer();
+    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000), {
+      allow: new Set([`127.0.0.1:${echo.port}/udp`]),
+    });
+    const socket = await platform.dialDatagram("127.0.0.1", echo.port);
+    const closed = new Promise<void>((resolve) => {
+      socket.onClose = () => resolve();
+    });
+    await forwarder.stop();
+    forwarder = undefined;
+    await closed;
+    // Nothing to send to: dropped, not thrown
+    socket.send(Buffer.from("late"));
+    await echo.close();
+  });
+
   it("rejects a dial when there is no forwarder", async () => {
     await expect(platform.dial("example.com", 443)).rejects.toThrow();
   });
 
   it("refuses a host that could inject a second line", async () => {
     forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000));
-    await expect(platform.dial("a\nCONNECT b 1", 443)).rejects.toThrow("Invalid CONNECT host");
+    await expect(platform.dial("a\nCONNECT b 1", 443)).rejects.toThrow("Invalid proxy request host");
   });
 
   it("accepts connections on its own ports and ends the iteration on close", async () => {

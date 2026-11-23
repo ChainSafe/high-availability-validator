@@ -1,3 +1,4 @@
+import dgram from "node:dgram";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -7,6 +8,7 @@ import {ChannelServer, UnixChannel} from "../../src/forwarder/channel.js";
 import {Forwarder, ForwarderOptions} from "../../src/forwarder/forwarder.js";
 import {Launched, Launcher} from "../../src/forwarder/launcher.js";
 import {EnclaveLaunchConfig} from "../../src/forwarder/protocol.js";
+import {DatagramSocket} from "../../src/platform/interface.js";
 import {testLogger} from "./node.js";
 
 /** Short: macOS limits a unix socket path to 104 bytes */
@@ -35,6 +37,8 @@ export class FakeSigner implements Launcher {
   readonly channel: UnixChannel;
   started = false;
   stopped = false;
+  /** Grace period the forwarder gave on stop */
+  stopGraceMs: number | undefined;
   private server: ChannelServer | undefined;
   private timer: NodeJS.Timeout | undefined;
   private resolveExit: (code: number) => void = () => {};
@@ -57,8 +61,9 @@ export class FakeSigner implements Launcher {
     }
     return {
       exited: this.exited,
-      stop: async () => {
+      stop: async (graceMs) => {
         this.stopped = true;
+        this.stopGraceMs = graceMs;
         await this.exit(0);
       },
     };
@@ -115,6 +120,36 @@ export async function startEchoServer(): Promise<{port: number; close(): Promise
         server.close(() => resolve());
       }),
   };
+}
+
+/** A UDP socket that sends every datagram back to its sender. Stands in for a time server. */
+export async function startUdpEchoServer(): Promise<{
+  port: number;
+  /** Source port of each datagram received */
+  senders: number[];
+  close(): Promise<void>;
+}> {
+  const senders: number[] = [];
+  const server = dgram.createSocket("udp4");
+  server.on("message", (message, from) => {
+    senders.push(from.port);
+    server.send(message, from.port, from.address);
+  });
+  await new Promise<void>((resolve) => server.bind(0, "127.0.0.1", resolve));
+  return {
+    port: server.address().port,
+    senders,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+/** Send `text` and resolve with the next datagram that comes back */
+export function datagramRoundTrip(socket: DatagramSocket, text: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    socket.onMessage = (data) => resolve(Buffer.from(data).toString());
+    socket.onClose = (error) => reject(error ?? new Error("closed before any reply"));
+    socket.send(Buffer.from(text));
+  });
 }
 
 export function connectTcp(port: number): Promise<net.Socket> {

@@ -13,6 +13,7 @@ import {
   request,
   verifySignature,
 } from "../utils/node.js";
+import {startFakeNtpServer} from "../utils/ntp.js";
 import {
   FORWARDER_METRICS,
   FORWARDER_READY,
@@ -227,10 +228,76 @@ describe("remote-signer executable, --tee mock", () => {
     expect(noBundle.output).toContain("--tee mock requires --bundle");
   });
 
-  it("does not list the enclave entry point in the help", async () => {
+  it("does not list the enclave entry points in the help", async () => {
     const help = await runCli(["--help"]);
     expect(help.output).toContain("remote-signer start");
     expect(help.output).not.toContain("enclave");
+  });
+
+  describe("--probe", () => {
+    const startProbe = (args: string[] = []): Promise<SignerProcess> =>
+      startSigner(["--tee", "mock", "--probe", "--port", "0", ...args], {ready: FORWARDER_READY});
+    const get = async (path: string): Promise<{status: number; body: Record<string, unknown>}> => {
+      const response = await request(`http://127.0.0.1:${signer?.port}${path}`);
+      return {status: response.status, body: response.json as Record<string, unknown>};
+    };
+
+    it("answers diagnostics through the forwarder instead of signing", async () => {
+      signer = await startProbe();
+      expect(signer.output()).toContain("This is the probe image");
+
+      const info = await get("/");
+      expect(info.status).toBe(200);
+      expect(info.body).toMatchObject({probe: true, tee: "mock", node: process.version});
+      expect(typeof info.body.timeMs).toBe("number");
+
+      const attested = await get("/attest?nonce=0a0b");
+      expect(attested.body).toMatchObject({ok: true, format: "mock"});
+      const document = JSON.parse(Buffer.from(attested.body.document as string, "base64").toString());
+      expect(document.nonce).toBe(Buffer.from("0a0b", "hex").toString("base64"));
+
+      // Not a signer: the signing API is not there
+      expect((await get("/api/v1/eth2/publicKeys")).status).toBe(404);
+      expect((await get("/upcheck")).status).toBe(404);
+
+      const result = await signer.stop("SIGTERM");
+      expect(result.code, result.output).toBe(0);
+    });
+
+    it("reaches only what the forwarder allows, over TCP and UDP", async () => {
+      const tcp = net.createServer((socket) => socket.end());
+      await new Promise<void>((resolve) => tcp.listen(0, "127.0.0.1", resolve));
+      const tcpPort = (tcp.address() as net.AddressInfo).port;
+      const ntp = await startFakeNtpServer();
+      signer = await startProbe(["--forward.allow", `127.0.0.1:${tcpPort}`, `127.0.0.1:${ntp.port}/udp`]);
+
+      expect((await get(`/tcp?host=127.0.0.1&port=${tcpPort}&tls=0`)).body).toMatchObject({ok: true});
+      const time = (await get(`/udp?host=127.0.0.1&port=${ntp.port}`)).body;
+      expect(time).toMatchObject({
+        ok: true,
+        authenticated: false,
+        isServerReply: true,
+        stratum: 2,
+        originMatches: true,
+      });
+      expect(Math.abs(time.serverMinusEnclaveMs as number)).toBeLessThan(2000);
+
+      // The same destinations with the other protocol are not on the list
+      expect((await get(`/tcp?host=127.0.0.1&port=${ntp.port}&tls=0`)).body).toMatchObject({
+        ok: false,
+        stage: "dial",
+        error: expect.stringContaining("destination is not allowed"),
+      });
+      expect((await get(`/udp?host=127.0.0.1&port=${tcpPort}`)).body).toMatchObject({ok: false, stage: "dial"});
+      await ntp.close();
+      await new Promise((resolve) => tcp.close(resolve));
+    });
+
+    it("takes no bundle", async () => {
+      const result = await runCli(["start", "--tee", "mock", "--probe", "--bundle", bundle]);
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("--probe takes no --bundle");
+    });
   });
 });
 

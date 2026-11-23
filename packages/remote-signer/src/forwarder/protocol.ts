@@ -5,12 +5,20 @@ import type {Duplex} from "node:stream";
 
 /** Forwarder listens; the signer reads one `EnclaveLaunchConfig` */
 export const CONFIG_PORT = 5000;
-/** Forwarder listens; the signer asks for one outbound TCP connection per stream */
+/** Forwarder listens; the signer asks for one outbound TCP connection or UDP association per stream */
 export const PROXY_PORT = 5001;
-/** Forwarder listens; the signer writes its log lines */
+/**
+ * Forwarder listens; the signer writes its log lines. The forwarder writes at most one thing
+ * back, `STOP_REQUEST`. The stream ending is how the signer learns its forwarder is gone.
+ */
 export const LOG_PORT = 5002;
+/**
+ * Forwarder to signer on the log stream: stop cleanly and exit 0. An enclave takes no signal.
+ * From the untrusted side, and harmless: whoever can send it can also end the enclave.
+ */
+export const STOP_REQUEST = "STOP\n";
 
-/** A `CONNECT` line or its reply. A DNS name is at most 253 characters. */
+/** A request line or its reply. A DNS name is at most 253 characters. */
 const MAX_LINE_BYTES = 512;
 /** Bundles travel in the launch config; each is at most 64 MiB (04), base64 adds a third */
 export const MAX_LAUNCH_CONFIG_BYTES = 512 * 1024 * 1024;
@@ -66,35 +74,59 @@ export interface ConnectTarget {
   port: number;
 }
 
-/** A DNS name or an IP literal. No whitespace, so it cannot break the line. */
-const HOST = /^[A-Za-z0-9._:-]{1,253}$/;
+/** What a stream on `PROXY_PORT` carries once the forwarder has answered `OK` */
+export type ProxyKind = "tcp" | "udp";
 
-export function formatConnect(target: ConnectTarget): string {
-  assertTarget(target);
-  return `CONNECT ${target.host} ${target.port}\n`;
+export interface ProxyRequest extends ConnectTarget {
+  kind: ProxyKind;
 }
 
-/** Parses `CONNECT <host> <port>` (the line without its newline). Throws on anything else. */
-export function parseConnect(line: string): ConnectTarget {
+/** A DNS name or an IP literal. No whitespace, so it cannot break the line. */
+const HOST = /^[A-Za-z0-9._:-]{1,253}$/;
+const VERBS: Record<ProxyKind, string> = {tcp: "CONNECT", udp: "UDP"};
+
+/** `CONNECT <host> <port>`: after `OK` the stream is the TCP connection's bytes */
+export function formatConnect(target: ConnectTarget): string {
+  return formatProxyRequest({kind: "tcp", ...target});
+}
+
+/**
+ * `CONNECT <host> <port>` or `UDP <host> <port>`, newline-terminated. After `OK` a `UDP` stream
+ * carries datagrams to and from that one address, each as a `datagram.ts` frame.
+ */
+export function formatProxyRequest(request: ProxyRequest): string {
+  assertTarget(request);
+  return `${VERBS[request.kind]} ${request.host} ${request.port}\n`;
+}
+
+/** Parses a request line (without its newline). Throws on anything else. */
+export function parseProxyRequest(line: string): ProxyRequest {
   const parts = line.split(" ");
-  if (parts.length !== 3 || parts[0] !== "CONNECT" || !/^[1-9][0-9]{0,4}$/.test(parts[2])) {
-    throw new Error("Malformed CONNECT line");
+  const kind = parts[0] === VERBS.tcp ? "tcp" : parts[0] === VERBS.udp ? "udp" : null;
+  if (parts.length !== 3 || kind === null || !/^[1-9][0-9]{0,4}$/.test(parts[2])) {
+    throw new Error("Malformed proxy request line");
   }
-  const target = {host: parts[1], port: Number(parts[2])};
-  assertTarget(target);
-  return target;
+  const request: ProxyRequest = {kind, host: parts[1], port: Number(parts[2])};
+  assertTarget(request);
+  return request;
+}
+
+/** How a destination is written in `--forward.allow`: `host:port` for TCP, `host:port/udp` for UDP */
+export function allowKey(request: ProxyRequest): string {
+  const destination = `${request.host}:${request.port}`;
+  return request.kind === "udp" ? `${destination}/udp` : destination;
 }
 
 function assertTarget(target: ConnectTarget): void {
-  if (!HOST.test(target.host)) throw new Error("Invalid CONNECT host");
+  if (!HOST.test(target.host)) throw new Error("Invalid proxy request host");
   if (!Number.isInteger(target.port) || target.port < 1 || target.port > 65535) {
-    throw new Error("Invalid CONNECT port");
+    throw new Error("Invalid proxy request port");
   }
 }
 
 export const CONNECT_OK = "OK";
 
-/** Reply to a refused or failed `CONNECT`. The message is one printable line. */
+/** Reply to a refused or failed request. The message is one printable line. */
 export function formatConnectError(message: string): string {
   const printable = message.replace(/[^\x20-\x7e]/g, " ").slice(0, 200);
   return `ERR ${printable}\n`;
