@@ -76,3 +76,12 @@ run "compose_with_new_security_group" {
     source = "./tests/composition"
   }
 }
+
+run "file_host_without_enclave" {
+  command = plan
+  variables { enclave_enabled = false }
+  assert {
+    condition     = !aws_instance.host.enclave_options[0].enabled
+    error_message = "The file signer must not enable a TEE."
+  }
+}

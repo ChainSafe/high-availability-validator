@@ -1,0 +1,59 @@
+# Application branch handoff
+
+Copy this prompt to the application instance:
+
+> Work on a separate branch/worktree. Wire the existing DynamoDB slashing/history stores into
+> remote-signer bundle/CLI configuration and the Nitro runtime. Infra supplies separate regional
+> tables with string `pk`/`sk` keys in us-east-2; preserve strong reads and conditional writes.
+> Use refreshed instance-role credentials and AWS HTTPS through the enclave transport. TLS and
+> bearer verification must run inside the enclave, reached through an opaque parent listener on
+> TCP 9000. Keep unauthenticated `/upcheck` (200 ready, 503 otherwise), TLS 1.2 compatibility, and
+> graceful shutdown. Deliver pinned Linux Arm64 parent/EIF artifacts, measurements, launch/stop
+> instructions, and tests for concurrent replicas, restarts, dependency failures and auth. Include
+> attested key release and application-level storage encryption/integrity; do not expose plaintext
+> keys or TLS private keys on the parent. Reuse the existing forwarder/credential work as needed.
+> Leave Terraform and infrastructure Ansible changes on feat/aws-terraform; document interface
+> differences for alignment. Do not merge PRs.
+
+## Infrastructure contract (version 1)
+
+`terraform output -json application_config` is non-secret, not itself a signer bundle:
+
+```json
+{
+  "schema_version": 1,
+  "deployment_kind": "ha-dynamodb-signer",
+  "region": "us-east-2",
+  "tee": "nitro",
+  "api_port": 9000,
+  "tls_required": true,
+  "bearer_auth_required": true,
+  "store": {
+    "type": "dynamodb",
+    "slashing_table": "test-ha-dynamodb-slashing",
+    "history_table": "test-ha-dynamodb-history"
+  }
+}
+```
+
+The single recipe uses the same contract with one parent. Both use 2 enclave vCPUs and 4096 MiB
+on each four-vCPU AL2023 Arm64 host. All replicas share validator membership and store identity;
+history writers must not overwrite each other's segments. Infra IAM grants GetItem/PutItem on
+slashing; GetItem/PutItem/Query/DeleteItem on history. No create-table, scan, slashing-delete,
+replication or KMS key-release permissions. Declare any additional required actions explicitly.
+The credential transport must refresh temporary credentials; static launch credentials cannot be
+assumed valid for the host's lifetime. IMDSv2 requires hop limit 1: use the host credential broker,
+not bridged Docker access to IMDS. Egress allows TCP 443, NTS-KE TCP 4460, NTP UDP 123.
+
+Return an artifact manifest with source commit, SHA-256/OCI digests, EIF measurements, exact
+entrypoints, public bundle locations, clock/forwarder allowlist needs, and SIGTERM/stop behavior.
+Use a trusted test CA/certificate whose SAN covers Terraform's endpoint host (IP for one signer,
+NLB DNS name for HA); clients must verify it. Host and load balancer must never terminate TLS.
+Do not require PROXY protocol: it is disabled. Keep metrics unexposed. Health responses must not
+include key material, tokens, database state, or internal credentials. `/healthcheck` is currently
+public and should be reviewed for metadata exposure before production.
+
+Storage encryption must authenticate records and fail closed for malformed, stale or ambiguous
+state. Do not claim that encryption alone prevents rollback by an operator with database access.
+That threat and the complete two-person update model need alignment before production. These
+recipes deliberately defer backup/restore and production private networking.

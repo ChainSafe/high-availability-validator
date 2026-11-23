@@ -1,0 +1,63 @@
+# Admin: single-file-signer
+
+Run commands from this directory. Use Terraform >=1.9, AWS provider 6.73.x, and the
+[shared Ansible dependencies](../../../ansible/README.md). Use a reviewed standard Amazon-owned
+AL2023 Arm64 AMI in Ohio. Keep each installation's state and runtime files separate.
+Unlike the colocated PostgreSQL recipe, these recipes create no administrator password/secret:
+Terraform can use the infrastructure admin role; account root is not required.
+
+Create an ignored `terraform.tfvars` containing only:
+
+```hcl
+ami_id = "ami-REPLACE_WITH_REVIEWED_ARM64_AMI"
+bootstrap_admin_role_arn = "arn:aws:iam::ACCOUNT_ID:role/InfrastructureAdmin"
+# Optional unique test- prefixed name, maximum 30 characters.
+```
+
+```sh
+terraform init
+terraform plan -out=test.tfplan
+terraform apply test.tfplan
+terraform output -json ansible_inventory > inventory.json
+terraform output -json application_config > application-config.json
+terraform output -raw endpoint
+ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json bootstrap.yml
+```
+
+Run bootstrap as the configured admin role or same-account root. It waits for SSM, checks the
+inventory and host operating system, and installs prerequisites. Reruns do not restart services
+or erase data. Terraform does not invoke Ansible. The private SSM transfer bucket permits root
+and that admin role, with one-day expiry and no versioning. Its contents may include sensitive
+transfers even for tasks marked `no_log`.
+
+Bootstrap mounts the encrypted EBS data volume and installs Docker. Next follow
+[Launch the file signer](#launch-the-file-signer) below.
+
+## Clean up
+
+First gracefully stop the application and its supervisor. For the file recipe, shutdown below
+stops its systemd service and unmounts its disk. For Nitro, use the application's stop procedure
+first; this infrastructure playbook refuses active enclaves rather than terminating them forcibly.
+
+```sh
+ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json shutdown.yml
+terraform destroy
+```
+
+Destroy removes this recipe's test disks/tables, instances, NLB if present, transfer bucket,
+public IPs and network. Keep state until cleanup succeeds. No automatic timer cleans these up;
+run destroy when the test ends. If bootstrap failed before writing its marker, inspect the host
+before removing a potentially mounted disk. After successful destruction remove local runtime
+secrets, saved plans and inventory. Never reuse these validator keys against a fresh empty store.
+
+## Local checks
+
+```sh
+terraform fmt -check
+terraform validate
+terraform test
+ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json bootstrap.yml --syntax-check
+```
+
+Terraform tests use a mock provider and create no AWS resources. Live apply/bootstrap/destroy,
+Nitro attestation, and HA failure tests still require the application artifacts and an AWS run.

@@ -45,3 +45,5 @@ provider and do not launch EC2. Live boot, EBS reattachment, and enclave allocat
 
 [AWS enclave requirements](https://docs.aws.amazon.com/enclaves/latest/user/nitro-enclave.html#nitro-enclave-reqs),
 [minimal SSM instance permissions](https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-create-iam-instance-profile.html)
+
+The standalone file test sets `enclave_enabled = false`; the default remains true for Nitro hosts.

@@ -44,3 +44,9 @@ variable "data_volume_size_gib" {
     error_message = "Use null or an integer data volume size between 100 and 16384 GiB."
   }
 }
+
+variable "enclave_enabled" {
+  description = "Enable Nitro Enclaves capability; false only for the standalone file signer."
+  type        = bool
+  default     = true
+}

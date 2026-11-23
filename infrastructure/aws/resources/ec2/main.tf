@@ -57,7 +57,7 @@ resource "aws_instance" "host" {
   ebs_optimized               = true
   monitoring                  = true
 
-  enclave_options { enabled = true }
+  enclave_options { enabled = var.enclave_enabled }
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required"

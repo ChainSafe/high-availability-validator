@@ -1,0 +1,33 @@
+- name: Check initial deployment administrator identity
+  ansible.builtin.import_tasks: caller.yml
+  vars:
+    expected_role_arn: "{{ bootstrap_admin_role_arn }}"
+    allow_account_root: true
+
+- name: Require the exact disposable signer profile
+  ansible.builtin.assert:
+    that:
+      - expected_deployment_kind in ['single-file-signer', 'single-dynamodb-signer', 'ha-dynamodb-signer']
+      - deployment_kind == expected_deployment_kind
+      - deployment_name is match('^test-[a-z0-9-]{1,25}$')
+      - groups.get('postgres', []) | length == 0
+      - groups.get('managed_hosts', []) | sort == groups.get('signers', []) | sort
+      - groups.get('signers', []) | sort == (['signer-a', 'signer-b', 'signer-c'] if deployment_kind == 'ha-dynamodb-signer' else ['signer-a'])
+      - groups.signers | map('extract', hostvars, 'ansible_host') | unique | length == groups.signers | length
+      - ansible_aws_ssm_bucket_name | length > 0
+    fail_msg: Use the Terraform inventory exported by this exact test recipe.
+
+- name: Check each host identity and placement before connecting
+  ansible.builtin.assert:
+    that:
+      - hostvars[item].ansible_host is match('^i-[0-9a-f]{8,17}$')
+      - hostvars[item].availability_zone == 'us-east-2' ~ item[-1]
+      - hostvars[item].private_ip == '10.78.' ~ (['signer-a', 'signer-b', 'signer-c'].index(item) | string) ~ '.10'
+      - hostvars[item].ansible_aws_ssm_region == 'us-east-2'
+      - deployment_kind != 'single-file-signer' or hostvars[item].data_volume_id is match('^vol-[0-9a-f]{8,17}$')
+      - deployment_kind == 'single-file-signer' or hostvars[item].data_volume_id is none
+  loop: "{{ groups.signers }}"
+
+- name: Record successful test preflight
+  ansible.builtin.set_fact:
+    test_signer_authorized: true
