@@ -53,7 +53,7 @@ import {
 //
 // The executable tests at the end also need `pnpm build`.
 
-const Url = POSTGRES_URL as string;
+const SERVER_URL = POSTGRES_URL as string;
 
 describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", () => {
   let db: TestDatabase | undefined;
@@ -111,7 +111,7 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
 
   describe("signing", () => {
     it("starts on a store an administrator initialised, signs, and writes the record and the history", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       const node = await startNode(db.store);
       const attestation = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
       const block = blockMessage(CURRENT_SLOT);
@@ -141,7 +141,7 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     });
 
     it("after a restart refuses what conflicts and signs the identical message again without a write", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       const attestation = attestationMessage(CURRENT_EPOCH - 3, CURRENT_EPOCH - 2);
       const block = blockMessage(CURRENT_SLOT);
 
@@ -174,7 +174,7 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     });
 
     it("a signer started with more keys leaves the existing records as they are", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       const attestation = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
       const first = await startNode(db.store);
       expect((await sign(first, pubkeys[0], attestation)).status).toBe(200);
@@ -193,7 +193,7 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     });
 
     it("two signers on one store sign at most one of many conflicting attestations", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       const signers = [await startNode(db.store), await startNode(db.store)];
       const messages = Array.from({length: 20}, (_, i) =>
         attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH, 0x10 + i)
@@ -211,7 +211,7 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     });
 
     it("two signers on one store both sign the identical attestation, from one record", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       const signers = [await startNode(db.store), await startNode(db.store)];
       const message = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
       const responses = await Promise.all(
@@ -225,7 +225,7 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
 
   describe("refusing to start", () => {
     it("on a database that was not initialised, and creates nothing in it", async () => {
-      db = await createTestDatabase(Url, {init: false});
+      db = await createTestDatabase(SERVER_URL, {init: false});
       const error = await bootFailure(db.store);
       expect(error.message).toContain("PostgreSQL store has no table slashing_records, signing_history");
       expect(error.message).toContain("remote-signer postgres init-sql");
@@ -236,7 +236,7 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     });
 
     it("on tables without a network binding, and does not create one", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       await db.admin.query("DELETE FROM slashing_records WHERE key = 'meta'");
       const error = await bootFailure(db.store);
       expect(error.message).toContain("PostgreSQL store has no meta record");
@@ -244,20 +244,20 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     });
 
     it("on a store of another network", async () => {
-      db = await createTestDatabase(Url, {genesisValidatorsRoot: `0x${"99".repeat(32)}`});
+      db = await createTestDatabase(SERVER_URL, {genesisValidatorsRoot: `0x${"99".repeat(32)}`});
       const error = await bootFailure(db.store);
       expect(error.message).toContain("different genesisValidatorsRoot");
     });
 
     it("when the role lacks a privilege, and names it", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       await db.admin.query(`REVOKE UPDATE ON slashing_records FROM "${db.role}"`);
       const error = await bootFailure(db.store);
       expect(error.message).toContain("The database role lacks privileges on the store: UPDATE on slashing_records");
     });
 
     it("with a wrong password, without printing either password", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       const wrong = "not-the-Passw0rd";
       const error = await bootFailure({...db.store, password: wrong});
       expect(error.message).toContain("password authentication failed");
@@ -269,14 +269,28 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     });
 
     it("when commits are reported before they are durable", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       await db.admin.query(`ALTER ROLE "${db.role}" SET synchronous_commit = off`);
       const error = await bootFailure(db.store);
       expect(error.message).toContain("synchronous_commit is off");
     });
+  });
 
-    it("when the role can do no more than it needs, without a warning", async () => {
-      db = await createTestDatabase(Url);
+  describe("database role", () => {
+    it("starts as a superuser, with a warning", async () => {
+      db = await createTestDatabase(SERVER_URL);
+      const admin = new URL(SERVER_URL);
+      const before = log.lines.length;
+      await startNode({
+        ...db.store,
+        user: decodeURIComponent(admin.username),
+        password: decodeURIComponent(admin.password),
+      });
+      expect(log.lines.slice(before).join("\n")).toContain("The database role is a superuser");
+    });
+
+    it("starts without a warning when the role can do no more than it needs", async () => {
+      db = await createTestDatabase(SERVER_URL);
       const before = log.lines.length;
       await startNode(db.store);
       expect(log.lines.slice(before).join("\n")).not.toContain("superuser");
@@ -291,14 +305,14 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
 
   describe("losing the server", () => {
     it("keeps the record of a signature it has returned through a server crash", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       const node = await startNode(db.store);
       const attestation = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
       const signed = await sign(node, pubkeys[0], attestation);
       expect(signed.status, signed.text).toBe(200);
 
       // No clean shutdown, no checkpoint: only what reached the write-ahead log survives
-      await crashServer(Url);
+      await crashServer(SERVER_URL);
       await db.reconnect();
       expect((await record(db, `attestation/${pubkeys[0]}`))?.value.entries).toEqual([
         {
@@ -315,7 +329,7 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     }, 30_000);
 
     it("fails the message, keeps running, and signs again when the server is back", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       const proxy = await tcpProxy(db.store.host, db.store.port);
       proxies.push(proxy);
       const node = await startNode({...db.store, host: "127.0.0.1", port: proxy.port});
@@ -338,7 +352,7 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     }, 30_000);
 
     it("refuses to start while the server cannot be reached", async () => {
-      db = await createTestDatabase(Url);
+      db = await createTestDatabase(SERVER_URL);
       const proxy = await tcpProxy(db.store.host, db.store.port);
       proxies.push(proxy);
       proxy.block();
@@ -355,16 +369,16 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     });
 
     it("does not start when the bundle asks for TLS and the server has none", async (ctx) => {
-      if (await serverOffersTls(Url)) ctx.skip();
-      db = await createTestDatabase(Url);
+      if (await serverOffersTls(SERVER_URL)) ctx.skip();
+      db = await createTestDatabase(SERVER_URL);
       const unused = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n";
       const error = await bootFailure({...db.store, tls: {ca: unused}});
       expect(error.message).toContain("The server does not offer TLS");
     });
 
     it("connects with TLS and binds the login to the server certificate", async () => {
-      ca ??= await enableServerTls(Url);
-      db = await createTestDatabase(Url);
+      ca ??= await enableServerTls(SERVER_URL);
+      db = await createTestDatabase(SERVER_URL);
       const before = log.lines.length;
       const node = await startNode({...db.store, tls: {ca}});
       // The fixture's and the suite's certificates both name the IP address and `localhost`
@@ -390,16 +404,16 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
     });
 
     it("refuses a server whose certificate the bundle's CA did not sign", async () => {
-      ca ??= await enableServerTls(Url);
-      db = await createTestDatabase(Url);
+      ca ??= await enableServerTls(SERVER_URL);
+      db = await createTestDatabase(SERVER_URL);
       const error = await bootFailure({...db.store, tls: {ca: makeTlsFixture().cert}});
       expect(error.message).toMatch(/self-signed certificate|unable to verify|certificate/);
       expect(error.message).not.toContain("password authentication");
     });
 
     it("refuses a server certificate for another name", async () => {
-      ca ??= await enableServerTls(Url);
-      db = await createTestDatabase(Url);
+      ca ??= await enableServerTls(SERVER_URL);
+      db = await createTestDatabase(SERVER_URL);
       const error = await bootFailure({...db.store, tls: {ca, serverName: "db.example.org"}});
       expect(error.message).toContain("does not match certificate's altnames");
     });
@@ -426,7 +440,7 @@ describe.skipIf(POSTGRES_URL === undefined)("postgres store, real PostgreSQL", (
 
     /** Role, database and bundle made with the CLI only, as the uploader and the administrator would */
     async function provision(name: string, extra: string[] = []): Promise<{bundle: string; outputs: string}> {
-      db = await createTestDatabase(Url, {init: false});
+      db = await createTestDatabase(SERVER_URL, {init: false});
       const passwordFile = path.join(fixture.dir, `${name}-db-password.txt`);
       const verifierFile = path.join(fixture.dir, `${name}-db-password.scram`);
       fs.writeFileSync(passwordFile, `${PASSWORD}\n`, {mode: 0o600});
