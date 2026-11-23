@@ -83,7 +83,8 @@ describe("NodeNtsTransport", () => {
     socket.onClose = (error) => errors.push(error);
     socket.send(Buffer.from("x"));
     socket.send(Buffer.from("y"));
-    // Linux and macOS report the ICMP port-unreachable on a connected socket
+    // The ICMP port-unreachable comes back on a connected socket: on the next send (Linux) or
+    // as a socket error (macOS)
     await expect.poll(() => errors.length, {timeout: 2000}).toBe(1);
     expect(errors[0]).toBeInstanceOf(Error);
     socket.close();
