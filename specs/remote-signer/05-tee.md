@@ -29,11 +29,23 @@ interface AttestOptions {
   nonce?: Uint8Array;
 }
 
+/** One UDP association with a single remote address */
+interface DatagramSocket {
+  /** Best effort */
+  send(data: Uint8Array): void;
+  onMessage: (data: Uint8Array) => void;
+  /** At most once: the association failed or the far side ended it */
+  onClose: (error?: Error) => void;
+  close(): void;
+}
+
 interface TeePlatform {
   name: string;
   listen(port: number, host: string): Promise<Listener>;
   /** Raw outbound TCP. Caller layers TLS on top and verifies the server itself. */
   dial(host: string, port: number): Promise<Duplex>;
+  /** Outbound UDP to one address. Caller authenticates every datagram itself (08: NTS). */
+  dialDatagram(host: string, port: number): Promise<DatagramSocket>;
   /** Throws if the platform has no attestation */
   attest(opts: AttestOptions): Promise<Evidence>;
 }
@@ -41,7 +53,8 @@ interface TeePlatform {
 
 Rules:
 
-- `listen` and `dial` streams are untrusted transport. Secrets cross them only inside TLS ended in the signer.
+- `listen`, `dial` and `dialDatagram` are untrusted transport. A datagram may be dropped, delayed, duplicated or forged.
+- `listen` and `dial` streams: Secrets cross them only inside TLS ended in the signer.
 - All signer network I/O goes through `TeePlatform`. No direct `net`, `fetch` or cloud SDK transport elsewhere.
 - `attest` binding: platforms with named fields (Nitro) set them; platforms with 64 bytes of report data set `sha512(publicKey || nonce)`.
 - A `KeyRelease` (04) declares which `Evidence.format` values it accepts.
@@ -76,9 +89,11 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 | Launch | — | Start the signer (enclave, or child process for `mock`), watch it, exit when it exits |
 | Launch config | Signer → forwarder | Signer connects `CONFIG_PORT`, reads one `LaunchConfig` (06): 4-byte big-endian length, then UTF-8 JSON. On Nitro it carries the instance-role credentials (05a). |
 | Inbound | Client → signer | TCP `--host:--port` → vsock `<cid>:<port>`. Same for the metrics port. Port numbers map 1:1. |
-| Outbound | Signer → world | Signer connects `PROXY_PORT`, sends `CONNECT <host> <port>\n`, forwarder replies `OK\n` or `ERR <msg>\n`, then raw bytes. Line ≤ 512 bytes; host is `[A-Za-z0-9._:-]{1,253}`. |
+| Outbound TCP | Signer → world | Signer connects `PROXY_PORT`, sends `CONNECT <host> <port>\n`, forwarder replies `OK\n` or `ERR <msg>\n`, then raw bytes. Line ≤ 512 bytes; host is `[A-Za-z0-9._:-]{1,253}`. |
+| Outbound UDP | Signer ↔ one address | Same port and reply, request `UDP <host> <port>\n`. Then datagrams both ways, each a 2-byte big-endian length and that many bytes. The forwarder resolves the name once and uses a connected UDP socket: only that address is relayed. While 1 MiB waits unsent, datagrams are dropped. |
 | Logs | Signer → forwarder | Signer connects `LOG_PORT`, writes log lines; forwarder prints them |
 | Liveness | Forwarder → signer | The signer keeps the `LOG_PORT` stream open. When it closes the forwarder is gone: the signer stops and exits 1, which frees the store for the next signer. |
+| Stop | Forwarder → signer | The forwarder writes `STOP\n` on the `LOG_PORT` stream. The signer drains, flushes history, releases the store and exits 0. Still running after 30 s: ended from outside (`SIGTERM`, or `terminate-enclave`). |
 
 | Constant | Value |
 | --- | --- |
@@ -90,8 +105,9 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 - API and metrics ports must differ: both map 1:1 onto the signer's side of the channel.
 - Channel: vsock on Nitro; for `mock`, unix sockets `<dir>/<forwarder|signer>-<port>.sock` in a directory the forwarder creates.
 - `mock` signer: `remote-signer enclave --tee mock --mock.dir <dir>` as a child process. The host is trusted there: `file` and `memory` stores and the host clock are allowed. TLS and tokens stay mandatory.
-- Stop on Nitro is `terminate-enclave`: the signer gets no signal, so the history buffer is not flushed (TODO 40).
-- Outbound allowlist of `host:port` from flags (06). Defence in depth only; the signer does not rely on it.
+- `STOP` comes from the untrusted side and is harmless: whoever can send it can also end the enclave.
+- Outbound allowlist from flags (06): `host:port` for TCP, `host:port/udp` for UDP. Defence in depth only; the signer does not rely on it.
+- Probe image (05a "Hardware probe"): `remote-signer enclave-probe` in place of `enclave`, started with `start --probe`. Diagnostics over plain HTTP on the API port; no bundle, no key, no signing.
 - `file://` bundles: the forwarder reads the file and includes the bytes in `LaunchConfig.files`. Bundles are authenticated ciphertext.
 - Launch config is untrusted input to the signer (01).
 
@@ -113,7 +129,7 @@ Detail, sources and pending corrections: [05a](./05a-tee-aws.md).
 2. `nitro-cli run-enclave --eif-path <eif> --cpu-count <n> --memory <mib> --enclave-cid <cid>`.
 3. Probe vsock `<cid>:<port>` until accepted, then open the TCP listeners.
 4. Poll `nitro-cli describe-enclaves`; enclave gone → exit 1.
-5. SIGINT / SIGTERM → close listeners, `nitro-cli terminate-enclave`, exit 0.
+5. SIGINT / SIGTERM → close listeners, send `STOP`, wait up to 30 s for the enclave to be gone, else `nitro-cli terminate-enclave`; exit 0.
 
 | Default | Value |
 | --- | --- |
@@ -127,6 +143,7 @@ Detail, sources and pending corrections: [05a](./05a-tee-aws.md).
 | --- | --- |
 | `listen` | vsock listen on `port`; accept only from parent CID 3. `host` ignored. |
 | `dial` | vsock connect to CID 3 `PROXY_PORT`, `CONNECT` handshake |
+| `dialDatagram` | vsock connect to CID 3 `PROXY_PORT`, `UDP` handshake, framed datagrams |
 | `attest` | `/dev/nsm` ioctl `Attestation{public_key, nonce}` → COSE_Sign1 document, format `nitro-cose` |
 
 Entropy: seed from NSM `GetRandom` at start.

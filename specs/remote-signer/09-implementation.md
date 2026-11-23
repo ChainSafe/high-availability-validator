@@ -26,11 +26,13 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 | `network.ts` | Config `network` → chain config and genesis values | 04 |
 | `platform/interface.ts` | `TeePlatform`, `Listener` | 05 |
 | `platform/none.ts` | TCP `listen` / `dial` | 05 |
-| `platform/forwarded.ts` | `listen` / `dial` through a forwarder: channel listeners, `CONNECT` handshake | 05 |
+| `platform/forwarded.ts` | `listen` / `dial` / `dialDatagram` through a forwarder: channel listeners, `CONNECT` and `UDP` handshakes | 05 |
 | `platform/mock.ts`, `platform/nitro.ts` | `mock`: unix channel, fake attestation. `nitro`: vsock channel and NSM attestation from `@lodestar/native-nitro` | 05, 05a |
-| `forwarder/protocol.ts` | Ports, frame and `CONNECT` line encoding, bounded reads | 05 |
+| `forwarder/protocol.ts` | Ports, frame and request line encoding, `STOP`, bounded reads | 05 |
+| `forwarder/datagram.ts` | Datagrams framed on a stream; connected UDP socket | 05 |
+| `probe/probe.ts`, `cli/cmds/enclaveProbe.ts` | Hardware probe: diagnostics in place of the signer | 05a |
 | `forwarder/channel.ts` | Signer ↔ forwarder transport: `UnixChannel`, `VsockChannel` | 05 |
-| `forwarder/forwarder.ts` | The forwarder: launch config, log, outbound proxy with allowlist, inbound TCP | 05 |
+| `forwarder/forwarder.ts` | The forwarder: launch config, log, stop request, outbound TCP and UDP with allowlist, inbound TCP | 05 |
 | `forwarder/launcher.ts` | Starts and watches the signer: child process (`mock`), `nitro-cli` (`nitro`) | 05, 05a |
 | `forwarder/launchConfig.ts` | Signer-side validation of `LaunchConfig`; bundles sent by the forwarder | 06 |
 | `cli/cmds/enclave.ts` | Hidden entry point of a forwarded signer | 05, 06 |
@@ -108,7 +110,7 @@ sequenceDiagram
 
 | Seam | Today | With a TEE |
 | --- | --- | --- |
-| `TeePlatform.listen` / `dial` | TCP sockets (`NonePlatform`) | Streams through the forwarder (05, 05a). Built; run end to end with `mock`. |
+| `TeePlatform.listen` / `dial` / `dialDatagram` | TCP and UDP sockets (`NonePlatform`) | Streams and framed datagrams through the forwarder (05, 05a). Built; run end to end with `mock`. Nothing in the signer uses `dialDatagram` yet (TODO 39). |
 | `TeePlatform.attest` | Throws | Attestation document |
 | `KeyRelease` | `passphrase` | `aws-kms-nitro`, `gcp-kms`, `azure-skr` (04) |
 | `SecretSource` | `file://` | `s3://`, `awssm://`; on Nitro, bytes passed in `LaunchConfig.files` |
@@ -123,7 +125,8 @@ Everything above the seams (CLI, config, API, `Signer`) is the code that will ru
 | Item | Effect today |
 | --- | --- |
 | Leak-detector test | Nothing proves that no code opens a socket outside `TeePlatform`. Known direct users in the signer: none besides `platform/none.ts`. The forwarder uses `net` by design. |
-| `--tee nitro` end to end | Forwarder, platform and entry point are built and tested over vsock loopback. A Nitro signer still refuses to start: no networked store (TODO 11), no TEE clock (TODO 39), no `aws-kms-nitro` release (TODO 17). Never run in an enclave. |
+| `--tee nitro` end to end | Forwarder, platform and entry point are built and tested over vsock loopback. A Nitro signer still refuses to start: no networked store (TODO 11), no TEE clock (TODO 39), no `aws-kms-nitro` release (TODO 17). Never run in an enclave: the probe image (05a "Hardware probe") is the first thing to run there. |
+| Enclave and parent images | `Dockerfile` targets `enclave`, `enclave-probe`, `parent` build on linux/arm64; the parent files and addon run on Amazon Linux 2023 in Docker. No EIF has been built from them (`nitro-cli` needs a Nitro host). Not reproducible (TODO 9). |
 | EIP-3076 import / export | A bundle with `interchange` refuses to start. Only fresh keys are safe. |
 | Networked stores in the application (`postgres`, `s3`, `dynamodb`) | `store.type` other than `memory` / `file` refuses to start. One signer per store directory, so no HA yet. |
 | KMS key release, `s3://` / `awssm://`, `bundle tls`, `history export` | Not available |
