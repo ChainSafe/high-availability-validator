@@ -1,8 +1,9 @@
 # PostgreSQL on caller-owned EC2 hosts
 
 Configures **three PostgreSQL 17 nodes in three AZs**, coordinated by Patroni and a three-member
-etcd cluster. The module creates their security group and returns one cloud-init object per node.
-It does not own EC2 instances, network interfaces, AMIs, volumes, secrets, or the signer.
+etcd cluster. The module creates their security group, an administrator secret container with a
+root-only retrieval policy, and one cloud-init object per node. It does not own EC2 instances,
+network interfaces, AMIs, volumes, secret values, or the signer.
 
 Host ownership stays in the deployment or a later host module. A dedicated database deployment and
 a deployment with colocated signers can therefore use the same database configuration. The module
@@ -34,13 +35,14 @@ Use a prepared Amazon Linux 2023 image with the same software on all three nodes
 
 | Requirement | Fixed path or setting |
 | --- | --- |
-| PostgreSQL 17 server/client and `postgres` account | `/usr/bin/postgres`, `/usr/bin/createdb`; packaged `postgresql.service` |
+| PostgreSQL 17 server/client and `postgres` account | `/usr/bin/postgres`, `/usr/bin/psql`, `/usr/bin/createdb`; packaged `postgresql.service` |
 | Patroni 4.1.5 with etcd3 and PostgreSQL driver dependencies | `/opt/patroni/bin/patroni` |
 | etcd 3.6 | `/usr/local/bin/etcd` |
 | Persistent encrypted EBS filesystem, mounted through reboot | `/var/lib/signer-postgres` |
 | Working Linux watchdog, created through reboot | `/dev/watchdog`; resets the host when heartbeats stop |
 | Node certificate, private key, and dedicated cluster CA certificate | `/etc/signer-postgres/tls/node.crt`, `node.key`, `ca.crt` |
 | Runtime credentials, identical across members | Root-owned mode-0600 `/etc/signer-postgres/credentials.env` |
+| Administrator SCRAM-SHA-256 verifier, identical across members | `/etc/signer-postgres/admin-password.scram`; set to postgres-owned mode 0400 at startup |
 
 The image build, patching, watchdog setup, and volume lifecycle are deployment responsibilities.
 The module sets watchdog device permissions, but does not supply a missing watchdog or kernel
@@ -49,10 +51,24 @@ its SANs and support both client and server authentication. Restrict this CA's c
 to cluster administrators/nodes;
 signer clients need the public CA certificate to verify the database, not a cluster client key.
 
-The credentials file supplies `PATRONI_SUPERUSER_PASSWORD` and `PATRONI_REPLICATION_PASSWORD`
-using systemd EnvironmentFile syntax. Deliver it at boot from the deployment's secret mechanism;
-never put password values or private keys in Terraform inputs or cloud-init. The module does not
-create secret values, grant IAM permissions, or implement credential rotation.
+The credentials file supplies only `PATRONI_REPLICATION_PASSWORD`, using systemd EnvironmentFile
+syntax. Patroni uses local peer authentication for administration; startup rejects a nonempty
+`PATRONI_SUPERUSER_PASSWORD`. Deliver runtime material outside Terraform: no password values,
+verifiers, or private keys in Terraform inputs or rendered cloud-init.
+
+The secrets uploader generates the emergency `postgres` password, publishes it as a Secrets Manager
+JSON value (`username`, `password`) at `admin_secret_arn`, and derives its SCRAM-SHA-256 verifier.
+The deployment delivers only the verifier to all three nodes. Initial bootstrap installs that
+verifier in PostgreSQL. The secret resource is initially empty; Terraform never creates a secret
+version or reads a value. The uploader needs separately scoped write permission; hosts need no
+administrator-secret retrieval permission. Replication credentials remain separate.
+
+As with RDS and Aurora, the secret policy explicitly denies value retrieval to every identity except
+the AWS account root. This includes batch retrieval and overrides IAM administrator read grants.
+This controls secret retrieval, not host-root privileges or the power to replace the policy or reset
+database credentials. Local `postgres` administration remains available; no remote administrator
+HBA rule is added. EC2 credential rotation must update the database and secret together; unlike RDS,
+it is not provided by the AWS-managed database integration.
 
 Mount the volume and deliver TLS/credentials **before** the module's `runcmd`. Merge the returned
 `write_files` and `runcmd` arrays explicitly when composing cloud-init with signer setup; a plain
@@ -96,3 +112,18 @@ monitoring, and failover exercises belong in the deployment before production us
 Three healthy processes do not establish signer safety. The
 [application durability issue and regional boundary](../../README.md#availability-boundary) still
 apply. In particular, do not reset the quorum or promote a stale copy to bypass an outage.
+
+## Bootstrap test
+
+From this module's directory, run the isolated PostgreSQL integration test:
+
+```sh
+docker run --rm --network none --entrypoint bash \
+  --mount "type=bind,source=$PWD,target=/module,readonly" \
+  public.ecr.aws/docker/library/postgres:17.6 /module/tests/bootstrap.sh
+```
+
+It verifies installation of the administrator verifier, a SCRAM-authenticated login, creation of
+the application database, and rejection of malformed verifier input. It uses disposable test
+credentials and does not access AWS. A complete Patroni/etcd deployment still needs boot and
+failover validation.

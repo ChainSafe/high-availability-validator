@@ -23,6 +23,27 @@ and `dynamodb-signer/`, belong beside `resources/`. Each root owns its provider 
 Terraform state, provider lock file, network, and composition. Resource modules receive network
 dependencies explicitly. Application code and signer deployment are separate work.
 
+## Administrator credentials
+
+All three modules expose `admin_secret_arn` with the same Secrets Manager policy: an explicit deny
+of `GetSecretValue` unless `aws:PrincipalArn` is the current account's root ARN. This blocks IAM
+users, assumed roles, and cross-account access even if an identity policy grants read access.
+Batch retrieval also requires `GetSecretValue` for each secret, so it cannot bypass the restriction.
+[AWS root principal condition](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html#condition-keys-principalarn),
+[batch authorization](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_BatchGetSecretValue.html)
+
+RDS and Aurora retain AWS-generated passwords and managed rotation. The policy denies retrieval
+only; it does not deny the write/rotation actions in the RDS service-linked role policy. EC2 creates
+an empty secret container for the uploader to populate outside Terraform. EC2 hosts receive the
+matching SCRAM verifier and use local peer authentication for routine administration.
+[RDS service permissions](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonRDSServiceRolePolicy.html)
+
+These policies protect retrieval while attached; they do not prevent a principal with policy-editing
+or database-reset powers from changing the controls. Secret creation and policy attachment are
+separate AWS operations. Deployment permissions must not grant unneeded secret reads during that
+interval. No module fetches or exports an administrator password. Live retrieval-denial and managed
+rotation checks are still required before production use.
+
 ## Availability boundary
 
 Three AZs are intended to tolerate one AZ failure. They do not cover regional outages or guarantee

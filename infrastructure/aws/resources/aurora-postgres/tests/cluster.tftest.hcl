@@ -1,4 +1,19 @@
 mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
+  mock_data "aws_partition" {
+    defaults = { partition = "aws" }
+  }
+  mock_resource "aws_rds_cluster" {
+    defaults = {
+      master_user_secret = [{
+        secret_arn    = "arn:aws:secretsmanager:us-east-2:123456789012:secret:rds!cluster-test-123456"
+        kms_key_id    = "test-key"
+        secret_status = "active"
+      }]
+    }
+  }
   mock_data "aws_security_group" {
     defaults = { vpc_id = "vpc-12345678" }
   }
@@ -25,6 +40,29 @@ variables {
   vpc_id                   = "vpc-12345678"
   subnet_ids               = ["subnet-11111111", "subnet-22222222", "subnet-33333333"]
   client_security_group_id = "sg-12345678"
+}
+
+run "admin_secret_root_only" {
+  command = apply
+
+  assert {
+    condition = jsondecode(aws_secretsmanager_secret_policy.admin.policy) == {
+      Version = "2012-10-17"
+      Statement = [{
+        Sid       = "DenyAdminPasswordRetrievalExceptAccountRoot"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "secretsmanager:GetSecretValue"
+        Resource  = "*"
+        Condition = { ArnNotEquals = { "aws:PrincipalArn" = "arn:aws:iam::123456789012:root" } }
+      }]
+    }
+    error_message = "Deny secret retrieval to every identity except this account's root, without role or service exceptions."
+  }
+  assert {
+    condition     = aws_secretsmanager_secret_policy.admin.block_public_policy && aws_secretsmanager_secret_policy.admin.secret_arn == output.admin_secret_arn
+    error_message = "Attach the root-only policy to the exported administrator secret and block public policies."
+  }
 }
 
 run "three_az_private_durable_cluster" {

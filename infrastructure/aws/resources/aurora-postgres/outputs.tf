@@ -13,8 +13,9 @@ output "database_name" {
 }
 
 output "admin_secret_arn" {
-  description = "AWS-managed administrator secret; not an application credential."
+  description = "AWS-managed administrator secret; only the account root can retrieve its value."
   value       = aws_rds_cluster.database.master_user_secret[0].secret_arn
+  depends_on  = [aws_secretsmanager_secret_policy.admin]
 }
 
 output "security_group_id" {

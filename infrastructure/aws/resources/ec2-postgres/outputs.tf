@@ -21,3 +21,9 @@ output "port" {
 output "database_name" {
   value = "signer"
 }
+
+output "admin_secret_arn" {
+  description = "Publish the emergency administrator password here; only account root can retrieve it."
+  value       = aws_secretsmanager_secret.admin.arn
+  depends_on  = [aws_secretsmanager_secret_policy.admin]
+}

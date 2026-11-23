@@ -1,4 +1,13 @@
 mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
+  mock_data "aws_partition" {
+    defaults = { partition = "aws" }
+  }
+  mock_resource "aws_secretsmanager_secret" {
+    defaults = { arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:test-postgres/admin-123456" }
+  }
   mock_data "aws_security_group" {
     defaults = { vpc_id = "vpc-12345678" }
   }
@@ -25,6 +34,29 @@ variables {
     a = { private_ip = "10.0.1.10", subnet_id = "subnet-11111111" }
     b = { private_ip = "10.0.2.10", subnet_id = "subnet-22222222" }
     c = { private_ip = "10.0.3.10", subnet_id = "subnet-33333333" }
+  }
+}
+
+run "admin_secret_root_only" {
+  command = apply
+
+  assert {
+    condition = jsondecode(aws_secretsmanager_secret_policy.admin.policy) == {
+      Version = "2012-10-17"
+      Statement = [{
+        Sid       = "DenyAdminPasswordRetrievalExceptAccountRoot"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "secretsmanager:GetSecretValue"
+        Resource  = "*"
+        Condition = { ArnNotEquals = { "aws:PrincipalArn" = "arn:aws:iam::123456789012:root" } }
+      }]
+    }
+    error_message = "Deny secret retrieval to every identity except this account's root, without role or service exceptions."
+  }
+  assert {
+    condition     = aws_secretsmanager_secret_policy.admin.block_public_policy && aws_secretsmanager_secret_policy.admin.secret_arn == output.admin_secret_arn
+    error_message = "Attach the root-only policy to the exported administrator secret and block public policies."
   }
 }
 
@@ -61,6 +93,14 @@ run "render_three_node_cluster" {
   assert {
     condition     = length(aws_vpc_security_group_ingress_rule.cluster) == 4 && aws_vpc_security_group_ingress_rule.postgres.from_port == 5432 && aws_vpc_security_group_ingress_rule.postgres.to_port == 5432
     error_message = "Cluster ports must stay separate from application PostgreSQL ingress."
+  }
+  assert {
+    condition = alltrue([for config in output.cloud_init : alltrue([
+      jsondecode(config.write_files[1].content).postgresql.use_unix_socket,
+      jsondecode(config.write_files[1].content).postgresql.authentication.superuser == { username = "postgres" },
+      contains(jsondecode(config.write_files[1].content).postgresql.pg_hba, "local all postgres peer")
+    ])])
+    error_message = "Patroni must administer PostgreSQL over the local peer-authenticated socket without an administrator password."
   }
 }
 
