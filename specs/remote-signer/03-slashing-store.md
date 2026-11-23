@@ -75,7 +75,7 @@ Per backend:
 
 `now()` is not used for `postgres`: it is the transaction start time, not the current instant.
 
-Unit tests run every backend against the same contract suite. `s3` and `dynamodb` run the real SDK against an in-memory service at the HTTP layer; `postgres` runs against a stand-in that does not parse SQL. Not yet run against real services.
+Unit tests run every backend against the same contract suite. `s3` and `dynamodb` run the real SDK against an in-memory service at the HTTP layer; `postgres` runs against a stand-in that does not parse SQL. `s3` and `dynamodb`: not yet run against real services. `postgres`: run through the application against PostgreSQL 17.12 (09 Verified).
 
 v1 order: `memory`, `file`, then one cloud backend (TBD), then the rest.
 
@@ -144,7 +144,7 @@ interface AttestationRecord {
 | `ATTESTATION_WINDOW` | 64 |
 | `FUTURE_TOLERANCE_MS` | 2000 |
 
-`meta` binds a store to one network. `Signer.init()` rejects if `meta` is absent or differs from `network.genesisValidatorsRoot` (creation: Q3).
+`meta` binds a store to one network. `Signer.init()` rejects if `meta` is absent or differs from `network.genesisValidatorsRoot` (creation: Q3). The application creates it at boot for `memory` and `file`. For `postgres` an administrator creates it with the tables, and the signer refuses a store without it ([06, PostgreSQL store](./06-cli-api.md#postgresql-store)).
 
 `meta` errors, in `initSlashingStore` (create) and `Signer.init()` (verify):
 

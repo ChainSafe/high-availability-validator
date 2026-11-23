@@ -171,6 +171,13 @@ durable on the required replicas. This is an application-level consequence of th
 Require durable authorization on identical re-signs as well as new writes. A successful `SELECT` alone
 does not establish it.
 
+Status 2026-11-23: open. The application still follows [03](./03-slashing-store.md#rules) rule 1 on
+`postgres`: an identical message is allowed after one `SELECT`, with no write (tested: the record's
+version stays unchanged). The first deployment is one PostgreSQL server without a synchronous standby,
+so there is no failover that could lose a visible commit. Before any deployment with synchronous
+replication: make the identical path confirm with a version-conditional write, whose commit waits for
+the standby like any other.
+
 ### Time and key release
 
 Database time is not trusted when the database host is compromised. TLS authenticates the endpoint, not

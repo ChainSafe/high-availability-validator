@@ -40,7 +40,8 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 | 1 | `SlashingInterchange`: EIP-3076 import and export | 03, 06 Boot step 6, Q3 | Next. Without import no existing validator can move onto this signer safely. A bundle with `interchange` refuses to start until then. |
 | 3 | History export | 03c | Needed by `remote-signer history export` |
 | 4 | DynamoDB 400 KB item limit | 03c | A history segment can exceed it. Follow-up to PR #2. |
-| 5 | Tests against real services | — | Postgres SQL ran on PGlite (PostgreSQL 18.6) only. Real PostgreSQL / RDS: pool concurrency, SCRAM channel binding, certificate names (N3). Real S3 / DynamoDB conditional writes (N2). |
+| 5 | Tests against real services | — | PostgreSQL 17.12 in Docker: done through the application (09 Verified), with pool concurrency, SCRAM channel binding and certificate names. Not yet: RDS / Aurora, Patroni with a synchronous standby, the backend contract suite itself against a real server. Real S3 / DynamoDB conditional writes (N2). |
+| 41 | Identical-request retry under synchronous replication: confirm with a version-conditional write | 03d | Before any PostgreSQL deployment with a synchronous standby |
 | 6 | Clock boot checks and quorum clock | 08 | Follow-up to PR #3 |
 | 7 | SSZ header root cache hazard | 02 | |
 | 8 | `TODO(mkeil)` in `historyStore.ts` `add` | 03c | |
@@ -50,14 +51,16 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 
 Built without a TEE (09): bundle with `passphrase` release and `file://` source, plaintext mode, `TeePlatform` `none`, API server with bearer roles, metrics, `start`, `bundle create`, `bundle inspect`, Dockerfile, kurtosis config.
 
-Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `mock` and `nitro` platforms, `enclave` entry point, `start --tee mock | nitro`, hardware probe and image targets. `mock` runs end to end; `nitro` is untested in an enclave and lacks the items below. First hardware step: run the probe ([`enclave/README.md`](../../enclave/README.md)).
+Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `mock` and `nitro` platforms, `enclave` entry point, `start --tee mock | nitro`, hardware probe and image targets, `postgres` store on `platform.dial`. `mock` runs end to end; `nitro` is untested in an enclave and lacks the items below. First hardware step: run the probe ([`enclave/README.md`](../../enclave/README.md)).
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
 | 10 | Run it on Hoodi, and for longer | 09, `docs/pages/remote-signer/testing.md` | Done on a kurtosis devnet (2026-11-21), about half an hour per run. Not yet: a public network, other validator clients, TLS and tokens end to end, days of running. |
 | 36 | Performance work for 8,000 keys | `specs/performance-optimization.md` | Measured, nothing applied. First: `bundle create` storing raw keys; keystore thread pool and cache in plaintext mode; file store write path. |
 | 37 | Open audit items | [10-audit.md](./10-audit.md) | Attested query fan-out; per-client connection limits; body limit against Gloas payload envelopes; a wrong host clock is untested |
-| 11 | Networked stores in the application: `postgres`, `s3`, `dynamodb` on `platform.dial` | N-doc §9 | Needed for more than one signer. `Transport` module (`connectTls`, agents, `pg` stream factory) comes with it. |
+| 11 | Networked stores in the application: `s3`, `dynamodb` on `platform.dial` | N-doc §9 | `postgres` is built (06 "PostgreSQL store"). The other two need a `Transport` module (`connectTls`, agents) and their credentials in the bundle. |
+| 42 | Encryption of `postgres` rows inside the signer | 11 | Not built. Needs a key in the bundle and a format; hides content from a database administrator, not metadata, and prevents no change or rollback (03d). |
+| 43 | `postgres`: pool size and timeouts as bundle settings; password rotation without a restart | 06 | Constants today. Rotation = new bundle + restart. |
 | 12 | lodestar validator client flag to send a bearer token | 06 | Until then a lodestar client needs a signer without tokens |
 | 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | Until then nothing proves the seam is complete. `mock` exists now. |
 | 16 | AWS: `aws-kms` release, `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Credentials come from `LaunchConfig.credentials` (D-a). Trusted-host `aws-kms`, `awssm://` and `ssm://` exist on `feat/aws-infrastructure`, not on `dial`. |

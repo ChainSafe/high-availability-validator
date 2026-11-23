@@ -125,7 +125,7 @@ Recommendation in **bold**.
 
 | # | Question |
 | --- | --- |
-| Q3 | Who initializes the store and imports EIP-3076 history, given store credentials are signer-only? **Remote signer does it at boot: `SlashingInterchange.import` with an optional interchange item from the bundle.** |
+| Q3 | Who initializes the store and imports EIP-3076 history, given store credentials are signer-only? **Remote signer does it at boot: `SlashingInterchange.import` with an optional interchange item from the bundle.** Exception, `postgres`: an administrator creates the tables and `meta`, without the signer's password (06 "PostgreSQL store"). |
 | Q4 | Where does security-critical config live (store endpoint, network)? Launch flags are untrusted. **In the encrypted bundle.** See 04. |
 | Q6 | Keys in bundle as EIP-2335 keystore + password (scrypt ≈ 1 s/key → ~15 min boot for 1000 keys) or raw secret key? **Support both; recommend raw, bundle encryption already protects it.** |
 | Q7 | Nitro: Node has no built-in vsock (listen + connect) or NSM access. **Small N-API addon** vs `socat` shim. See 05. |

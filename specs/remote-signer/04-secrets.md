@@ -47,7 +47,7 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 | Field | Required | Notes |
 | --- | --- | --- |
 | `network` | Yes | Must match store `meta` and every request's `fork_info`. `chainConfig` = lodestar network name or inline chain config; with `genesisTime` it gives fork versions and slot / epoch start times (03 time bound). |
-| `store` | Yes | Type + config + credentials (D4). Schema per backend. Built so far: `{"type": "memory"}`, `{"type": "file", "dir": ".."}` (slashing records in `<dir>/slashing`, history in `<dir>/history`). |
+| `store` | Yes | Type + config + credentials (D4). Schema per backend. Built so far: `{"type": "memory"}`, `{"type": "file", "dir": ".."}` (slashing records in `<dir>/slashing`, history in `<dir>/history`), `{"type": "postgres", "host", "port", "database", "user", "password", "tls"?, ...}` ([06, PostgreSQL store](./06-cli-api.md#postgresql-store)). |
 | `api` | In a TEE | `tls`: API server certificate + key. `auth`: SHA-256 of each accepted bearer token per role; a role may be absent or empty (06). Rotation = new bundle + restart. |
 | `keys` | Yes | Raw key or keystore + password (Q6) |
 | `interchange` | No | EIP-3076 object (Q3). Not built: a non-null value refuses to start. |
