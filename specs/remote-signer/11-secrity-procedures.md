@@ -69,25 +69,38 @@ Image retirement and stopping obsolete deployments therefore need explicit proce
 
 ## First deployment and database credentials
 
-The immediate scope is the first deployment. Prefer **no standing database administrator password**.
-Keep administrator authentication separate from the signer's application credential.
+The immediate scope is the first deployment. Keep an emergency database administrator password in
+Secrets Manager and restrict retrieval to **the AWS account root identity** for every PostgreSQL
+installation: RDS, Aurora, and EC2. Keep this separate from the signer's application credential.
 
 ### Administrator authentication
 
-AWS documents `MasterUserAuthenticationType = iam-db-auth` when creating PostgreSQL Multi-AZ and
-Aurora clusters. IAM administrator authentication is the intended managed-database configuration.
-The privileged database identity still exists; removing a password does not remove its authority.
-[AWS CreateDBCluster](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_CreateDBCluster.html)
+RDS and Aurora retain AWS-generated administrator passwords and managed rotation. Terraform obtains
+only the secret ARN and attaches a resource policy denying `GetSecretValue` unless `aws:PrincipalArn`
+equals the current account's root ARN. The condition is essential: a root ARN in the policy's
+`Principal` field by itself delegates authority to the account, rather than limiting access to root.
+[AWS password management](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html),
+[AWS principal ARN condition](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html#condition-keys-principalarn)
 
-IAM database tokens are valid for authentication for 15 minutes; an established session does not
-expire when its token expires. Access should be scoped to the intended database user and deployment.
-The role that provisions infrastructure does not automatically need SQL administrator access.
-[AWS IAM database authentication](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.html)
+This explicit deny also covers batch retrieval, which requires `GetSecretValue` on each secret.
+IAM users, DevOps roles, uploader roles, and host roles cannot retrieve the emergency password just
+because another policy grants read access. The restriction applies to retrieval after publication;
+the uploader remains trusted when creating EC2 credentials.
+[AWS BatchGetSecretValue](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_BatchGetSecretValue.html)
 
-Self-hosted PostgreSQL can use local peer authentication for administration: the kernel identifies
-the operating-system user over a local connection. This trusts the corresponding host authority.
-Patroni's replication credentials are a separate concern from the administrator login.
+For EC2, Terraform creates an empty secret container with the same policy. The uploader publishes
+the administrator password outside Terraform and supplies its corresponding SCRAM verifier for
+database initialization. Hosts receive the verifier, not the password. Patroni uses local peer
+authentication for administration: the kernel identifies the operating-system user over a local
+connection. This trusts the corresponding host authority. Replication credentials are separate.
 [PostgreSQL peer authentication](https://www.postgresql.org/docs/17/auth-peer.html)
+
+Root-only retrieval does not remove the database administrator identity or protect against a
+principal that can replace the resource policy, reset the database password, or control the EC2
+host. Those powers remain part of the broader separation-of-duties design. Creating the secret and
+attaching its policy are separate operations; provisioning identities should not have secret-value
+read permission during that interval. Initial application-role provisioning must not quietly give
+DevOps the emergency password to work around this boundary.
 
 ### Terraform's boundary
 
