@@ -175,7 +175,8 @@ async function probeTcp(
     // Reports a failed verification instead of hiding it: nothing is sent on this connection
     // Node: "Setting the TLS ServerName to an IP address is not permitted by RFC 6066"
     const servername = net.isIP(host) === 0 ? host : undefined;
-    const socket = tls.connect({socket: stream, servername, rejectUnauthorized: false});
+    // `host` also selects the certificate identity when SNI is omitted for an IP literal.
+    const socket = tls.connect({socket: stream, host, servername, rejectUnauthorized: false});
     await withTimeout(
       new Promise<void>((resolve, reject) => {
         socket.once("secureConnect", resolve);

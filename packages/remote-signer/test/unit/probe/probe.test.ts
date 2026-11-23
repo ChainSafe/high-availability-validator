@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import type {AddressInfo} from "node:net";
 import tls from "node:tls";
-import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
+import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from "vitest";
 import {AttestOptions, Evidence} from "../../../src/platform/interface.js";
 import {NonePlatform} from "../../../src/platform/none.js";
 import {createProbeServer} from "../../../src/probe/probe.js";
@@ -110,6 +110,31 @@ describe("probe", () => {
     // A UDP port: nothing accepts TCP there
     const {body} = await get(`/tcp?host=127.0.0.1&port=${echo.port}`);
     expect(body).toMatchObject({ok: false, stage: "dial"});
+  });
+
+  it("verifies the requested IP rather than localhost on a forwarded TLS connection", async () => {
+    const fixture = makeTlsFixture();
+    const tlsServer = tls.createServer({cert: fixture.cert, key: fixture.key}, (socket) => socket.end());
+    await new Promise<void>((resolve) => tlsServer.listen(0, "127.0.0.1", resolve));
+    closers.push(() => new Promise((resolve) => tlsServer.close(resolve)));
+    closers.push(async () => fs.rmSync(fixture.dir, {recursive: true, force: true}));
+    const port = (tlsServer.address() as AddressInfo).port;
+    const roots = tls.getCACertificates();
+    tls.setDefaultCACertificates([...roots, fixture.cert]);
+    // The transport can connect anywhere: the certificate must still identify the requested IP.
+    const direct = new NonePlatform();
+    const dial = vi.spyOn(platform, "dial").mockImplementation(() => direct.dial("127.0.0.1", port));
+    try {
+      expect((await get(`/tcp?host=127.0.0.1&port=${port}`)).body).toMatchObject({ok: true, verified: true});
+      expect((await get(`/tcp?host=127.0.0.2&port=${port}`)).body).toMatchObject({
+        ok: false,
+        verified: false,
+        verificationError: "ERR_TLS_CERT_ALTNAME_INVALID",
+      });
+    } finally {
+      dial.mockRestore();
+      tls.setDefaultCACertificates(roots);
+    }
   });
 
   it("measures the server's clock against its own with one NTP exchange", async () => {
