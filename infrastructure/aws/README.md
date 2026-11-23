@@ -12,6 +12,12 @@ aws/
     ec2-postgres/
 ```
 
+| Module | What it provides |
+| --- | --- |
+| [rds-postgres](./resources/rds-postgres/README.md) | RDS Multi-AZ PostgreSQL cluster, with three AWS-managed instances |
+| [aurora-postgres](./resources/aurora-postgres/README.md) | Aurora PostgreSQL cluster and three instances with explicit AZ placement |
+| [ec2-postgres](./resources/ec2-postgres/README.md) | Security group and PostgreSQL/Patroni/etcd configuration for three caller-owned hosts |
+
 Future deployment roots, such as `colocated-postgres-signer/`, `rds-signer/`, `aurora-signer/`,
 and `dynamodb-signer/`, belong beside `resources/`. Each root owns its provider configuration,
 Terraform state, provider lock file, network, and composition. Resource modules receive network
