@@ -1,6 +1,6 @@
 all:
   vars:
-    deployment_kind: test-signer
+    deployment_kind: single-colocated-postgres-signer
     deployment_name: test-signer-check
     postgres_cluster_name: test-signer-check
     bootstrap_admin_role_arn: arn:aws:iam::123456789012:role/InfrastructureAdmin

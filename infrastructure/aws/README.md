@@ -3,7 +3,7 @@
 Production database modules use **one region, three instances, and three Availability Zones**.
 The initial deployment region is `us-east-2`; the calling deployment configures the AWS provider.
 There are no single-node or cross-region topology switches in those modules. The separate
-[test-signer deployment](./deployments/test-signer/README.md) prepares one disposable colocated host.
+[single-colocated-postgres-signer deployment](./deployments/single-colocated-postgres-signer/README.md) prepares one disposable colocated host.
 
 ```text
 aws/
@@ -19,7 +19,7 @@ aws/
     roles/postgres/
     roles/signer/
   deployments/
-    test-signer/
+    single-colocated-postgres-signer/
       admin/
       secrets-uploader/
       devops/

@@ -14,7 +14,7 @@ Each installed deployment has its own infrastructure Terraform state. A role dir
 entry point, not automatically another Terraform state. Root-only database administrator credentials
 remain a separate responsibility from application secret publication.
 
-The first implementation is [test-signer](./test-signer/README.md): one disposable EC2 host intended
+The first implementation is [single-colocated-postgres-signer](./single-colocated-postgres-signer/README.md): one disposable EC2 host intended
 to colocate PostgreSQL and the signer. Infrastructure/bootstrap comes first; application integration
 is a separate branch. Production `colocated-postgres-signer`, `rds-signer`, and `aurora-signer`
 deployments will use three AZs and will be added when implemented.

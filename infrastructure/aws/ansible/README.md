@@ -6,7 +6,7 @@ version control when they contain operational locations. Inventory contains IDs 
 never passwords, private keys, or SCRAM verifiers.
 
 Admin owns initial infrastructure and application deployment. DevOps performs later approved software
-upgrades. The explicit [single-host test](../deployments/test-signer/README.md) has its own bootstrap
+upgrades. The explicit [single-host test](../deployments/single-colocated-postgres-signer/README.md) has its own bootstrap
 entry point and reuses these roles; the `bootstrap.yml` here continues to enforce three hosts/AZs.
 
 | Step | Identity | Authority |

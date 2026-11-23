@@ -3,7 +3,7 @@
     that:
       - postgres_cluster_name is match('^[a-z][a-z0-9-]{0,39}$')
       - groups['postgres'] | length == (1 if postgres_single_host_test | default(false) | bool else 3)
-      - not (postgres_single_host_test | default(false) | bool) or deployment_kind | default('') == 'test-signer'
+      - not (postgres_single_host_test | default(false) | bool) or deployment_kind | default('') == 'single-colocated-postgres-signer'
       - data_volume_id is match('^vol-[0-9a-f]{8,17}$')
       - runtime_directory is match('^/')
 

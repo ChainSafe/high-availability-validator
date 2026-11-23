@@ -51,7 +51,7 @@ def verify_scram(password, verifier):
 def inventory_contract(inventory):
     variables = inventory["all"]["vars"]
     workloads = inventory["all"]["children"]["managed_hosts"]["children"]
-    if variables["deployment_kind"] != "test-signer" or not re.fullmatch(r"test-[a-z0-9-]{1,30}", variables["deployment_name"]):
+    if variables["deployment_kind"] != "single-colocated-postgres-signer" or not re.fullmatch(r"test-[a-z0-9-]{1,30}", variables["deployment_name"]):
         raise ValueError("Expected the disposable test-signer inventory")
     if set(workloads) != {"postgres", "signers"} or any(set(group["hosts"]) != {"test-signer"} for group in workloads.values()):
         raise ValueError("Expected one colocated test-signer host")

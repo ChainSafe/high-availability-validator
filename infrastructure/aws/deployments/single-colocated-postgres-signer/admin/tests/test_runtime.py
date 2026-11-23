@@ -15,7 +15,7 @@ runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
 INVENTORY = {"all": {
     "vars": {
-        "deployment_kind": "test-signer", "deployment_name": "test-signer-check",
+        "deployment_kind": "single-colocated-postgres-signer", "deployment_name": "test-signer-check",
         "admin_secret_arn": "arn:aws:secretsmanager:us-east-2:123456789012:secret:test-signer-check/postgres/admin-abcdef",
     },
     "children": {"managed_hosts": {"children": {

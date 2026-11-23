@@ -7,7 +7,7 @@
 - name: Require the explicit single-host test inventory
   ansible.builtin.assert:
     that:
-      - deployment_kind == 'test-signer'
+      - deployment_kind == 'single-colocated-postgres-signer'
       - deployment_name is match('^test-[a-z0-9-]{1,30}$')
       - groups.get('managed_hosts', []) == ['test-signer']
       - groups.get('postgres', []) == ['test-signer']

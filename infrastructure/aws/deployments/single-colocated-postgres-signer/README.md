@@ -1,4 +1,4 @@
-# Single-host test signer
+# Single colocated PostgreSQL signer
 
 One disposable `m7g.xlarge` in `us-east-2a`, intended to colocate PostgreSQL and the signer. This
 phase provisions infrastructure and bootstraps PostgreSQL plus Nitro prerequisites. It does not yet
@@ -36,3 +36,8 @@ Setup and cleanup are separate explicit commands; Terraform never invokes Ansibl
 application deployment belongs to admin after the secrets uploader approves the artifact. DevOps
 performs later upgrades. No application secret publication or upgrade permissions are granted by
 this infrastructure-only phase.
+
+Renamed from `test-signer`. Existing resource addresses, default resource name, inventory node
+name, and certificate paths remain stable. If you already applied the old folder, move its ignored
+Terraform state, inventory, and runtime directory here; do not create another state for those resources.
+Regenerate the inventory with `terraform output -json ansible_inventory` after applying the rename.

@@ -2,4 +2,4 @@
   connection: local
   gather_facts: false
   tasks:
-    - ansible.builtin.import_tasks: ../../deployments/test-signer/admin/preflight.yml
+    - ansible.builtin.import_tasks: ../../deployments/single-colocated-postgres-signer/admin/preflight.yml

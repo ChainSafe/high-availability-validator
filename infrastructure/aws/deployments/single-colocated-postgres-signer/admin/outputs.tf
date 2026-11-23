@@ -6,7 +6,7 @@ output "ansible_inventory" {
   value = {
     all = {
       vars = {
-        deployment_kind                 = "test-signer"
+        deployment_kind                 = "single-colocated-postgres-signer"
         deployment_name                 = var.name
         postgres_cluster_name           = var.name
         bootstrap_admin_role_arn        = var.bootstrap_admin_role_arn
