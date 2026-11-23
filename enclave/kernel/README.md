@@ -4,7 +4,7 @@ The Linux kernel of the Nitro enclave image. Decision and sources: [05a, Kernel]
 
 The kernel is measured into PCR0 and PCR1, so its build is reproducible: every input is pinned by hash.
 
-**Status: written, never built.** The first build attempt on 2026-11-22 failed on network downloads before any step ran. Unverified until it has: the vsock patch applies to 6.12, the configuration resolves with every line of `required.config`, the Debian snapshot has the listed packages, two builds give the same hashes, the boot check passes.
+**Status 2026-11-23: does not build.** The toolchain installs and every pinned download verifies. The build stops at the first step after that: AWS's vsock patch, written for 6.6, does not apply to 6.12.118 (hunks 3 and 8 of 8 rejected in `net/vmw_vsock/virtio_transport.c`). It has to be ported to 6.12, or the kernel version reconsidered (TODO D-o). Still unverified behind that: the configuration resolves with every line of `required.config`, two builds give the same hashes, the boot check passes.
 
 ## Inputs
 

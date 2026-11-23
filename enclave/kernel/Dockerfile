@@ -6,10 +6,15 @@ ARG DEBIAN_IMAGE=debian@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f0
 
 # The compiler always runs on the build platform and cross-compiles when the target differs
 FROM --platform=$BUILDPLATFORM ${DEBIAN_IMAGE} AS toolchain
-# Every package comes from one dated archive snapshot, so a later build installs the same compiler
+# Every package comes from one dated archive snapshot, so a later build installs the same compiler.
+# The security archive too: the base image already has packages from it, and their -dev
+# packages must match them exactly.
 ARG DEBIAN_SNAPSHOT=20261120T000000Z
 RUN rm -f /etc/apt/sources.list.d/* && \
-  echo "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT} trixie main" \
+  printf '%s\n' \
+    "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT} trixie main" \
+    "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT} trixie-updates main" \
+    "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/${DEBIAN_SNAPSHOT} trixie-security main" \
     > /etc/apt/sources.list && \
   apt-get update && \
   apt-get install -y --no-install-recommends \
@@ -47,11 +52,8 @@ RUN /build/build.sh "${TARGETARCH}"
 
 # Optional: `--target boot-test` boots the result under QEMU. Not the Nitro hypervisor.
 FROM toolchain AS boot-test
-ARG DEBIAN_SNAPSHOT=20261120T000000Z
 ARG TARGETARCH
-RUN echo "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT} trixie main" \
-    > /etc/apt/sources.list && \
-  apt-get update && \
+RUN apt-get update && \
   apt-get install -y --no-install-recommends \
     cpio qemu-system-x86 qemu-system-arm libc6-dev-amd64-cross libc6-dev-arm64-cross && \
   rm -rf /var/lib/apt/lists/*
