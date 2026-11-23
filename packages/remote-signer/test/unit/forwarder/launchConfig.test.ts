@@ -22,7 +22,6 @@ describe("enclave launch config", () => {
   const invalid: [string, (config: any) => void][] = [
     ["an unknown field", (c) => (c.dangerouslyInsecure = true)],
     ["an unknown nested field", (c) => (c.api.host = "0.0.0.0")],
-    ["no bundle", (c) => (c.bundleUris = [])],
     ["too many bundles", (c) => (c.bundleUris = Array.from({length: 65}, (_, i) => `b${i}`))],
     ["a bundle URI that is not a string", (c) => (c.bundleUris = [1])],
     ["an overlong bundle URI", (c) => (c.bundleUris = ["x".repeat(2049)])],
@@ -44,6 +43,11 @@ describe("enclave launch config", () => {
     const config = valid();
     mutate(config);
     expect(() => parseEnclaveLaunchConfig(config)).toThrow();
+  });
+
+  it("accepts a launch config that names no bundle: the probe image takes none", () => {
+    const config = {...valid(), bundleUris: [], files: []};
+    expect(parseEnclaveLaunchConfig(config).bundleUris).toEqual([]);
   });
 
   it("refuses values that are not objects", () => {

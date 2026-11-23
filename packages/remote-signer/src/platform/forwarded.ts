@@ -1,7 +1,8 @@
 import type {Duplex} from "node:stream";
 import {Channel} from "../forwarder/channel.js";
-import {CONNECT_OK, PROXY_PORT, formatConnect, readLine} from "../forwarder/protocol.js";
-import {AttestOptions, Evidence, Listener, TeePlatform} from "./interface.js";
+import {datagramsOverStream} from "../forwarder/datagram.js";
+import {CONNECT_OK, PROXY_PORT, ProxyKind, formatProxyRequest, readLine} from "../forwarder/protocol.js";
+import {AttestOptions, DatagramSocket, Evidence, Listener, TeePlatform} from "./interface.js";
 import {ConnectionQueue} from "./none.js";
 
 /** The forwarder resolves the name and connects before it answers */
@@ -38,8 +39,20 @@ export class ForwardedPlatform implements TeePlatform {
    * One forwarder connection per outbound stream: `CONNECT <host> <port>`, then raw bytes.
    * The forwarder resolves `host`; a wrong answer fails the caller's TLS handshake.
    */
-  async dial(host: string, port: number): Promise<Duplex> {
-    const request = formatConnect({host, port});
+  dial(host: string, port: number): Promise<Duplex> {
+    return this.request("tcp", host, port);
+  }
+
+  /**
+   * One forwarder connection per association: `UDP <host> <port>`, then framed datagrams.
+   * The forwarder resolves `host` and owns the socket: nothing here says who answered.
+   */
+  async dialDatagram(host: string, port: number): Promise<DatagramSocket> {
+    return datagramsOverStream(await this.request("udp", host, port));
+  }
+
+  private async request(kind: ProxyKind, host: string, port: number): Promise<Duplex> {
+    const request = formatProxyRequest({kind, host, port});
     const stream = await this.channel.connect(PROXY_PORT);
     try {
       stream.write(request);

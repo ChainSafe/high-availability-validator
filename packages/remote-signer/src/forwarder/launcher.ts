@@ -6,8 +6,11 @@ import {promisify} from "node:util";
 export interface Launched {
   /** Resolves when the signer is gone, with the forwarder's exit code: 0 only for a clean stop */
   exited: Promise<number>;
-  /** Ask the signer to stop. `exited` resolves when it has. */
-  stop(): Promise<void>;
+  /**
+   * Make the signer stop. It was already asked (`STOP_REQUEST`) and gets `graceMs` to go by
+   * itself; after that it is ended from outside. `exited` resolves when it is gone.
+   */
+  stop(graceMs?: number): Promise<void>;
 }
 
 export interface Launcher {
@@ -36,8 +39,13 @@ export class ChildProcessLauncher implements Launcher {
     });
     return {
       exited,
-      stop: async () => {
-        child.kill("SIGTERM");
+      stop: async (graceMs = 0) => {
+        let gone = false;
+        void exited.then(() => {
+          gone = true;
+        });
+        await Promise.race([exited, delay(graceMs)]);
+        if (!gone) child.kill("SIGTERM");
         await exited;
       },
     };
@@ -57,10 +65,24 @@ export interface NitroLaunchOptions {
 export type NitroCli = (args: string[]) => Promise<string>;
 
 const execFileAsync = promisify(execFile);
+/** How often a stopping enclave is looked at */
+const STOP_POLL_MS = 250;
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 const nitroCli: NitroCli = async (args) => {
-  const {stdout} = await execFileAsync("nitro-cli", args, {maxBuffer: 16 * 1024 * 1024});
-  return stdout;
+  try {
+    const {stdout} = await execFileAsync("nitro-cli", args, {maxBuffer: 16 * 1024 * 1024});
+    return stdout;
+  } catch (e) {
+    const error = e as NodeJS.ErrnoException & {stderr?: string};
+    if (error.code === "ENOENT") throw new Error("nitro-cli is not installed or not on the PATH");
+    // nitro-cli explains itself on stderr; without it only "Command failed" is left
+    const detail = (error.stderr ?? "").trim().split("\n").slice(-20).join("\n");
+    throw new Error(`nitro-cli ${args[0]} failed${detail === "" ? `: ${error.message}` : `:\n${detail}`}`);
+  }
 };
 
 /**
@@ -89,6 +111,7 @@ export class NitroLauncher implements Launcher {
     const enclaveId = parseEnclaveId(output);
 
     let done = false;
+    let stopRequested = false;
     let timer: NodeJS.Timeout | undefined;
     let resolveExit: (code: number) => void = () => {};
     const exited = new Promise<number>((resolve) => {
@@ -100,7 +123,7 @@ export class NitroLauncher implements Launcher {
       clearTimeout(timer);
       resolveExit(code);
     };
-    const poll = async (): Promise<void> => {
+    const check = async (): Promise<void> => {
       let running: boolean;
       try {
         running = isRunning(await this.cli(["describe-enclaves"]), enclaveId);
@@ -108,16 +131,26 @@ export class NitroLauncher implements Launcher {
         // `nitro-cli` itself failed: the enclave's state is unknown, look again
         running = true;
       }
-      if (done) return;
       // An enclave has no exit code. Gone without being asked to stop is a failure.
-      if (!running) finish(1);
-      else timer = setTimeout(() => void poll(), this.opts.pollMs ?? 2000);
+      if (!running) finish(stopRequested ? 0 : 1);
+    };
+    const poll = async (): Promise<void> => {
+      await check();
+      if (!done) timer = setTimeout(() => void poll(), this.opts.pollMs ?? 2000);
     };
     void poll();
 
     return {
       exited,
-      stop: async () => {
+      stop: async (graceMs = 0) => {
+        stopRequested = true;
+        // The enclave ends when the signer process exits: `init` reboots (05a "Parent instance")
+        const deadline = Date.now() + graceMs;
+        while (!done && Date.now() < deadline) {
+          await delay(Math.min(STOP_POLL_MS, this.opts.pollMs ?? STOP_POLL_MS));
+          if (!done) await check();
+        }
+        if (done) return;
         try {
           await this.cli(["terminate-enclave", "--enclave-id", enclaveId]);
           finish(0);

@@ -1,10 +1,12 @@
 import {PassThrough} from "node:stream";
 import {describe, expect, it} from "vitest";
 import {
+  allowKey,
   encodeFrame,
   formatConnect,
   formatConnectError,
-  parseConnect,
+  formatProxyRequest,
+  parseProxyRequest,
   readFrame,
   readLine,
 } from "../../../src/forwarder/protocol.js";
@@ -60,12 +62,23 @@ describe("forwarder protocol", () => {
     });
   });
 
-  describe("CONNECT", () => {
-    it("round-trips a target", () => {
+  describe("proxy request", () => {
+    it("round-trips a TCP target", () => {
       const line = formatConnect({host: "kms.us-east-1.amazonaws.com", port: 443});
       expect(line).toBe("CONNECT kms.us-east-1.amazonaws.com 443\n");
-      expect(parseConnect(line.trimEnd())).toEqual({host: "kms.us-east-1.amazonaws.com", port: 443});
-      expect(parseConnect("CONNECT ::1 5432")).toEqual({host: "::1", port: 5432});
+      expect(parseProxyRequest(line.trimEnd())).toEqual({kind: "tcp", host: "kms.us-east-1.amazonaws.com", port: 443});
+      expect(parseProxyRequest("CONNECT ::1 5432")).toEqual({kind: "tcp", host: "::1", port: 5432});
+    });
+
+    it("round-trips a UDP target", () => {
+      const line = formatProxyRequest({kind: "udp", host: "time.example", port: 123});
+      expect(line).toBe("UDP time.example 123\n");
+      expect(parseProxyRequest(line.trimEnd())).toEqual({kind: "udp", host: "time.example", port: 123});
+    });
+
+    it("writes TCP and UDP destinations differently on the allowlist", () => {
+      expect(allowKey({kind: "tcp", host: "time.example", port: 123})).toBe("time.example:123");
+      expect(allowKey({kind: "udp", host: "time.example", port: 123})).toBe("time.example:123/udp");
     });
 
     it.each([
@@ -81,14 +94,22 @@ describe("forwarder protocol", () => {
       "CONNECT  443",
       `CONNECT ${"a".repeat(254)} 443`,
       "connect host 443",
+      "UDP host",
+      "UDP host 0",
+      "udp host 123",
+      "UDP host 123/udp",
+      "SCTP host 123",
     ])("refuses %j", (line) => {
-      expect(() => parseConnect(line)).toThrow();
+      expect(() => parseProxyRequest(line)).toThrow();
     });
 
     it("refuses to format a host that could break the line", () => {
-      expect(() => formatConnect({host: "evil\nCONNECT other 1", port: 443})).toThrow("Invalid CONNECT host");
-      expect(() => formatConnect({host: "a b", port: 443})).toThrow("Invalid CONNECT host");
-      expect(() => formatConnect({host: "host", port: 70000})).toThrow("Invalid CONNECT port");
+      expect(() => formatConnect({host: "evil\nCONNECT other 1", port: 443})).toThrow("Invalid proxy request host");
+      expect(() => formatConnect({host: "a b", port: 443})).toThrow("Invalid proxy request host");
+      expect(() => formatConnect({host: "host", port: 70000})).toThrow("Invalid proxy request port");
+      expect(() => formatProxyRequest({kind: "udp", host: "a\nUDP b 1", port: 123})).toThrow(
+        "Invalid proxy request host"
+      );
     });
 
     it("keeps an error reply on one printable line", () => {
