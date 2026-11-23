@@ -12,6 +12,8 @@ The guarantee is conditional: at most one selected operator lies or violates its
 
 **Still required for production:** an authenticated NTS adapter/helper inside the trusted boundary, platform counter qualification, certificate bootstrap, provider policy configuration, Linux/TEE deployment measurements, and application integration of health reporting. There is no default clock: the application injects one per platform. `SystemClock` and `StoreClock` make **no ±1 s claim**. The remote-signer application is currently a stub; this PR does not introduce a production NTS network stack or claim that the default application already satisfies the target.
 
+**Decided 2026-11-22 (D-g):** the TEE clock is to be built: NTS `TimeSource` adapters, a datagram relay in the Nitro forwarder, `QuorumClock` in the application ([TODO](./TODO.md) 39). Open: which NTS implementation runs in the enclave (D-n).
+
 The [original research snapshot](https://github.com/ChainSafe/high-availability-validator/blob/be03c22fda935afe474199f0646763c2d957aac1/specs/remote-signer/08-clock.md) preserves the earlier platform and other-signer survey. Claims below distinguish what was independently checked from what remains unresolved.
 
 ## Review findings and corrections

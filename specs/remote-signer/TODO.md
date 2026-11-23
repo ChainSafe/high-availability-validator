@@ -1,6 +1,6 @@
 # TODO
 
-Remaining work for the remote signer. Updated 2026-11-21. What is built: [09-implementation.md](./09-implementation.md).
+Remaining work for the remote signer. Updated 2026-11-22. What is built: [09-implementation.md](./09-implementation.md).
 
 Open branches: `feat/nitro-native` (no PR yet).
 
@@ -10,19 +10,28 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 
 | # | Decision | Options | Ref |
 | --- | --- | --- | --- |
-| D-a | Credentials for KMS and the secret source on Nitro | Own IMDSv2 client through the forwarder, or the forwarder passes instance-role credentials in `LaunchConfig` (recommended; what AWS `kmstool` and Lido tee-signer do). Stock AWS credential providers bypass `dial` and cannot be used. | N5, 05a |
-| D-c | Store credentials as static IAM user keys in the bundle | Accept, or find a signer-only alternative | Q8 |
-| D-d | Nitro kernel | AWS blob (Linux 4.14.256) pinned by hash, or build a newer one. Node 24 lists kernel ≥ 4.18 as supported; 4.14 "may work". | O13, 05a O1 |
 | D-e | GCP Confidential Space launch policy | `allow_cmd_override` true or false; env allowlist for `LaunchConfig` | O3 |
-| D-f | Addon package name | `@lodestar/native-nitro` (current), or merge into lodestar's `@lodestar/native` at port time | |
-| D-h | Forwarder packaging on the Nitro parent | systemd + host install (Lido tee-signer), or a container with `/dev/nitro_enclaves`, hugepages and vsock (unverified) | 05a |
-| D-i | Pin PCR3 (parent IAM role) in the KMS key policy | Yes (Lido tee-signer), or PCR0–2 only | 05a |
-| D-m | Lock the AWS KMS key policy (no account-root statement, nobody with `kms:PutKeyPolicy` / `kms:CreateGrant`) and have the signer check it at boot | Locked: administrators cannot re-point the key, but every release needs a new KMS key and new bundles. Unlocked: the operator's cloud administrators are trusted. | 05a |
+| D-h | Forwarder packaging on the Nitro parent | systemd + host install (Lido tee-signer), or a container with `/dev/nitro_enclaves`, hugepages and vsock (unverified). Next to discuss. | 05a |
+| D-m | Lock the AWS KMS key policy (no account-root statement, nobody with `kms:PutKeyPolicy` / `kms:CreateGrant`) and have the signer check it at boot | Leaning locked (2026-11-22). Concern: the burden of a new KMS key and new bundles per release. Unlocked: the operator's cloud administrators are trusted. Candidate that keeps the lock without a key per release: sealed key policy + a publisher-owned approval tag compared in a protected IAM policy (`feat/aws-infrastructure`, unmerged, mocked plans only; it compares `ImageSha384` alone, so PCR1–3 need adding). | 05a |
 | D-j | GCP as a production target | No / only with explicit acceptance in the bundle / only with an external key broker. Cloud KMS release is plain mutable IAM; no lock exists. | 05b |
 | D-k | GCP hardware | TDX only (recommended), or also SEV | 05b |
 | D-l | GCP: pin project number and service account in the provider condition | Both (recommended) | 05b |
 | Z-a … Z-i | Azure: build at all, vault key type, immutable release policy, SNP report access, addon naming, stdio, network, bundle source, vault tier | See 05c "Decisions needed". Z-a waits on a live-vault test (05c O5). | 05c |
-| D-g | Clock per platform; NTS | See 08. NTS on Nitro needs a datagram relay in the forwarder (vsock has no datagrams). | 08 O1–O8, N7 |
+| D-n | NTS inside the enclave (follows D-g) | A mature implementation as a second process in the image exporting per-operator observations (08 recommends; chrony, ntpd-rs), or an own client in the signer. Either needs the forwarder datagram relay. | 08 |
+| D-o | Version of the own Nitro kernel (follows D-d) | 6.12 longterm (recommended) or 6.18 longterm; both projected EOL December 2028. | 05a Kernel |
+
+## Decided
+
+2026-11-22.
+
+| # | Decision | Answer | Applied in |
+| --- | --- | --- | --- |
+| D-a | Credentials for KMS and the secret source on Nitro | The forwarder reads the instance-role credentials and passes them in `LaunchConfig`. No metadata-service path into the enclave. | 04, 05, 05a, 06 |
+| D-c | Store credentials as static IAM keys in the bundle (Q8) | Accepted for now: static keys tied to a store-only service role. To refine later. | README Q8 |
+| D-d | Nitro kernel | Own build, new enough for Node 26. Not the AWS 4.14.256 blob. | 05a Kernel; items 38, 27 |
+| D-f | Addon package | Stays `@lodestar/native-nitro` in this repo, as built. Azure naming remains Z-e. | — |
+| D-g | Clock in a TEE | Build it: `QuorumClock` on NTS sources; on Nitro through a datagram relay in the forwarder. | 08; item 39 |
+| D-i | Pin PCR3 (parent IAM role) in the KMS key policy | Yes. PCR4 (instance ID) stays unpinned so an instance can be replaced. | 04, 05a |
 
 ## `@lodestar/signer`
 
@@ -50,8 +59,9 @@ Built without a TEE (09): bundle with `passphrase` release and `file://` source,
 | 12 | lodestar validator client flag to send a bearer token | 06 | Until then a lodestar client needs a signer without tokens |
 | 14 | `mock` platform and forwarder | 05 | |
 | 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | Until then nothing proves the seam is complete |
-| 16 | AWS: `aws-kms` release, `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Depends on D-a |
-| 17 | Nitro: `nitro` platform on `@lodestar/native-nitro`; `aws-kms-nitro` release (RSA keypair, CMS decryption of `CiphertextForRecipient`); forwarder launch | 04, 05 | CMS decryption is not written or researched |
+| 16 | AWS: `aws-kms` release, `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Credentials come from `LaunchConfig.credentials` (D-a). Trusted-host `aws-kms`, `awssm://` and `ssm://` exist on `feat/aws-infrastructure`, not on `dial`. |
+| 17 | Nitro: `nitro` platform on `@lodestar/native-nitro`; `aws-kms-nitro` release (RSA keypair, CMS decryption of `CiphertextForRecipient`); forwarder launch; forwarder reads instance-role credentials into `LaunchConfig` (D-a) | 04, 05, 06 | CMS decryption is not written or researched |
+| 39 | Clock in a TEE (D-g): NTS `TimeSource` adapters (NTS-KE over `dial`, NTP through a datagram relay), the relay in the forwarder, `QuorumClock` in `SignerNode` in place of the `--tee` refusal, coarse time for certificate validity before the quorum | 08 | Implementation choice is D-n. Counter qualification on Nitro is unverified (08). |
 | 18 | Root CA set per destination, passed as explicit `ca` | N6 | AWS services, RDS; later GCP, Azure |
 | 19 | Latency of TLS over a non-socket stream on the signing path | N4 | Benchmark `mock` against `none` |
 | 33 | `bundle tls`, `history export` | 04, 03c | |
@@ -77,21 +87,22 @@ No spec yet.
 
 | # | Item | Ref |
 | --- | --- | --- |
-| 27 | Write the image-build spec: BuildKit with base pinned by digest, `SOURCE_DATE_EPOCH`, `rewrite-timestamp=true`; deterministic cpio ramdisk; `eif_build` with hash-checked blobs; `confcom` for Azure | Image doc §7 |
+| 27 | Write the image-build spec: BuildKit with base pinned by digest, `SOURCE_DATE_EPOCH`, `rewrite-timestamp=true`; deterministic cpio ramdisk; `eif_build` with hash-checked inputs (own kernel, item 38; `init`); `confcom` for Azure | Image doc §7 |
 | 28 | CI job: build twice on separate runners, diff OCI digest and PCR0–2; publish `measurements.json` | O2 |
 | 29 | Hardware end-to-end check per platform: predicted measurement equals the attested one | O11 |
 | 30 | Reproducibility of pinned binaries: Node, `@chainsafe/blst` prebuilds; addon built on Linux | O8, O9, O10 |
 | 31 | No image was built in the research (registry unreachable). `linuxkit` determinism unverified; avoided by not using `nitro-cli build-enclave`. | O1 |
+| 38 | Own Nitro kernel (D-d): pinned source tarball by hash, config from AWS's microvm configs, `CONFIG_NSM=y`, AWS's vsock pushback patch, `nsm` built in (AWS `init` skips a missing `nsm.ko`), reproducible build for x86_64 and aarch64 | 05a Kernel, O10, O11 |
 
 ## Spec edits from the research
 
 | Spec | Edit | Ref |
 | --- | --- | --- |
-| 04 | KMS key policy: add `PCR1` and `PCR2` next to `ImageSha384`; two values during an upgrade. Never pin PCR8 alone. | Image doc §1 |
-| 04 | Instance metadata wording: holds only with an own IMDSv2 client (D-a). Store TLS must verify the server; an unverified or plaintext store connection is refused at boot. | N-doc §9 |
+| 04 | Two values per key during an upgrade. Never pin PCR8 alone. | Image doc §1 |
+| 04 | Store TLS must verify the server; an unverified or plaintext store connection is refused at boot. | N-doc §9 |
 | 05 | Rules: default credential chains and vendor metadata clients are forbidden; the rule is enforced by the leak-detector test | N-doc §9 |
 | 05 | "Later" table: GCP Confidential Space pins `image_digest`; Azure ACI pins the CCE policy hash (`x-ms-sevsnpvm-hostdata`). Plain confidential VMs on both clouds are not targets. | Image doc §2, §3 |
-| 05 | Nitro section: `eif_build` instead of `nitro-cli build-enclave`; publish PCR0–2; drop the CID 3 peer check; metadata service on the allowlist only if D-a picks the IMDS client. Parent vsock port 9000 is reserved for the `nitro-cli` heartbeat. | 05a |
+| 05 | Nitro section: `eif_build` instead of `nitro-cli build-enclave`; publish PCR0–2; drop the CID 3 peer check. Parent vsock port 9000 is reserved for the `nitro-cli` heartbeat. | 05a |
 | 05 | Rules: `sha512(publicKey ‖ nonce)` as report data fits neither GCP (token nonce 10–74 bytes) nor Azure (report data must be SHA-256 of the runtime data; the key travels as a JWK). Define the binding per platform. Format name `gcp-oidc` → `gcp-cs-jwt`. | 05b, 05c |
 | 04 | Key release table: add `gcp-kms` and `azure-skr`; on Azure the vault key is exported into the TEE. Secret sources for GCP and Azure (`file://` is unusable on both). "No other principal may have `kms:Decrypt`" must also exclude the account-root statement and `kms:CreateGrant`. | 05a, 05b, 05c |
 | 06 | `--tee` values for GCP and Azure; on GCP the API and metrics ports are fixed by the image's `EXPOSE`. | 05b, 05c |
@@ -104,7 +115,7 @@ No spec yet.
 
 Listed in full in each research document's open items. The ones that could change a decision:
 
-- Nitro: parent influence on the enclave clock (08 O1); real KMS attestation round trip and the CMS shape of its response (N2, 05a O2); Node 24 on the 4.14 kernel (05a O1); forwarder in a container (05a O6).
+- Nitro: parent influence on the enclave clock (08 O1); real KMS attestation round trip and the CMS shape of its response (N2, 05a O2); Node on the own kernel under the Nitro hypervisor (05a O1, O10); forwarder in a container (05a O6).
 - GCP: nothing was run. Provider condition and binding on a real project; restart after the image's `STABLE` attribute expires (05b).
 - Azure: nothing was run. Whether an immutable release policy also stops a later `key_ops` change or survives backup / restore; without that, a vault crypto role may decrypt bundles outside the TEE (05c O5).
 - Bare metal: SNP ID block behaviour (O5), TDX events per RTMR (O6), key broker defaults (O7). Only if bare metal becomes a target.
