@@ -24,3 +24,9 @@ run "unsupported_topology_rejected" {
   variables { availability_zones = ["us-east-1a"] }
   expect_failures = [var.availability_zones]
 }
+
+run "reject_oversized_transfer_bucket_prefix" {
+  command = plan
+  variables { name = "test-aaaaaaaaaaaaaaaaaaaaaaaa" }
+  expect_failures = [var.name]
+}

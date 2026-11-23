@@ -9,7 +9,7 @@
     that:
       - expected_deployment_kind in ['single-file-signer', 'single-dynamodb-signer', 'ha-dynamodb-signer']
       - deployment_kind == expected_deployment_kind
-      - deployment_name is match('^test-[a-z0-9-]{1,25}$')
+      - deployment_name is match('^test-[a-z0-9-]{1,23}$')
       - groups.get('postgres', []) | length == 0
       - groups.get('managed_hosts', []) | sort == groups.get('signers', []) | sort
       - groups.get('signers', []) | sort == (['signer-a', 'signer-b', 'signer-c'] if deployment_kind == 'ha-dynamodb-signer' else ['signer-a'])

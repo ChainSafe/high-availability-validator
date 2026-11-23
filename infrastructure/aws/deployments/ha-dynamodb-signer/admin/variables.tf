@@ -3,8 +3,8 @@ variable "name" {
   type        = string
   default     = "test-ha-dynamodb"
   validation {
-    condition     = can(regex("^test-[a-z0-9-]{1,25}$", var.name))
-    error_message = "Use a test- prefixed lowercase name, at most 30 characters."
+    condition     = can(regex("^test-[a-z0-9-]{1,23}$", var.name))
+    error_message = "Use a test- prefixed lowercase name, at most 28 characters."
   }
 }
 variable "ami_id" {

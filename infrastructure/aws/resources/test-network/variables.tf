@@ -1,4 +1,10 @@
-variable "name" { type = string }
+variable "name" {
+  type = string
+  validation {
+    condition     = can(regex("^test-[a-z0-9-]{1,23}$", var.name))
+    error_message = "Use a test- prefixed name of at most 28 characters to fit the S3 bucket prefix."
+  }
+}
 variable "bootstrap_admin_role_arn" { type = string }
 variable "availability_zones" {
   type = list(string)

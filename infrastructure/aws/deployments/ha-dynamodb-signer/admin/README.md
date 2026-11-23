@@ -11,7 +11,7 @@ Create an ignored `terraform.tfvars` containing only:
 ```hcl
 ami_id = "ami-REPLACE_WITH_REVIEWED_ARM64_AMI"
 bootstrap_admin_role_arn = "arn:aws:iam::ACCOUNT_ID:role/InfrastructureAdmin"
-# Optional unique test- prefixed name, maximum 30 characters.
+# Optional unique test- prefixed name, maximum 28 characters.
 ```
 
 ```sh
