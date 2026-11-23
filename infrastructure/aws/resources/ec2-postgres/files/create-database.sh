@@ -12,8 +12,13 @@ if test "${#verifier}" -gt 1024 || ! [[ "$verifier" =~ $pattern ]]; then
 fi
 
 # Validation excludes SQL quoting characters; send through stdin, never command arguments.
-printf "ALTER ROLE postgres PASSWORD '%s';\n" "$verifier" |
+# Keep one connection and serialize retries, including a retry after partial completion.
+# This is initial provisioning, not password rotation or database replacement.
+{
+  printf "SELECT pg_advisory_lock(hashtext('signer-database-bootstrap'));\n"
+  printf "SELECT 'ALTER ROLE postgres PASSWORD ''%s'';' WHERE EXISTS (SELECT FROM pg_authid WHERE rolname = 'postgres' AND rolpassword IS NULL)\n\\gexec\n" "$verifier"
+  printf "SELECT 'CREATE DATABASE signer' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'signer')\n\\gexec\n"
+} |
   /usr/bin/psql -X --quiet --no-password --set=ON_ERROR_STOP=1 \
     --host=/run/postgresql --username=postgres --dbname=postgres
 unset verifier
-exec /usr/bin/createdb --host=/run/postgresql --username=postgres signer
