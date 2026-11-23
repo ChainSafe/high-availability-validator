@@ -1,13 +1,14 @@
 # PostgreSQL on caller-owned EC2 hosts
 
-Configures **three PostgreSQL 17 nodes in three AZs**, coordinated by Patroni and a three-member
-etcd cluster. The module creates their security group, an administrator secret container with a
+Installs and configures **three PostgreSQL 17 nodes in three AZs**, coordinated by Patroni and a
+three-member etcd cluster. The module creates their security group, an administrator secret container with a
 root-only access/management policy, and one cloud-init object per node. It does not own EC2 instances,
 network interfaces, AMIs, volumes, secret values, or the signer.
 
 Host ownership stays in the deployment or a later host module. A dedicated database deployment and
 a deployment with colocated signers can therefore use the same database configuration. The module
-requires a prepared host image and runtime inputs; it is not a complete deployable installation.
+installs the database software on standard Amazon Linux 2023 hosts. The deployment supplies the
+hosts, mounted disks, and runtime credentials/certificates.
 
 ```hcl
 module "database" {
@@ -31,22 +32,43 @@ hosts on those supplied addresses and subnets. All nodes belong to one region.
 
 ## Host contract
 
-Use a prepared Amazon Linux 2023 image with the same software on all three nodes:
+Use the same standard Amazon Linux 2023 AMI and repository release on all three nodes, with either
+`x86_64` or `aarch64` CPUs. The module installs:
+
+| Software/setup | Fixed version or behavior |
+| --- | --- |
+| PostgreSQL server/client and `postgres` account | `postgresql17-server` / `postgresql17` from the AMI's versioned AWS repository |
+| Python runtime and Patroni | Python 3.11 virtual environment at `/opt/patroni`; Patroni 4.1.5 with `etcd3` and `psycopg3` dependencies |
+| etcd and etcdctl | Official 3.6.16 release binaries, verified against pinned SHA-256 digests for each architecture |
+| Watchdog | Load `softdog`, persist module options and device permissions across reboot; require `/dev/watchdog` |
+| Service setup | Persistent data directories, restrictive file permissions, and enabled etcd/Patroni systemd services; mask standalone PostgreSQL |
+
+The AMI's repository must include PostgreSQL 17 (AL2023.7 or newer). The installer keeps that
+repository version and installs only missing RPMs. It does not perform a general system update.
+Patroni's version is pinned; its Python dependencies are resolved on first installation and checked
+on reruns. Those transitive dependencies are not a fully locked image build. Software patching
+requires a separate, planned rolling operation.
+[AWS repository versioning](https://docs.aws.amazon.com/linux/al2023/ug/deterministic-upgrades.html),
+[Patroni installation](https://patroni.readthedocs.io/en/latest/installation.html),
+[etcd release](https://github.com/etcd-io/etcd/releases/tag/v3.6.16)
+
+The deployment supplies these inputs before startup:
 
 | Requirement | Fixed path or setting |
 | --- | --- |
-| PostgreSQL 17 server/client and `postgres` account | `/usr/bin/postgres`, `/usr/bin/psql`, `/usr/bin/createdb`; packaged `postgresql.service` |
-| Patroni 4.1.5 with etcd3 and PostgreSQL driver dependencies | `/opt/patroni/bin/patroni` |
-| etcd 3.6 | `/usr/local/bin/etcd` |
 | Persistent encrypted EBS filesystem, mounted through reboot | `/var/lib/signer-postgres` |
-| Working Linux watchdog, created through reboot | `/dev/watchdog`; resets the host when heartbeats stop |
 | Node certificate, private key, and dedicated cluster CA certificate | `/etc/signer-postgres/tls/node.crt`, `node.key`, `ca.crt` |
 | Runtime credentials, identical across members | Root-owned mode-0600 `/etc/signer-postgres/credentials.env` |
 | Administrator SCRAM-SHA-256 verifier, identical across members | `/etc/signer-postgres/admin-password.scram`; set to postgres-owned mode 0400 at startup |
 
-The image build, patching, watchdog setup, and volume lifecycle are deployment responsibilities.
-The module sets watchdog device permissions, but does not supply a missing watchdog or kernel
-driver. Each certificate must include the node's private IP and the eventual writer DNS name in
+The module loads the standard AL2023 kernel's software watchdog and refuses startup if the device
+is unavailable. Do not share that watchdog with another service or load it in a testing mode that
+suppresses reboot. A software watchdog cannot cover every kernel/hypervisor failure; fencing must
+still be tested on the selected hosts.
+[Patroni watchdog](https://patroni.readthedocs.io/en/latest/watchdog.html),
+[Linux watchdog limitations](https://github.com/torvalds/linux/blob/master/drivers/watchdog/Kconfig)
+
+Each certificate must include the node's private IP and the eventual writer DNS name in
 its SANs and support both client and server authentication. Restrict this CA's client certificates
 to cluster administrators/nodes;
 signer clients need the public CA certificate to verify the database, not a cluster client key.
@@ -75,12 +97,34 @@ AWS-managed database integration.
 Mount the volume and deliver TLS/credentials **before** the module's `runcmd`. Merge the returned
 `write_files` and `runcmd` arrays explicitly when composing cloud-init with signer setup; a plain
 Terraform `merge` would replace arrays. After composing the object, render user data with
-`"#cloud-config\n${yamlencode(local.host_cloud_init)}"`.
+`user_data_base64 = base64gzip("#cloud-config\n${yamlencode(local.host_cloud_init)}")` on the EC2
+resource. Compression keeps the bundled scripts within EC2's 16 KiB user-data limit; check that
+limit again after composing any additional signer setup.
+[EC2 user-data limits](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/user-data.html),
+[cloud-init formats](https://docs.cloud-init.io/en/latest/explanation/format/index.html)
 
-Bootstrap checks the mount and prerequisites, creates data directories without formatting the
-disk, disables the standalone PostgreSQL service, and starts etcd and Patroni. Existing PostgreSQL
-data must be version 17. After reboot the services also require the mount; the PostgreSQL service
-checks TLS, credentials, and watchdog access. No secret contents are rendered into Terraform state.
+Bootstrap installs dependencies, checks the mount and prerequisites, creates data directories without
+formatting the disk, and starts etcd and Patroni. Existing PostgreSQL data must be version 17. After
+reboot the services also require the mount; the PostgreSQL service checks TLS, credentials, and
+watchdog access. No secret contents are rendered into Terraform state.
+
+## Safe reruns
+
+Run `sudo /usr/local/libexec/start-signer-postgres` to retry bootstrap on a configured host.
+Installation and host setup take locks so concurrent retries are serialized. A successful rerun
+does not download packages, rebuild a healthy Python environment, reset either data directory,
+rewrite the node configurations, or restart active services. It rechecks prerequisites and file
+permissions and starts services only when inactive. An interrupted dependency install can be
+retried; Python dependency repair is refused while Patroni is active. A different installed
+PostgreSQL major version, Patroni version, or etcd version requires an explicit migration/upgrade.
+An already-running standalone PostgreSQL service is never stopped or adopted automatically.
+
+Patroni owns initialization and replica cloning. The initial database hook also tolerates reruns:
+it creates `signer` only if absent and installs the administrator verifier only if the administrator
+has no password yet. It preserves existing rows and credentials, including after partial completion.
+Rerunning bootstrap is not a password rotation, restore, node replacement, or configuration rollout.
+Cloud-init normally runs the bootstrap once per instance; reapplying Terraform does not execute it
+on a running host. Configuration and software changes need a deliberate rolling deployment.
 
 ## Cluster behavior
 
@@ -95,7 +139,9 @@ The deployment must create the non-superuser `signer` application role in databa
 distribute its credentials. Only TLS/SCRAM application connections and replication connections
 are admitted over TCP. Local administration uses the `postgres` OS account. Peer ports 2379, 2380,
 5432, and 8008 are restricted to the cluster security group; application clients receive only 5432.
-Additional host egress for secret retrieval or other bootstrap work belongs to the caller.
+Additional host egress belongs to the caller. Initial installation needs HTTPS access to the Amazon
+Linux repository, PyPI (`pypi.org` and `files.pythonhosted.org`), and GitHub release downloads
+(including their redirect hosts), plus any runtime secret/certificate delivery endpoints.
 
 There is deliberately no static writer IP output. The later deployment must route SQL to the
 current primary, using Patroni's authenticated HTTPS `/primary` health endpoint. Connecting to
@@ -115,9 +161,22 @@ Three healthy processes do not establish signer safety. The
 [application durability issue and regional boundary](../../README.md#availability-boundary) still
 apply. In particular, do not reset the quorum or promote a stale copy to bypass an outage.
 
-## Bootstrap test
+## Bootstrap tests
 
-From this module's directory, run the isolated PostgreSQL integration test:
+From this module's directory, test real dependency installation on Amazon Linux 2023:
+
+```sh
+docker run --rm --entrypoint bash \
+  --mount "type=bind,source=$PWD,target=/module,readonly" \
+  public.ecr.aws/amazonlinux/amazonlinux:2023 /module/tests/install.sh
+```
+
+This needs package-download network access. It verifies partial-install recovery, concurrent
+reruns without new downloads, incompatible-version rejection, preservation of existing state,
+and no restart of active services. Systemd, mounts, udev, and the watchdog are simulated at the host
+boundary; this test never loads a watchdog into Docker.
+
+Run the isolated PostgreSQL integration test:
 
 ```sh
 docker run --rm --network none --entrypoint bash \
@@ -125,7 +184,7 @@ docker run --rm --network none --entrypoint bash \
   public.ecr.aws/docker/library/postgres:17.6 /module/tests/bootstrap.sh
 ```
 
-It verifies installation of the administrator verifier, a SCRAM-authenticated login, creation of
-the application database, and rejection of malformed verifier input. It uses disposable test
-credentials and does not access AWS. A complete Patroni/etcd deployment still needs boot and
+It verifies installation of the administrator verifier, a SCRAM-authenticated login, creation and
+safe reruns of the application database hook, and rejection of malformed verifier input. It uses
+disposable test credentials and does not access AWS. A complete Patroni/etcd deployment still needs boot and
 failover validation.

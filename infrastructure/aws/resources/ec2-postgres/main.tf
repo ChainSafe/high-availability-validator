@@ -181,13 +181,18 @@ locals {
         { path = "/etc/signer-postgres/etcd.yml", content = jsonencode(local.etcd[name]), permissions = "0644", owner = "root:root" },
         { path = "/etc/signer-postgres/patroni.yml", content = jsonencode(local.patroni[name]), permissions = "0644", owner = "root:root" }
         ], [for destination, source in {
-          "/etc/systemd/system/signer-etcd.service"       = "files/signer-etcd.service"
-          "/etc/systemd/system/signer-postgres.service"   = "files/signer-postgres.service"
-          "/usr/local/libexec/check-signer-postgres-host" = "files/check-host.sh"
-          "/usr/local/libexec/start-signer-postgres"      = "files/start.sh"
-          "/usr/local/libexec/create-signer-database"     = "files/create-database.sh"
+          "/etc/systemd/system/signer-etcd.service"                 = "files/signer-etcd.service"
+          "/etc/systemd/system/signer-postgres.service"             = "files/signer-postgres.service"
+          "/usr/local/libexec/check-signer-postgres-host"           = "files/check-host.sh"
+          "/usr/local/libexec/start-signer-postgres"                = "files/start.sh"
+          "/usr/local/libexec/create-signer-database"               = "files/create-database.sh"
+          "/usr/local/libexec/install-signer-postgres-dependencies" = "files/install-dependencies.sh"
         } : { path = destination, content = file("${path.module}/${source}"), permissions = endswith(destination, ".service") ? "0644" : "0755", owner = "root:root" }],
-        [{ path = "/etc/udev/rules.d/99-signer-watchdog.rules", content = "KERNEL==\"watchdog*\", OWNER=\"postgres\", GROUP=\"postgres\", MODE=\"0600\"\n", permissions = "0644", owner = "root:root" }]
+        [
+          { path = "/etc/udev/rules.d/99-signer-watchdog.rules", content = "KERNEL==\"watchdog*\", OWNER=\"postgres\", GROUP=\"postgres\", MODE=\"0600\"\n", permissions = "0644", owner = "root:root" },
+          { path = "/etc/modules-load.d/signer-postgres.conf", content = "softdog\n", permissions = "0644", owner = "root:root" },
+          { path = "/etc/modprobe.d/signer-postgres.conf", content = "options softdog soft_noboot=0 soft_panic=0 nowayout=0\n", permissions = "0644", owner = "root:root" }
+        ]
       )
       runcmd = [["/usr/local/libexec/start-signer-postgres"]]
     }

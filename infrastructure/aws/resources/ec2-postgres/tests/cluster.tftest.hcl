@@ -66,6 +66,17 @@ run "render_three_node_cluster" {
   }
   assert {
     condition = alltrue([for config in output.cloud_init : alltrue([
+      one([for file in config.write_files : file.content if file.path == "/usr/local/libexec/install-signer-postgres-dependencies"]) == file("${path.module}/files/install-dependencies.sh"),
+      one([for file in config.write_files : file.permissions if file.path == "/usr/local/libexec/install-signer-postgres-dependencies"]) == "0755",
+      one([for file in config.write_files : file.content if file.path == "/etc/modules-load.d/signer-postgres.conf"]) == "softdog\n",
+      one([for file in config.write_files : file.content if file.path == "/etc/modprobe.d/signer-postgres.conf"]) == "options softdog soft_noboot=0 soft_panic=0 nowayout=0\n",
+      config.runcmd == [["/usr/local/libexec/start-signer-postgres"]],
+      length(base64gzip("#cloud-config\n${yamlencode(config)}")) <= 21844
+    ])])
+    error_message = "Include the executable installer and persistent watchdog setup, and fit compressed EC2 user data within 16 KiB."
+  }
+  assert {
+    condition = alltrue([for config in output.cloud_init : alltrue([
       jsondecode(config.write_files[1].content).bootstrap.dcs.synchronous_mode == "quorum",
       jsondecode(config.write_files[1].content).bootstrap.dcs.synchronous_mode_strict,
       jsondecode(config.write_files[1].content).bootstrap.dcs.synchronous_node_count == 1,
