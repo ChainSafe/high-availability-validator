@@ -72,8 +72,9 @@ export class NodeNtsTransport implements NtsTransport {
     let closed = false;
     const datagrams: DatagramSocket = {
       send: (data) => {
-        // A send error also arrives as the socket's "error" event
-        if (!closed) socket.send(data, () => {});
+        // With a callback, `dgram` reports a send error here and not as an "error" event. Linux
+        // reports a refused port (ICMP) on the next send; macOS on the socket.
+        if (!closed) socket.send(data, (error) => error !== null && finish(error));
       },
       onMessage: () => {},
       onClose: () => {},
