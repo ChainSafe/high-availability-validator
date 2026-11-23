@@ -43,8 +43,12 @@ export interface ForwarderOptions {
   /** Address clients connect to. The port maps 1:1 to the signer's port. */
   api: {host: string; port: number};
   metrics: {enabled: boolean; host: string; port: number};
-  /** Outbound destinations the signer may reach: `host:port` for TCP, `host:port/udp` for UDP; host `*` is any */
-  allow: ReadonlySet<string>;
+  /**
+   * Outbound destinations the signer may reach: `host:port` for TCP, `host:port/udp` for UDP; host
+   * `*` is any. `null`: every destination. The signer decides where it connects; a list here is
+   * the operator's own restriction (05).
+   */
+  allow: ReadonlySet<string> | null;
   logger: Logger;
   /** Receives the signer's log bytes. Default: this process's stdout. */
   onSignerLog?: (chunk: Buffer) => void;
@@ -253,7 +257,7 @@ async function listenInbound(
  */
 async function proxyOutbound(
   signer: Duplex,
-  allow: ReadonlySet<string>,
+  allow: ReadonlySet<string> | null,
   track: (stream: Duplex) => void,
   logger: Logger
 ): Promise<void> {
@@ -261,8 +265,8 @@ async function proxyOutbound(
   let remote: net.Socket | DatagramSocket;
   try {
     request = parseProxyRequest(await readLine(signer, CONNECT_LINE_TIMEOUT_MS));
-    // Defence in depth only: the signer does not rely on this list (05)
-    if (!isAllowed(allow, request)) {
+    // The operator's restriction, when there is one: the signer does not rely on it (05)
+    if (allow !== null && !isAllowed(allow, request)) {
       logger.warn("Refused an outbound destination that is not on the allowlist", {destination: allowKey(request)});
       signer.end(formatConnectError("destination is not allowed"));
       return;

@@ -264,7 +264,16 @@ describe("remote-signer executable, --tee mock", () => {
       expect(result.code, result.output).toBe(0);
     });
 
-    it("reaches only what the forwarder allows, over TCP and UDP", async () => {
+    it("reaches any destination without --forward.allow", async () => {
+      const tcp = net.createServer((socket) => socket.end());
+      await new Promise<void>((resolve) => tcp.listen(0, "127.0.0.1", resolve));
+      const tcpPort = (tcp.address() as net.AddressInfo).port;
+      signer = await startProbe();
+      expect((await get(`/tcp?host=127.0.0.1&port=${tcpPort}&tls=0`)).body).toMatchObject({ok: true});
+      await new Promise((resolve) => tcp.close(resolve));
+    });
+
+    it("reaches only what --forward.allow lists, over TCP and UDP", async () => {
       const tcp = net.createServer((socket) => socket.end());
       await new Promise<void>((resolve) => tcp.listen(0, "127.0.0.1", resolve));
       const tcpPort = (tcp.address() as net.AddressInfo).port;

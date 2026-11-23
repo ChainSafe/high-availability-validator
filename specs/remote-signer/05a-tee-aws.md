@@ -334,7 +334,7 @@ Decided (D-a): the forwarder passes them in `LaunchConfig`.
 - Stock AWS credential providers bypass `dial` and are forbidden (network research §2).
 - Safe although untrusted: these credentials are "not secret from the operator; useless without the attestation" (04).
 - No refresh: KMS and the bundle source are used only at boot. Credentials that expire before boot ends → boot fails, the supervisor restarts the forwarder.
-- The enclave has no route to the metadata service; it is not on the forwarder allowlist.
+- The enclave has no route to the metadata service and the signer never asks the forwarder for it.
 - Store credentials never come from here: bundle only (D4). Static keys for now (D-c).
 
 ## Clock and entropy

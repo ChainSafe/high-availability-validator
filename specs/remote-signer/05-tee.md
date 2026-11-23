@@ -106,7 +106,8 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 - Channel: vsock on Nitro; for `mock`, unix sockets `<dir>/<forwarder|signer>-<port>.sock` in a directory the forwarder creates.
 - `mock` signer: `remote-signer enclave --tee mock --mock.dir <dir>` as a child process. The host is trusted there: `file` and `memory` stores and the host clock are allowed. TLS and tokens stay mandatory.
 - `STOP` comes from the untrusted side and is harmless: whoever can send it can also end the enclave.
-- Outbound allowlist from flags (06): `host:port` for TCP, `host:port/udp` for UDP; host `*` is every host on that port. Defence in depth only; the signer does not rely on it.
+- Outbound: every destination the signer asks for, by default. Where the signer connects is decided inside the TEE, by the measured image and the bundle; the forwarder is the untrusted side and its list protects nothing the signer relies on (decided 2026-11-23).
+- `--forward.allow` (06) restricts the forwarder to a list, as the operator's own egress control: `host:port` for TCP, `host:port/udp` for UDP; host `*` is every host on that port. The network's firewall is the other place for it ([firewall-settings](./firewall-settings.md)).
 - A UDP destination that refuses or cannot be sent to closes the association.
 - Probe image (05a "Hardware probe"): `remote-signer enclave-probe` in place of `enclave`, started with `start --probe`. Diagnostics over plain HTTP on the API port; no bundle, no key, no signing.
 - `file://` bundles: the forwarder reads the file and includes the bytes in `LaunchConfig.files`. Bundles are authenticated ciphertext.
@@ -163,4 +164,4 @@ Node lacks `AF_VSOCK` and NSM ioctl. Options:
 - Nitro-capable instance type, enclave support enabled.
 - `nitro-cli` + allocator service installed; hugepage memory reserved ≥ enclave memory.
 - Instance role: `kms:Decrypt` on bundle key; read on bundle location. Its ARN is PCR3, pinned in the key policy (05a).
-- The forwarder reads the instance-role credentials from the metadata service and passes them in `LaunchConfig`. The metadata service is not on the allowlist: the enclave never reaches it.
+- The forwarder reads the instance-role credentials from the metadata service and passes them in `LaunchConfig`. The signer never asks for the metadata service.

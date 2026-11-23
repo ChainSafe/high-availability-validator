@@ -44,12 +44,16 @@ export async function startForwarder(args: ForwarderArgs, logger: Logger): Promi
   if (args.probe !== true && bundles.length === 0) throw new Error(`--tee ${args.tee} requires --bundle`);
   // Ports map 1:1 onto the signer's side of the channel, where both listeners share one namespace
   if (args.metrics && args["metrics.port"] === args.port) throw new Error("--port and --metrics.port must differ");
-  const allow = new Set<string>();
-  for (const destination of args["forward.allow"] ?? []) {
+  // Without the flag the signer reaches what it asks for: its destinations are part of the
+  // attested image and the bundle, and this process is the side that is not trusted (05)
+  const destinations = args["forward.allow"];
+  const allow = destinations === undefined ? null : new Set<string>();
+  for (const destination of destinations ?? []) {
     if (!ALLOWED_DESTINATION.test(destination))
       throw new Error(`--forward.allow must be host:port or host:port/udp: ${destination}`);
-    allow.add(destination);
+    allow?.add(destination);
   }
+  if (allow !== null) logger.info("Outbound destinations are restricted", {allow: [...allow].join(" ")});
 
   // The signer has no disk: local bundles travel in the launch config. They are ciphertext.
   const files: EnclaveLaunchConfig["files"] = [];

@@ -209,6 +209,17 @@ describe("Forwarder", () => {
       await echo.close();
     });
 
+    it("connects to any destination when there is no allowlist", async () => {
+      const echo = await startEchoServer();
+      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT), {allow: null});
+      const stream = await signerSide.connect(PROXY_PORT);
+      stream.write(`CONNECT 127.0.0.1 ${echo.port}\n`);
+      expect(await readLine(stream, 1000)).toBe("OK");
+      expect(await roundTrip(stream, "any destination")).toBe("any destination");
+      stream.destroy();
+      await echo.close();
+    });
+
     it("reports a destination that refuses the connection", async () => {
       const echo = await startEchoServer();
       await echo.close();
