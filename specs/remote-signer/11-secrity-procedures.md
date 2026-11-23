@@ -17,9 +17,9 @@ responsibility. "Secrets uploader" means this same human role, not the AWS Secre
 
 | Role | Intended responsibilities | Boundary |
 | --- | --- | --- |
-| Admin | Initial infrastructure setup and tightly controlled emergency administration, including host creation/deletion | Not used for routine operations; must not provide an unreviewed bypass of the secrets manager/DevOps separation |
+| Admin | Infrastructure provisioning, initial host/application deployment, teardown, and tightly controlled emergency administration | Initial deployment still requires the secrets manager's approved artifact; not used for routine software upgrades |
 | Secrets manager / uploader | Prepare and upload encrypted secrets; approve trusted enclave measurements; request backups and authorize recovery changes | No host access, database login, or unilateral deployment/restore capability |
-| DevOps | Deploy approved software and perform permitted host/database maintenance | No validator keys, signer application password, or application plaintext; cannot independently approve new enclave code |
+| DevOps | Perform subsequent approved software upgrades and their scoped status/health checks | No initial provisioning, validator keys, signer application password, or application plaintext; cannot independently approve new enclave code |
 | Signer workload | Authenticate to the database, read/write signing state, sign approved requests, and encrypt/decrypt protected data inside the TEE | Application privileges only; no infrastructure administration or unrestricted database administration |
 | Optional reader | Possible future access to selected plaintext through an authenticated enclave export endpoint | No direct general-purpose decryption role or private-key export is approved for the first deployment |
 
@@ -43,7 +43,8 @@ and import procedures.
 
 1. Build an immutable enclave artifact and record its provenance and expected measurements.
 2. The secrets manager approves those exact measurements for the intended deployment.
-3. DevOps deploys that approved artifact and configuration.
+3. Admin performs the first deployment of that approved artifact and configuration. DevOps performs
+   subsequent upgrades using a separately scoped operation.
 4. The enclave presents attestation when requesting key release. Unapproved code cannot recover
    the protected secrets.
 
@@ -74,8 +75,10 @@ Image retirement and stopping obsolete deployments therefore need explicit proce
 Terraform owns cloud resources. Ansible is a separate, manually invoked configuration step;
 Terraform must not execute Ansible through provisioners or an automatic association.
 
-Initial bootstrap may use the AWS infrastructure administrator role or account root. Routine
-maintenance and software updates must use dedicated operational roles. This does not change the
+Admin owns initial infrastructure provisioning and the first host/application deployment. Bootstrap
+may use the AWS infrastructure administrator role or account root. Subsequent software upgrades use
+the dedicated DevOps role; additional maintenance operations require their own explicit scope.
+This does not change the
 root-only policy for database administrator secrets: an administrator role cannot retrieve them.
 Bootstrap receives only the separately provisioned administrator verifier on PostgreSQL hosts.
 
@@ -191,7 +194,7 @@ A proposed initialization flow is:
    machine and derives a PostgreSQL SCRAM-SHA-256 verifier.
 2. It publishes the actual password through the enclave-protected delivery path and publishes the
    matching verifier separately for database initialization. Bind both to the same approved release.
-3. DevOps runs the constrained initialization operation using administrator authentication. It creates
+3. Admin runs the initialization operation during first deployment using administrator authentication. It creates
    the application role with the verifier and grants only the required table privileges.
 4. The enclave obtains the actual password and connects using SCRAM over TLS, verifying the database
    certificate and hostname. The steady-state signer receives no database administrator authority.
