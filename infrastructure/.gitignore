@@ -1,0 +1,9 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+# Child-module locks are not used by callers. Commit locks in deployment roots.
+aws/resources/**/.terraform.lock.hcl
