@@ -57,6 +57,7 @@ graph LR
 
 | Doc | Content |
 | --- | --- |
+| [00-desgin-assumptions.md](./00-desgin-assumptions.md) | Approximately 10,000-validator design target, duty load, proposed latency budgets, durability and availability assumptions |
 | [01-architecture.md](./01-architecture.md) | Components, trust boundary, threat model, HA, flows |
 | [02-signer.md](./02-signer.md) | `Signer` library: interface, construction, key management, sign pipeline |
 | [03-slashing-store.md](./03-slashing-store.md) | Slashing rules, `ISlashingStore` backend interface, backends |
@@ -105,7 +106,7 @@ Not in this draft. Planned or possible later.
 | D6 | All TLS terminates in the signer: client API, KMS, store, secret source. API certificate + key live in the bundle. |
 | D7 | Signer is TypeScript on Node. |
 | D8 | Remote signer loads all bundle secrets at boot, held in memory, and exposes no runtime key management. `Signer` supports adding and removing keys at runtime for other applications. |
-| D9 | Scale target: 100 keys typical, 1000 max per signer. |
+| D9 | Design target: about 10,000 active validator keys per deployment, not a hard maximum. Per-host and failover capacity require measurement; see [00-desgin-assumptions.md](./00-desgin-assumptions.md). |
 | D10 | Pluggable: TEE backend, slashing store backend, secret source, key release. |
 | D11 | Same signer runs with or without TEE. Non-TEE is first class (dev, test). |
 | D12 | Signature scheme is not hard-coded to BLS (post-quantum later). |
