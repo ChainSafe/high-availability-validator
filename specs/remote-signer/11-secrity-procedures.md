@@ -69,6 +69,33 @@ Image retirement and stopping obsolete deployments therefore need explicit proce
 
 ## First deployment and database credentials
 
+### Manual provisioning and host configuration
+
+Terraform owns cloud resources. Ansible is a separate, manually invoked configuration step;
+Terraform must not execute Ansible through provisioners or an automatic association.
+
+Initial bootstrap may use the AWS infrastructure administrator role or account root. Routine
+maintenance and software updates must use dedicated operational roles. This does not change the
+root-only policy for database administrator secrets: an administrator role cannot retrieve them.
+Bootstrap receives only the separately provisioned administrator verifier on PostgreSQL hosts.
+
+Bootstrap can use privileged Systems Manager sessions to install and configure the hosts. That
+general execution capability is not a maintenance permission. Maintenance roles must be limited
+to reviewed operations and explicit target hosts, with no arbitrary shell/session access, role
+passing, policy editing, or replacement of executable maintenance documents. An Ansible caller
+identity check is an early error check, not an authorization boundary; IAM must enforce access even
+when the caller bypasses the playbook. Versioned, fixed SSM documents are the initial mechanism for
+such operations. Do not grant an update operation before its artifact and failover checks exist.
+
+Ansible never receives validator keys, the signer's plaintext application password, or the emergency
+administrator password. Operational TLS keys, replication credentials, and administrator verifiers
+remain sensitive: deliver them separately, suppress task logging/diffs, and restrict controller and
+transport storage. Enclave measurement approval remains with the secrets manager; deploying an
+artifact remains a separate DevOps action.
+
+[Ansible SSM transport](https://docs.ansible.com/projects/ansible/latest/collections/amazon/aws/aws_ssm_connection.html),
+[SSM permissions](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ssm.html)
+
 The immediate scope is the first deployment. Keep an emergency database administrator password in
 Secrets Manager. Both **the secret and its resource policy are root-managed** for every PostgreSQL
 installation: RDS, Aurora, and EC2. This covers access, modification, deletion, and replication, not
