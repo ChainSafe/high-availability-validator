@@ -1,0 +1,24 @@
+- name: Check initial deployment administrator identity
+  ansible.builtin.import_tasks: ../../../ansible/tasks/caller.yml
+  vars:
+    expected_role_arn: "{{ bootstrap_admin_role_arn }}"
+    allow_account_root: true
+
+- name: Require the explicit single-host test inventory
+  ansible.builtin.assert:
+    that:
+      - deployment_kind == 'test-signer'
+      - deployment_name is match('^test-[a-z0-9-]{1,30}$')
+      - groups.get('managed_hosts', []) == ['test-signer']
+      - groups.get('postgres', []) == ['test-signer']
+      - groups.get('signers', []) == ['test-signer']
+      - hostvars['test-signer'].ansible_host is match('^i-[0-9a-f]{8,17}$')
+      - hostvars['test-signer'].data_volume_id is match('^vol-[0-9a-f]{8,17}$')
+      - hostvars['test-signer'].private_ip == '10.77.0.10'
+      - hostvars['test-signer'].availability_zone == 'us-east-2a'
+      - ansible_aws_ssm_bucket_name | length > 0
+    fail_msg: Use the inventory exported by the disposable test-signer Terraform deployment.
+
+- name: Record successful test preflight
+  ansible.builtin.set_fact:
+    test_bootstrap_authorized: true

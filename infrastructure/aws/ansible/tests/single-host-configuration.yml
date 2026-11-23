@@ -1,0 +1,23 @@
+- name: Verify the explicit single-host configuration
+  hosts: postgres
+  connection: local
+  gather_facts: false
+  vars:
+    postgres_single_host_test: true
+  tasks:
+    - name: Render the shared templates
+      ansible.builtin.set_fact:
+        patroni: "{{ lookup('ansible.builtin.template', '../roles/postgres/templates/patroni.yml.j2') | from_yaml }}"
+        etcd: "{{ lookup('ansible.builtin.template', '../roles/postgres/templates/etcd.yml.j2') | from_yaml }}"
+    - name: Require local durability without waiting for an absent standby
+      ansible.builtin.assert:
+        that:
+          - not patroni.bootstrap.dcs.synchronous_mode
+          - not patroni.bootstrap.dcs.synchronous_mode_strict
+          - patroni.bootstrap.dcs.postgresql.parameters.synchronous_commit == 'on'
+          - patroni.bootstrap.dcs.postgresql.parameters.fsync == 'on'
+          - patroni.bootstrap.dcs.postgresql.parameters.full_page_writes == 'on'
+          - patroni.watchdog.mode == 'required'
+          - etcd['initial-cluster'] == 'test-signer=https://10.77.0.10:2380'
+          - etcd['client-transport-security']['client-cert-auth']
+          - patroni.restapi.verify_client == 'required'

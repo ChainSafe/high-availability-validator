@@ -10,6 +10,25 @@ ROOT = Path(__file__).parents[1]
 
 
 class CallerGate(unittest.TestCase):
+    def test_single_host_is_restricted_to_its_own_entry_point(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws = Path(directory) / "aws"
+            aws.write_text("#!/usr/bin/env python3\nimport json\nprint(json.dumps({'Arn':'arn:aws:iam::123456789012:root'}))\n")
+            aws.chmod(0o755)
+            environment = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"])
+            cases = [
+                ("tests/single-host-preflight.yml", [], True),
+                ("tests/single-host-preflight.yml", ["-e", "deployment_kind=production"], False),
+                ("bootstrap.yml", ["--check"], False),
+            ]
+            for playbook, extra, allowed in cases:
+                with self.subTest(playbook=playbook, extra=extra):
+                    result = subprocess.run(
+                        ["ansible-playbook", "-i", "tests/single-host-inventory.yml", playbook, *extra],
+                        cwd=ROOT, env=environment, text=True, capture_output=True,
+                    )
+                    self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
+
     def test_status_playbook_uses_only_pinned_command_calls(self):
         with tempfile.TemporaryDirectory() as directory:
             aws = Path(directory) / "aws"
