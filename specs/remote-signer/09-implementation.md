@@ -6,7 +6,7 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 
 | Package | Role |
 | --- | --- |
-| `@lodestar/clock` | `Clock`, `SystemClock`, `QuorumClock` (08) |
+| `@lodestar/clock` | `Clock`, `SystemClock`, `QuorumClock`, `NtsTimeSource` (08). The application uses `SystemClock` only. |
 | `@lodestar/signer` | `Signer`: keys, slashing protection, signing, stores, history (02, 03). No network server, no secrets handling. |
 | `@chainsafe/remote-signer` | The application: CLI, bundle, platform, API server, metrics, lifecycle (04, 05, 06) |
 
@@ -146,6 +146,7 @@ Everything above the seams (CLI, config, API, `Signer`) is the code that will ru
 - Forwarder and forwarded platform over real `AF_VSOCK` (loopback, Linux 6.10 in Docker): launch config, inbound, outbound proxy, 8 MiB through one stream.
 - Hardening end-to-end tests: hostile clients, damaged store, crashes under load, one signer per directory.
 - Load: 8,000 keys in one process (`specs/performance-optimization.md`).
+- `NtsTimeSource` (08 "NTS adapter"): unit tests against an in-process NTS server; authenticated exchanges with one public operator. Not wired into the application.
 
 Audit findings and their status: [10-audit.md](./10-audit.md).
 
