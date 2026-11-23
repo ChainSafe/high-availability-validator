@@ -28,7 +28,29 @@ export interface NetworkPayload {
   chainConfig: string | Record<string, unknown>;
 }
 
-export type StorePayload = {type: "memory"} | {type: "file"; dir: string};
+/** The PostgreSQL store (03): endpoint and the signer's own database account */
+export interface PostgresStorePayload {
+  type: "postgres";
+  /** DNS name or IP address, as handed to `platform.dial` */
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  password: string;
+  /** Absent: an unencrypted connection, allowed only from a trusted host to a loopback address (06) */
+  tls?: {
+    /** PEM. The only certificate authorities trusted for this connection. */
+    ca: string;
+    /** Name or IP address the server certificate must be valid for. Default: `host`. */
+    serverName?: string;
+  };
+  /** Optionally schema-qualified. Default: `slashing_records`. */
+  slashingTable?: string;
+  /** Optionally schema-qualified. Default: `signing_history`. */
+  historyTable?: string;
+}
+
+export type StorePayload = {type: "memory"} | {type: "file"; dir: string} | PostgresStorePayload;
 
 export interface TlsPayload {
   /** PEM, leaf first, then intermediates */

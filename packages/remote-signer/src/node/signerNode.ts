@@ -1,5 +1,5 @@
 import {createBeaconConfig} from "@lodestar/config";
-import {ISlashingStore, Signer, SystemClock, initSlashingStore} from "@lodestar/signer";
+import {ISlashingStore, Signer, SystemClock} from "@lodestar/signer";
 import {Logger} from "@lodestar/utils";
 import {Authenticator} from "../api/auth.js";
 import {createApiServer} from "../api/server.js";
@@ -12,7 +12,7 @@ import {TeePlatform, isHostTrusted} from "../platform/interface.js";
 import {NonePlatform} from "../platform/none.js";
 import {Served, isLoopback, serve} from "../platform/serve.js";
 import {getVersion} from "../util/version.js";
-import {Stores, createStores} from "./stores.js";
+import {Stores, createStores, describeStore} from "./stores.js";
 
 /** In-flight messages get this long to finish at shutdown (06 Lifecycle) */
 const DRAIN_MS = 5000;
@@ -90,22 +90,26 @@ export class SignerNode {
       genesisValidatorsRoot: config.network.genesisValidatorsRoot,
       genesisTime: network.genesisTime,
       slot: slotNow,
-      store: config.store.type,
-      storeDir: config.store.type === "file" ? config.store.dir : "",
+      ...describeStore(config.store),
       history: launch.history.enabled,
     });
 
-    const stores = createStores(config.store, launch.tee);
+    const stores = await createStores(config.store, {
+      tee: launch.tee,
+      platform,
+      dangerouslyInsecure: launch.dangerouslyInsecure,
+      logger,
+    });
     // Set once the node exists: a takeover can only be acted on by a running node
     let onStoreLost: (reason: string) => void = () => {};
     // One signer per store: refuses to start while another live signer holds it
     await stores.acquire((reason) => onStoreLost(reason));
-    // Creates `meta` on a new store; refuses a store of another network.
-    // On the uninstrumented store: finding `meta` already there is not a compare-and-swap conflict.
+    // `memory` and `file` create `meta` on a new store; `postgres` requires an initialised one.
+    // `Signer.init` then refuses a store of another network.
     let signer: Signer;
     let slashingStore: ISlashingStore;
     try {
-      await initSlashingStore(stores.slashing, network.genesisValidatorsRoot);
+      await stores.init(network.genesisValidatorsRoot);
       slashingStore = instrumentSlashingStore(stores.slashing, metrics);
 
       // 08: a trusted host's clock is trusted. A TEE needs a QuorumClock, which is not built yet.

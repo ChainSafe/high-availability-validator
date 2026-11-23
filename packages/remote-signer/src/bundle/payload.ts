@@ -6,6 +6,7 @@ import {
   BundlePayload,
   KeyPayload,
   NetworkPayload,
+  PostgresStorePayload,
   SignerConfig,
   StorePayload,
   TlsPayload,
@@ -17,6 +18,14 @@ import {
 const ROOT_HEX = /^0x[0-9a-f]{64}$/;
 const SECRET_KEY_HEX = /^0x[0-9a-fA-F]{64}$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
+/** A DNS name or an IP literal: what a forwarder `CONNECT` line can carry (05) */
+const HOST = /^[A-Za-z0-9._:-]{1,253}$/;
+/** PostgreSQL truncates identifiers to 63 bytes */
+const PG_NAME = /^[A-Za-z_][A-Za-z0-9_$-]{0,62}$/;
+/** Printable ASCII: SCRAM's password normalisation (RFC 5802 SASLprep) leaves it unchanged */
+const PG_PASSWORD = /^[\x21-\x7e]{1,1024}$/;
+/** As `@lodestar/signer`'s postgres backends: a plain identifier, optionally schema-qualified */
+const PG_TABLE = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/;
 const PAYLOAD_FIELDS = ["network", "store", "api", "keys", "interchange"];
 
 /** Decode and validate one decrypted payload. Error messages never include values. */
@@ -79,9 +88,70 @@ function validateStore(value: unknown): StorePayload {
         throw new Error("Bundle payload store.dir must be a non-empty string");
       }
       return {type: "file", dir: value.dir};
+    case "postgres":
+      return validatePostgresStore(value);
     default:
       throw new Error(`Bundle payload store.type is not supported: ${value.type}`);
   }
+}
+
+function validatePostgresStore(value: Record<string, unknown>): PostgresStorePayload {
+  assertKnownFields(
+    value,
+    ["type", "host", "port", "database", "user", "password", "tls", "slashingTable", "historyTable"],
+    "store"
+  );
+  const {host, port, database, user, password, tls, slashingTable, historyTable} = value;
+  if (typeof host !== "string" || !HOST.test(host)) {
+    throw new Error("Bundle payload store.host must be a DNS name or an IP address");
+  }
+  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("Bundle payload store.port must be an integer from 1 to 65535");
+  }
+  for (const [name, field] of [
+    ["database", database],
+    ["user", user],
+  ] as const) {
+    if (typeof field !== "string" || !PG_NAME.test(field)) {
+      throw new Error(`Bundle payload store.${name} must be a PostgreSQL name of letters, digits, _ $ -`);
+    }
+  }
+  if (typeof password !== "string" || !PG_PASSWORD.test(password)) {
+    throw new Error("Bundle payload store.password must be 1 to 1024 printable ASCII characters without spaces");
+  }
+  const store: PostgresStorePayload = {
+    type: "postgres",
+    host,
+    port,
+    database: database as string,
+    user: user as string,
+    password,
+  };
+  if (tls !== undefined) {
+    if (!isObject(tls)) throw new Error("Bundle payload store.tls must be an object");
+    assertKnownFields(tls, ["ca", "serverName"], "store.tls");
+    if (typeof tls.ca !== "string" || !tls.ca.includes("-----BEGIN CERTIFICATE-----")) {
+      throw new Error("Bundle payload store.tls.ca must be PEM certificates");
+    }
+    store.tls = {ca: tls.ca};
+    if (tls.serverName !== undefined) {
+      if (typeof tls.serverName !== "string" || !HOST.test(tls.serverName)) {
+        throw new Error("Bundle payload store.tls.serverName must be a DNS name or an IP address");
+      }
+      store.tls.serverName = tls.serverName;
+    }
+  }
+  for (const [name, table] of [
+    ["slashingTable", slashingTable],
+    ["historyTable", historyTable],
+  ] as const) {
+    if (table === undefined) continue;
+    if (typeof table !== "string" || !PG_TABLE.test(table)) {
+      throw new Error(`Bundle payload store.${name} must be a table name, optionally schema-qualified`);
+    }
+    store[name] = table;
+  }
+  return store;
 }
 
 function validateApi(value: unknown): ApiPayload {
