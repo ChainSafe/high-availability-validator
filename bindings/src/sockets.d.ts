@@ -1,7 +1,8 @@
 import type {EventEmitter} from "node:events";
 import type {Socket} from "node:net";
 
-export declare function adoptSocket(fd: number): Socket;
+/** Data streams preserve half-closes by default; listener control sockets opt out. */
+export declare function adoptSocket(fd: number, allowHalfOpen?: boolean): Socket;
 
 export interface ServerEvents {
   connection: [socket: Socket];

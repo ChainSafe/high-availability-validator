@@ -16,6 +16,7 @@ export declare const CID_HOST: number;
  *
  * The returned socket is a unix socket bridged to the vsock connection inside the addon;
  * it behaves as any `net.Socket`, including under `tls.connect({socket})`.
+ * Data sockets use `allowHalfOpen: true`: callers must end or destroy their writable side.
  *
  * Rejects with an `Error` whose message names the failure: `Unsupported`,
  * `ConnectionRefused`, `ConnectionReset`, `TimedOut`, `AddressNotAvailable`,
@@ -26,6 +27,7 @@ export declare function connect(cid: number, port: number): Promise<Socket>;
 /**
  * Listens on `(cid, port)`. Throws with the same failure names as `connect`, plus
  * `AddressInUse`.
+ * Accepted sockets also use `allowHalfOpen: true`.
  */
 export declare function listen(port: number, cid?: number): Server;
 

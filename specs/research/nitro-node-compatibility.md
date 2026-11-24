@@ -25,6 +25,8 @@ a small standard runtime library used for atomic memory operations. The official
 Debian Node image supplies it; when extracting a minimal filesystem, include it
 with Node's other shared libraries. Our guest runtime test checks that packaging.
 Its updates come from the distribution, alongside glibc and the C++ runtime.
+The exported parent-host Node binary needs the host's libraries: install
+`libatomic` and `libstdc++` on Amazon Linux 2023 as well ([setup](../../enclave/README.md)).
 
 **Use the newest patch of a supported LTS line.** For Node, adopt 26 now and test
 the next LTS major before migrating. For Linux, consume all 6.12.y fixes and move
@@ -158,5 +160,6 @@ Nitro gates: real EIF/bootstrap boot, `/dev/nsm` ioctl compatibility, early entr
 attestation verification and non-debug KMS release, TLS through the vsock bridge,
 bidirectional queue saturation/reconnects, resource limits, and image upgrade
 with retained slashing history. QEMU cannot prove those hypervisor-specific facts.
-This work is a kernel/runtime foundation; it does not complete the separate
-forwarder, KMS, clock and EIF-packaging work tracked in the signer specification.
+This work is a kernel/runtime foundation. The forwarder and NTS adapter are built;
+their Nitro qualification, attested KMS integration and complete EIF packaging
+remain tracked in the signer specification.

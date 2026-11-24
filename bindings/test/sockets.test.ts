@@ -45,6 +45,26 @@ describe("sockets", () => {
   }
 
   describe("connect", () => {
+    it("can reply after the peer half-closes an outbound connection", async () => {
+      const {promise: accepted, resolve: accept} = Promise.withResolvers<net.Socket>();
+      await plainServer(accept);
+      const socket = adoptSocket(await native.testing.connectUnix(socketPath));
+      const remote = await accepted;
+      try {
+        const ended = once(socket, "end");
+        socket.resume();
+        remote.end("request");
+        await ended;
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(socket.writable).toBe(true);
+        socket.end("response");
+        expect((await readAll(remote)).toString()).toBe("response");
+      } finally {
+        socket.destroy();
+        remote.destroy();
+      }
+    });
+
     it("returns a socket that carries bytes both ways", async () => {
       await plainServer((remote) => remote.pipe(remote));
       const socket = adoptSocket(await native.testing.connectUnix(socketPath));
@@ -98,6 +118,26 @@ describe("sockets", () => {
       cleanup.push(() => server.close());
       return server;
     }
+
+    it("can reply after the peer half-closes an accepted connection", async () => {
+      const server = listen();
+      const accepted = once(server, "connection") as Promise<[net.Socket]>;
+      const client = net.connect(socketPath);
+      const [socket] = await accepted;
+      try {
+        const ended = once(socket, "end");
+        socket.resume();
+        client.end("request");
+        await ended;
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(socket.writable).toBe(true);
+        socket.end("response");
+        expect((await readAll(client)).toString()).toBe("response");
+      } finally {
+        socket.destroy();
+        client.destroy();
+      }
+    });
 
     it("emits a socket for each accepted connection", async () => {
       const server = listen();

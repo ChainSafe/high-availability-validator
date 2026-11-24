@@ -153,8 +153,8 @@ As 05, unchanged:
 | Parent vsock port (CID 3) | Use |
 | --- | --- |
 | 5000 `CONFIG_PORT` | Signer reads `LaunchConfig` |
-| 5001 `PROXY_PORT` | Signer sends `CONNECT <host> <port>\n`; forwarder dials TCP, replies `OK\n` / `ERR <msg>\n`, then copies bytes |
-| 5002 `LOG_PORT` | Signer writes log lines |
+| 5001 `PROXY_PORT` | Signer sends `CONNECT <host> <port>\n` (TCP) or `UDP <host> <port>\n`; forwarder replies `OK\n` / `ERR <msg>\n`, then copies bytes or framed datagrams |
+| 5002 `LOG_PORT` | Signer writes log lines; forwarder writes `STOP\n` to stop it |
 | 9000 | Reserved: `nitro-cli` boot heartbeat |
 
 | Enclave vsock port | Use |
@@ -162,7 +162,39 @@ As 05, unchanged:
 | API port (default 9000) | Forwarder connects per inbound TCP connection |
 | Metrics port (default 8008) | Same |
 
-Launch, watch and stop: 05 "Forwarder launch". The forwarder must stay alive: it is the enclave's only network path, and if the process holding the enclave exits the enclave ends [A12].
+Launch, watch and stop: 05 "Forwarder launch". The forwarder must stay alive: it is the enclave's only network path.
+
+- `nitro-cli run-enclave` returns at once; a separate process holds the enclave (`ProcessID`: "the process holding the enclave's resources" [A6]). The forwarder's death therefore does not end the enclave through the driver [A12].
+- The signer ends it instead: when its `LOG_PORT` stream closes it exits (05 "Liveness"), and `init` reboots when the command exits [A11].
+- `run-enclave` prints progress lines, then one JSON object with `EnclaveID` [A6]. `describe-enclaves` prints a JSON array with `State` `RUNNING` or `TERMINATING` [A23].
+
+### Images
+
+Built by the repository `Dockerfile`; commands and expected results: [`enclave/README.md`](../../enclave/README.md).
+
+| Target | Content | Use |
+| --- | --- | --- |
+| `enclave` | Signer + native addon, `CMD remote-signer enclave --tee nitro` | `nitro-cli build-enclave --docker-uri` |
+| `enclave-probe` | Same files, `CMD remote-signer enclave-probe --tee nitro` | Hardware probe |
+| `parent` | The same tree and its Node binary, as files | The forwarder on the parent: `docker build --target parent --output type=local,dest=<dir>` |
+
+- `nitro-cli build-enclave` takes the command from the image's `CMD` and uses `ENTRYPOINT` only when there is no `CMD` [A25].
+- The addon is linked against glibc 2.28. Linked against the build image's glibc 2.36 it does not load on Amazon Linux 2023 (glibc 2.34): observed 2026-11-23.
+- **Not reproducible yet**: base image by tag, unpinned build stage packages, stock `nitro-cli` kernel. PCRs of these images are for testing only (TODO 9, 38).
+
+### Hardware probe
+
+`remote-signer enclave-probe`: an enclave image that answers diagnostics instead of signing. It exists because nothing else can start on Nitro until store, clock and key release are built, and because O1, O4, O5, O8 can only be answered on hardware.
+
+| `GET` on the API port | Answers |
+| --- | --- |
+| `/` | Kernel, clock source, entropy source, `/dev/nsm` present, the enclave's wall clock |
+| `/attest?nonce=<hex>&publicKey=<hex>` | The attestation document, base64, unverified |
+| `/tcp?host=&port=[&tls=0]` | `dial` through the forwarder, then a TLS handshake that ends in the enclave; reports the verification result |
+| `/udp?host=&port=` | One plain NTP exchange through the datagram relay; server time minus enclave time. Unauthenticated: a diagnostic, not a time source (08) |
+
+- Plain HTTP, no tokens: it holds no secret. `start --probe` on the parent sends no bundle.
+- Its `CMD` differs from the signer's, so its PCR2 differs: a key policy for the signer image never matches it.
 
 ### Packaging on the parent
 
@@ -294,15 +326,17 @@ Decided (D-a): the forwarder passes them in `LaunchConfig`.
 
 | Step | Where | Detail |
 | --- | --- | --- |
-| 1 | Forwarder (parent) | Reads the instance-role credentials from the metadata service before launch |
+| 1 | Forwarder (parent) | Reads the instance-role credentials from the metadata service before launch: IMDSv2 token from `PUT /latest/api/token`, role name from `GET /latest/meta-data/iam/security-credentials/`, then `…/security-credentials/<role>` → `{Code, AccessKeyId, SecretAccessKey, Token, Expiration}` [A24] |
 | 2 | Forwarder → signer | `LaunchConfig.credentials` (06) over `CONFIG_PORT` |
 | 3 | Signer | Passes them as explicit `credentials` to the KMS and bundle-source clients. No credential provider chain. |
 
 - Precedent: AWS `kmstool`; Lido tee-signer's host agent (`-creds imds`) [A16].
 - Stock AWS credential providers bypass `dial` and are forbidden (network research §2).
 - Safe although untrusted: these credentials are "not secret from the operator; useless without the attestation" (04).
-- No refresh: KMS and the bundle source are used only at boot. Credentials that expire before boot ends → boot fails, the supervisor restarts the forwarder.
-- The enclave has no route to the metadata service; it is not on the forwarder allowlist.
+- No refresh: KMS and the bundle source are used only at boot. The metadata service publishes new credentials "at least five minutes before the expiration of the old credentials" [A24], so what the forwarder reads is valid for at least that long. Boot that outlasts them fails; the supervisor restarts the forwarder.
+- `--nitro.credentials none` launches without them, for an enclave that needs no AWS API. `--probe` never reads them: the probe must start on an instance without a role.
+- Built: the read, the launch config field and its validation, and the hand-over to key release and secret source. No AWS client consumes them yet (TODO 16, 17). The role-name listing is not checked on an instance (O12).
+- The enclave has no route to the metadata service and the signer never asks the forwarder for it.
 - Store credentials never come from here: bundle only (D4). Static keys for now (D-c).
 
 ## Clock and entropy
@@ -365,7 +399,7 @@ Restart: the supervisor restarts the forwarder, which launches a new enclave; it
 | --- | --- |
 | Wrong or modified EIF | PCRs differ → KMS denies → signer exits 1 |
 | Debug mode | PCRs zero → KMS denies |
-| Forwarder dies | Enclave ends [A12] |
+| Forwarder dies | The signer sees `LOG_PORT` close and exits; `init` reboots; the enclave ends |
 | Enclave exits | Forwarder sees it in `describe-enclaves`, exits 1 (05) |
 | Forwarder tampers with traffic | TLS failure; denial of service only |
 | Forwarder sends a different `LaunchConfig` | Different bundle URIs or ports. A bundle only decrypts with a key the caller's policy releases (04). |
@@ -415,6 +449,9 @@ Pending edits; listed in [TODO](./TODO.md).
 | O9 | KMS limits on the attestation document's age and on the RSA key size | Not found in AWS documents; test on hardware |
 | O10 | An own 6.12 kernel boots under the Nitro hypervisor with AWS's microvm config carried forward | Hardware |
 | O11 | Closed locally: AWS's vsock patch port applies to 6.12.119; both target kernels reproduce | Repeat in CI; real transport behavior remains O4/O10 |
+| O12 | `GET …/iam/security-credentials/` returns the role name on its first line | Run on an instance with a role |
+| O13 | Datagram relay, `STOP`, and the signer ending the enclave when its forwarder dies, on hardware | Run the probe (`enclave/README.md`) |
+| O14 | Node 26 / 24 on the stock `nitro-cli` kernel (diagnostic only) | Record the probe's kernel and result; a passing test does not establish supported compatibility |
 
 ## Sources
 
@@ -444,6 +481,9 @@ Fetched 2026-11-18.
 | A19 | Linux `drivers/misc/nsm.c` and `drivers/misc/Kconfig` at v6.12; `nsm.c` present at v6.8, absent at v6.7. Fetched 2026-11-22. |
 | A20 | aws/aws-nitro-enclaves-sdk-bootstrap @ `f718dea60a9d` `kernel/{kernel.nix,nsm.patch,0001-vsock-virtio-Remove-queued_replies-pushback-logic.patch,microvm-kernel-config-*}` |
 | A21 | Linux `net/vmw_vsock/virtio_transport.c` at v6.6, v6.12, v6.18, v7.3. Fetched 2026-11-22. |
+| A24 | AWS EC2, Retrieve security credentials from instance metadata — https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-security-credentials.html; instance metadata categories (`iam/security-credentials/role-name`) — https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-metadata.html. Fetched 2026-11-22. |
+| A23 | AWS, `nitro-cli describe-enclaves`, `nitro-cli terminate-enclave` — https://docs.aws.amazon.com/enclaves/latest/user/cmd-nitro-describe-enclaves.html. Fetched 2026-11-22. |
+| A25 | aws/aws-nitro-enclaves-cli @ `536dca352e13`: `enclave_build/src/docker.rs` (`extract_image`: `CMD` if set, else `ENTRYPOINT`); aws/aws-nitro-enclaves-sdk-bootstrap @ `f718dea`: `init/init.c` (runs `/cmd` with `/env`, `reboot` when it exits). Fetched 2026-11-23. |
 | A22 | kernel.org, Longterm release kernels — https://www.kernel.org/category/releases.html. Fetched 2026-11-22. |
 | A17 | AWS KMS, Default key policy — https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html |
 | A16 | lidofinance/tee-signer @ `5f968db`: `platform-aws/deploy/{README.md,parent-run.sh,signer-runner.service,enclave/Dockerfile,kms-key-policy.json.tmpl}`, `platform-aws/nitro/cms.go`, `scripts/{nitro-eif.sh,kms-policy.sh}` |

@@ -19,7 +19,7 @@ export interface Stores {
  * Boot step 3 (06). `memory` and `file` do no network I/O; a networked backend added here
  * must take its connections from `platform.dial`.
  */
-export function createStores(store: StorePayload, tee: string): Stores {
+export function createStores(store: StorePayload, platform: {name: string; hostTrusted: boolean}): Stores {
   switch (store.type) {
     case "memory":
       return {
@@ -30,7 +30,7 @@ export function createStores(store: StorePayload, tee: string): Stores {
       };
     case "file":
       // 03: the file backend trusts the local clock and file system
-      if (tee !== "none") throw new Error(`Store type file is not available with --tee ${tee}`);
+      if (!platform.hostTrusted) throw new Error(`Store type file is not available with --tee ${platform.name}`);
       {
         const slashing = new FileSlashingStore({dir: path.join(store.dir, "slashing")});
         return {

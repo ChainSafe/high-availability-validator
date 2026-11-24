@@ -1,5 +1,6 @@
 import {randomBytes, scrypt} from "node:crypto";
 import {DATA_KEY_BYTES, NONCE_BYTES, fromBase64, open, seal, toBase64} from "./envelope.js";
+import type {BundleContext} from "./index.js";
 import {KeyReleaseHeader} from "./types.js";
 
 /** Unwraps a bundle's data key (04) */
@@ -121,7 +122,13 @@ function assertPassphraseHeader(header: KeyReleaseHeader): {salt: Uint8Array; lo
  * Pick the release for a bundle header type on a platform (04, "Key release" table).
  * Any combination not listed there refuses to start.
  */
-export function selectKeyRelease(headerType: string, tee: string): KeyRelease {
-  if (headerType === "passphrase" && (tee === "none" || tee === "mock")) return new PassphraseKeyRelease();
+export function selectKeyRelease(
+  headerType: string,
+  tee: string,
+  hostTrusted: boolean,
+  _context: BundleContext = {}
+): KeyRelease {
+  // The passphrase comes from the environment, which in a TEE is the launcher's to set
+  if (headerType === "passphrase" && hostTrusted) return new PassphraseKeyRelease();
   throw new Error(`Bundle key release ${headerType} is not available with --tee ${tee}`);
 }

@@ -38,7 +38,50 @@ Concurrent startup calls share one round. A failed startup rejects and stops pol
 - `monotonicNowMs` and `maxDriftPpm` are required. There is no implicit trusted platform counter or hardware drift assumption. A counter which an adversary can stop or slow without detection cannot support the guarantee, even after startup synchronization. Suspend/migration must preserve qualified elapsed time or invalidate/reconstruct the clock before use.
 - Original sample age and uncertainty are checked on **every read**, so delayed background timers cannot extend validity. Counter rollback, invalid/throwing counter reads and disjoint successive quorums latch refusal. Continuity evidence survives failed refreshes. No stored sample survives reconstruction.
 
-The package includes no production NTS network adapter or certificate-bootstrap mechanism. Use a mature authenticated implementation inside the trusted boundary. Source connection setup, authentication, operator independence, leap policy and platform qualification remain required application work; see [the sourced research](../../specs/remote-signer/08-clock.md).
+Operator independence, leap policy, certificate bootstrap and platform qualification remain required application work; see [the sourced research](../../specs/remote-signer/08-clock.md).
+
+## NTS time source
+
+`NtsTimeSource` is a `TimeSource` for one operator over NTS ([RFC 8915](https://www.rfc-editor.org/rfc/rfc8915.html)). It runs in the application's process: no helper, no second clock.
+
+```ts
+import {NodeNtsTransport, NtsTimeSource, QuorumClock} from "@lodestar/clock";
+
+const transport = new NodeNtsTransport(); // Trusted host. A TEE passes its own NtsTransport.
+const sources = operators.map(
+  ({operatorId, host, allowedNtpServers}) =>
+    new NtsTimeSource({operatorId, host, allowedNtpServers, transport, monotonicNowMs, maxDriftPpm})
+);
+await Promise.all(sources.map((source) => source.establish())); // NTS-KE: seconds, before the clock
+const clock = new QuorumClock({sources, monotonicNowMs, maxDriftPpm});
+await clock.start();
+// ... later: await clock.close(); for (const source of sources) source.close();
+```
+
+| Step          | What happens                                                                                                                                                                          | Reference          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `establish()` | TLS 1.3, ALPN `ntske/1`, one request, one response; C2S and S2C keys from the TLS exporter; up to eight cookies                                                                       | RFC 8915 3, 4, 5.1 |
+| `sample()`    | One NTPv4 request with a fresh unique identifier, a random transmit timestamp, one unused cookie and an AEAD tag; the first reply that echoes both and is authentic under the S2C key | RFC 8915 5.3–5.7   |
+| Interval      | `[T3 - e, T3 + e + round trip / (1 - rho)]`, with `e = root delay / 2 + root dispersion + precision + additionalServerErrorMs`                                                        | 08; RFC 5905 4     |
+
+| Rule              | Behavior                                                                                                                                                                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Transport         | Injected (`NtsTransport`: `dial`, `dialDatagram`), never trusted. It may drop, delay, replay and forge; none of that produces a sample. Delay widens the interval on the late side only                                                                                  |
+| Order of checks   | Unique identifier, then AEAD, then header. An unauthenticated datagram never fails an exchange: the authentic reply may still arrive                                                                                                                                     |
+| Unusable replies  | Leap indicator 3, stratum 0 or above 15, zero timestamp, error bound above `maxServerErrorMs`, time outside the validity period of the NTS-KE certificate                                                                                                                |
+| Cookies           | Sent once. Lost replies are made up with placeholders. No cookies left: `sample()` fails at once and NTS-KE runs in the background                                                                                                                                       |
+| NTS-KE retries    | `min(10 * 1.5^(n-1), 432000)` seconds, reset only by an authentic NTP reply (RFC 8915 4.2)                                                                                                                                                                               |
+| Negotiated server | Refused unless listed in `allowedNtpServers` (`host:port`, or `*:port` for any server the operator names). Default: the NTS-KE host, port 123                                                                                                                            |
+| Poll interval     | `minPollIntervalMs` (default 16 s) after an answered request; inside it, `sample()` returns the same sample with its original instant. An unanswered request is repeated after 2 s, 4 s, ... and also falls back to that sample. `QuorumClock` applies its own age limit |
+| Kiss codes        | `RATE` doubles the poll interval. `DENY` and `RSTR` stop the source until it is reconstructed. `NTSN`: one more poll, then a new key exchange. An unauthenticated kiss code counts only when no authentic reply arrives for the same request                             |
+| Certificates      | Always verified, against `tls.ca` or the Node.js root store, and against the system time. There is no option to skip it                                                                                                                                                  |
+| Cancellation      | The abort signal and `close()` close the socket of the exchange and clear its timer                                                                                                                                                                                      |
+
+**Cryptography.** The only AEAD is AEAD_AES_SIV_CMAC_256 (RFC 5297), which RFC 8915 makes mandatory for servers. No cipher is implemented in this package: both directions call OpenSSL's `aes-128-siv` through `node:crypto`. The constructor runs RFC 5297 Appendix A.2 once and refuses to work if this runtime's OpenSSL does not reproduce it. The tests compare OpenSSL with an independent S2V/CMAC written on single AES blocks, itself checked against Appendix A.1 and A.2.
+
+**Not solved here.** The first certificate check depends on a system time that a TEE's host may have set (RFC 8915 8.5); requiring server time inside the certificate's validity period limits what an expired, stolen key can assert, and does not replace a bootstrap time. A leap-second announcement is reported in `status()` and not acted on. Which operators, which poll intervals and which `additionalServerErrorMs` (for operators that smear leap seconds) are deployment decisions.
+
+`node test/scripts/ntsLiveProbe.mjs` (after `pnpm build`) runs the adapter against public operators and prints what it measured.
 
 ## Defaults and operational behavior
 

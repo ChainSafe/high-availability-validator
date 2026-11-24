@@ -23,6 +23,10 @@ const startDefaults = {
   history: true,
   "history.retention": 0,
   "dangerously-insecure": false,
+  "nitro.cid": 16,
+  "nitro.memory": 2048,
+  "nitro.cpus": 2,
+  "nitro.credentials": "imds",
 } satisfies StartArgs;
 
 describe("cli", () => {
@@ -193,7 +197,8 @@ describe("cli", () => {
         'CONFIG_NAME: devnet\nALTAIR_FORK_EPOCH: 0\nBELLATRIX_FORK_EPOCH: "0"\nSLOT_DURATION_MS: 6000\n'
       );
       const handler = start.handler as NonNullable<typeof start.handler>;
-      node = await handler({
+      // --tee none: the handler runs the signer in this process
+      node = (await handler({
         ...startDefaults,
         importKeystores: [keystores],
         importKeystoresPassword: password,
@@ -201,7 +206,7 @@ describe("cli", () => {
         paramsFile: params,
         genesisValidatorsRoot: GVR_HEX,
         genesisTime: GENESIS_TIME,
-      });
+      })) as SignerNode;
       const res = await request(`http://127.0.0.1:${node.apiPort}/api/v1/eth2/publicKeys`);
       expect(res.json).toEqual([pubkey]);
       expect(fs.existsSync(path.join(dir, "devnet-data", "slashing"))).toBe(true);
@@ -314,6 +319,31 @@ describe("cli", () => {
       expect(JSON.parse(fs.readFileSync(out, "utf8")).version).toBe(1);
       // An overwritten file must not keep looser permissions
       expect(fs.statSync(out).mode & 0o777).toBe(0o600);
+    });
+
+    it("puts the time sources of --clock.sources in the bundle", async () => {
+      const out = path.join(dir, "clock.json");
+      const sourcesFile = path.join(dir, "sources.json");
+      const sources = ["a", "b", "c", "d"].map((operator) => ({operator, host: `nts.${operator}.example`}));
+      fs.writeFileSync(sourcesFile, JSON.stringify(sources));
+      const argv = ["bundle", "create", "--out", out, "--network", "hoodi", "--store.type", "memory"];
+      await run([
+        ...argv,
+        "--importKeystores",
+        keystores,
+        "--importKeystoresPassword",
+        password,
+        "--clock.sources",
+        sourcesFile,
+      ]);
+      const config = await signerConfigFromArgs({...startDefaults, bundle: [`file://${out}`]});
+      expect(config.clock).toEqual({sources});
+
+      fs.writeFileSync(sourcesFile, JSON.stringify(sources.slice(1)));
+      await expect(run([...argv, "--force", "--clock.sources", sourcesFile])).rejects.toThrow("4 to 16 time sources");
+      await expect(run([...argv, "--force", "--clock.sources", path.join(dir, "absent.json")])).rejects.toThrow(
+        "--clock.sources is not a readable JSON file"
+      );
     });
 
     it("refuses an empty bundle and unknown flags", async () => {

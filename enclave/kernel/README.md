@@ -151,17 +151,24 @@ f6b8610c4de476e87f1729068d49e858b3fa6a96f5125bf44a9244bf62b9ca73  aarch64/Image
 These are local evidence, not Nitro qualification or a promise of identical
 output from a different build-host architecture.
 
-Signer validation on Linux arm64, with **each** pinned Node version: TypeScript
-build/type checks, **784 unit tests** (one existing skip), **40 end-to-end tests**,
-and **18 native-binding tests** (three vsock-device tests skipped). Zig 0.16.0
+Signer validation on Linux arm64 after integrating `main`, with **each** pinned
+Node version: TypeScript build/type checks, **1,119 unit tests** (four skips),
+**55 end-to-end tests**, and **20 native-binding tests** (four vsock-device tests
+skipped). Zig 0.16.0
 vsock/NSM suites, addon build and Zig formatting passed; native-wrapper lint passed
 on the macOS host. These addon/signer tests use Docker's kernel, separately from
 the QEMU guest probes. No real NSM or vsock device was available.
 
+The plain production signer image builds and runs its CLI. The glibc-2.28-targeted
+addon also builds and loads on Node 26. Native checks used the pinned Zig
+dependencies already cached locally: a fresh `nitro` image build failed fetching
+them with `TlsInitializationFailed`, including an unrestricted retry. Repeat that
+clean image build in CI/on the parent; it is not recorded as passed here.
+
 The root `Dockerfile` defaults to Node 26; `--build-arg NODE_IMAGE=...` selects
 the pinned Node 24 fallback. Its `test` target builds/types-checks the packages
 and runs unit/end-to-end tests as the unprivileged `node` user, with OpenSSL for
-the TLS fixtures:
+TLS fixtures and `procps` for child-process lifecycle checks:
 
 ```bash
 docker build --target test -t signer-test .

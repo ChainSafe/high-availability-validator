@@ -518,7 +518,7 @@ Pending edits. This document changes no other file.
 | 04 Key release table | "later: GCP Cloud KMS via Confidential Space" | `gcp-kms`: header fields, STS exchange, plaintext returned to a bearer token |
 | 04 | "Cloud API credentials … from the instance metadata service through `platform.dial`" | GCP: launcher socket → STS. Metadata server not used. |
 | 04 Secret sources | `file://`, `s3://`, `awssm://` | Add `gs://`, `gcpsm://` |
-| 06 `--tee` | `none` \| `mock` \| `nitro` | Add `gcp-cs`; flags replaced by one env variable; ports fixed by `EXPOSE` |
+| 06 `--tee` | `none` \| `nitro` | Add `gcp-cs`; flags replaced by one env variable; ports fixed by `EXPOSE` |
 | Image research §2 labels | `log_redirect`, `monitoring_memory_allow`: "Leave default" | `always`, `never` |
 | Image research §2 condition | No `hwmodel`, digest or service-account test in the condition | Add them |
 | Image research O4 | TDX binding unverified | Answered: RTMR[3] + TDX quote on TDX; vTPM only on SEV [G10] |

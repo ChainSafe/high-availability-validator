@@ -98,10 +98,32 @@ describe("bundle", () => {
       return loadBundles({
         uris: Object.keys(files),
         tee,
+        hostTrusted: tee === "none",
         secretSource: () => ({fetch: async (uri) => files[uri]}),
         keyRelease: () => release,
       });
     }
+
+    it("hands the platform and the launch credentials to the source and the release", async () => {
+      const context = {credentials: {accessKeyId: "a", secretAccessKey: "b", sessionToken: "c"}};
+      const seen: unknown[] = [];
+      const bundle = await makeBundle(payload);
+      await loadBundles({
+        uris: ["a"],
+        tee: "none",
+        hostTrusted: true,
+        context,
+        secretSource: (_uri, given) => {
+          seen.push(given);
+          return {fetch: async () => bundle};
+        },
+        keyRelease: (_type, _tee, given) => {
+          seen.push(given);
+          return release;
+        },
+      });
+      expect(seen).toEqual([context, context]);
+    });
 
     it("merges keys across bundles and takes other fields from wherever they appear", async () => {
       const config = await load({
@@ -133,10 +155,15 @@ describe("bundle", () => {
       );
     });
 
-    it("refuses a key release that the platform does not allow", async () => {
+    it("refuses a passphrase where the host is not trusted", async () => {
       const files = {a: await makeBundle(payload)};
       await expect(
-        loadBundles({uris: ["a"], tee: "nitro", secretSource: () => ({fetch: async () => files.a})})
+        loadBundles({
+          uris: ["a"],
+          tee: "nitro",
+          hostTrusted: false,
+          secretSource: () => ({fetch: async () => files.a}),
+        })
       ).rejects.toThrow("not available with --tee nitro");
     });
   });

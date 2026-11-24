@@ -1,0 +1,701 @@
+{
+  "note": "Three consecutive runs of packages/clock/test/scripts/ntsLiveProbe.mjs from one macOS host. One network path; the host clock is not a reference.",
+  "runs": [
+    {
+      "startedAt": "2026-11-23T17:21:37.813Z",
+      "node": "v24.22.1",
+      "openssl": "3.5.9",
+      "platform": "darwin/arm64",
+      "addressFamily": 4,
+      "assumedDriftPpm": 500,
+      "results": [
+        {
+          "operatorId": "ptb",
+          "host": "ptbtime1.ptb.de",
+          "keyExchange": null,
+          "samples": [],
+          "error": "NTS-KE response ended before End of Message"
+        },
+        {
+          "operatorId": "bev",
+          "host": "bevtime1.metrologie.at",
+          "keyExchange": {
+            "durationMs": 5185,
+            "ntpServer": "bevtime1.metrologie.at:123",
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-02-16T09:29:19.000Z"
+          },
+          "samples": [],
+          "error": "bev: NTS-KE response ended before End of Message"
+        },
+        {
+          "operatorId": "netnod",
+          "host": "nts.netnod.se",
+          "keyExchange": {
+            "durationMs": 8697,
+            "ntpServer": "194.58.203.196:4123",
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-27T17:10:10.000Z",
+            "ntpServerOfSecondRun": "194.58.203.196:4123"
+          },
+          "samples": [
+            {
+              "ok": true,
+              "roundTripMs": 285.9,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "radiusMs": 143.5,
+              "hostClockOffsetMs": -1857
+            },
+            {
+              "ok": true,
+              "roundTripMs": 283.6,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "radiusMs": 142.5,
+              "hostClockOffsetMs": -1865
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "netnod",
+            "state": "associated",
+            "ntpServer": "194.58.203.196:4123",
+            "unusedCookies": 8,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 0,
+            "lastSampleAgeMs": 1.2155410000013944,
+            "leapSecondAnnounced": false,
+            "lastError": null
+          }
+        },
+        {
+          "operatorId": "cloudflare",
+          "host": "time.cloudflare.com",
+          "keyExchange": null,
+          "samples": [],
+          "error": "NTS-KE response ended before End of Message"
+        },
+        {
+          "operatorId": "nic.br",
+          "host": "a.st1.ntp.br",
+          "keyExchange": null,
+          "samples": [],
+          "error": "NTS-KE response ended before End of Message"
+        },
+        {
+          "operatorId": "meta",
+          "host": "nts.meta.com",
+          "keyExchange": {
+            "durationMs": 3754,
+            "ntpServer": "time.meta.com:123",
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2026-11-30T23:59:59.000Z",
+            "ntpServerOfSecondRun": "time.meta.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "meta: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "meta: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "meta",
+            "state": "associated",
+            "ntpServer": "time.meta.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        }
+      ],
+      "quorum": {
+        "ok": false,
+        "error": "Require 3 agreeing operators, an honest majority, and minSources <= source count <= 16",
+        "established": [
+          {
+            "operatorId": "bev",
+            "ok": true
+          },
+          {
+            "operatorId": "netnod",
+            "ok": true
+          },
+          {
+            "operatorId": "meta",
+            "ok": true
+          }
+        ],
+        "sources": [
+          {
+            "operatorId": "bev",
+            "lastError": null
+          },
+          {
+            "operatorId": "netnod",
+            "lastError": null
+          },
+          {
+            "operatorId": "meta",
+            "lastError": null
+          }
+        ]
+      }
+    },
+    {
+      "startedAt": "2026-11-23T17:23:33.688Z",
+      "node": "v24.22.1",
+      "openssl": "3.5.9",
+      "platform": "darwin/arm64",
+      "addressFamily": 4,
+      "assumedDriftPpm": 500,
+      "results": [
+        {
+          "operatorId": "ptb",
+          "host": "ptbtime1.ptb.de",
+          "keyExchange": {
+            "durationMs": 726,
+            "ntpServer": "ptbtime1.ptb.de:123",
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-02-13T04:06:28.000Z",
+            "ntpServerOfSecondRun": "ptbtime1.ptb.de:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "ptb: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "ptb: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "ptb",
+            "state": "associated",
+            "ntpServer": "ptbtime1.ptb.de:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        },
+        {
+          "operatorId": "bev",
+          "host": "bevtime1.metrologie.at",
+          "keyExchange": {
+            "durationMs": 733,
+            "ntpServer": "bevtime1.metrologie.at:123",
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-02-16T09:29:19.000Z",
+            "ntpServerOfSecondRun": "bevtime1.metrologie.at:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "bev: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "bev: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "bev",
+            "state": "associated",
+            "ntpServer": "bevtime1.metrologie.at:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        },
+        {
+          "operatorId": "netnod",
+          "host": "nts.netnod.se",
+          "keyExchange": {
+            "durationMs": 1168,
+            "ntpServer": "194.58.206.196:4123",
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-27T17:10:10.000Z",
+            "ntpServerOfSecondRun": "194.58.206.196:4123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "netnod: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "netnod: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "netnod",
+            "state": "associated",
+            "ntpServer": "194.58.206.196:4123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        },
+        {
+          "operatorId": "cloudflare",
+          "host": "time.cloudflare.com",
+          "keyExchange": {
+            "durationMs": 402,
+            "ntpServer": "time.cloudflare.com:123",
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-02-17T21:30:57.000Z",
+            "ntpServerOfSecondRun": "time.cloudflare.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "cloudflare: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "cloudflare: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "cloudflare",
+            "state": "associated",
+            "ntpServer": "time.cloudflare.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        },
+        {
+          "operatorId": "nic.br",
+          "host": "a.st1.ntp.br",
+          "keyExchange": {
+            "durationMs": 780,
+            "ntpServer": "a.st1.ntp.br:123",
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-30T20:02:24.000Z",
+            "ntpServerOfSecondRun": "a.st1.ntp.br:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "nic.br: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "nic.br: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "nic.br",
+            "state": "associated",
+            "ntpServer": "a.st1.ntp.br:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        },
+        {
+          "operatorId": "meta",
+          "host": "nts.meta.com",
+          "keyExchange": {
+            "durationMs": 251,
+            "ntpServer": "time.meta.com:123",
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2026-11-30T23:59:59.000Z",
+            "ntpServerOfSecondRun": "time.meta.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "meta: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "meta: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "meta",
+            "state": "associated",
+            "ntpServer": "time.meta.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        }
+      ],
+      "quorum": {
+        "ok": false,
+        "error": "Insufficient independent time sources",
+        "established": [
+          {
+            "operatorId": "ptb",
+            "ok": true
+          },
+          {
+            "operatorId": "bev",
+            "ok": true
+          },
+          {
+            "operatorId": "netnod",
+            "ok": true
+          },
+          {
+            "operatorId": "cloudflare",
+            "ok": true
+          },
+          {
+            "operatorId": "nic.br",
+            "ok": true
+          },
+          {
+            "operatorId": "meta",
+            "ok": true
+          }
+        ],
+        "sources": [
+          {
+            "operatorId": "ptb",
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          {
+            "operatorId": "bev",
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          {
+            "operatorId": "netnod",
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          {
+            "operatorId": "cloudflare",
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          {
+            "operatorId": "nic.br",
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          {
+            "operatorId": "meta",
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        ]
+      }
+    },
+    {
+      "startedAt": "2026-11-23T17:25:07.579Z",
+      "node": "v24.22.1",
+      "openssl": "3.5.9",
+      "platform": "darwin/arm64",
+      "addressFamily": 4,
+      "assumedDriftPpm": 500,
+      "results": [
+        {
+          "operatorId": "ptb",
+          "host": "ptbtime1.ptb.de",
+          "keyExchange": {
+            "durationMs": 819,
+            "ntpServer": "ptbtime1.ptb.de:123",
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-02-13T04:06:28.000Z",
+            "ntpServerOfSecondRun": "ptbtime1.ptb.de:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "ptb: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "ptb: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "ptb",
+            "state": "associated",
+            "ntpServer": "ptbtime1.ptb.de:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        },
+        {
+          "operatorId": "bev",
+          "host": "bevtime1.metrologie.at",
+          "keyExchange": {
+            "durationMs": 867,
+            "ntpServer": "bevtime1.metrologie.at:123",
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-02-16T09:29:19.000Z",
+            "ntpServerOfSecondRun": "bevtime1.metrologie.at:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "bev: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "bev: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "bev",
+            "state": "associated",
+            "ntpServer": "bevtime1.metrologie.at:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        },
+        {
+          "operatorId": "netnod",
+          "host": "nts.netnod.se",
+          "keyExchange": {
+            "durationMs": 1200,
+            "ntpServer": "194.58.205.196:4123",
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-27T17:10:10.000Z",
+            "ntpServerOfSecondRun": "194.58.205.196:4123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "netnod: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": true,
+              "roundTripMs": 242.7,
+              "requestBytes": 332,
+              "replyBytes": 332,
+              "radiusMs": 122,
+              "hostClockOffsetMs": -1895
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "netnod",
+            "state": "associated",
+            "ntpServer": "194.58.205.196:4123",
+            "unusedCookies": 8,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 0,
+            "lastSampleAgeMs": 0.5322500000002037,
+            "leapSecondAnnounced": false,
+            "lastError": null
+          }
+        },
+        {
+          "operatorId": "cloudflare",
+          "host": "time.cloudflare.com",
+          "keyExchange": {
+            "durationMs": 469,
+            "ntpServer": "time.cloudflare.com:123",
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-02-17T21:30:57.000Z",
+            "ntpServerOfSecondRun": "time.cloudflare.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "cloudflare: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "cloudflare: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "cloudflare",
+            "state": "associated",
+            "ntpServer": "time.cloudflare.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        },
+        {
+          "operatorId": "nic.br",
+          "host": "a.st1.ntp.br",
+          "keyExchange": {
+            "durationMs": 878,
+            "ntpServer": "a.st1.ntp.br:123",
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-30T20:02:24.000Z",
+            "ntpServerOfSecondRun": "a.st1.ntp.br:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "nic.br: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "nic.br: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "nic.br",
+            "state": "associated",
+            "ntpServer": "a.st1.ntp.br:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        },
+        {
+          "operatorId": "meta",
+          "host": "nts.meta.com",
+          "keyExchange": {
+            "durationMs": 398,
+            "ntpServer": "time.meta.com:123",
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2026-11-30T23:59:59.000Z",
+            "ntpServerOfSecondRun": "time.meta.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "error": "meta: No authentic NTS reply before the deadline"
+            },
+            {
+              "ok": false,
+              "error": "meta: No authentic NTS reply before the deadline"
+            }
+          ],
+          "error": null,
+          "status": {
+            "operatorId": "meta",
+            "state": "associated",
+            "ntpServer": "time.meta.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "unansweredRequests": 2,
+            "lastSampleAgeMs": null,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        }
+      ],
+      "quorum": {
+        "ok": false,
+        "error": "Insufficient independent time sources",
+        "established": [
+          {
+            "operatorId": "ptb",
+            "ok": true
+          },
+          {
+            "operatorId": "bev",
+            "ok": true
+          },
+          {
+            "operatorId": "netnod",
+            "ok": true
+          },
+          {
+            "operatorId": "cloudflare",
+            "ok": true
+          },
+          {
+            "operatorId": "nic.br",
+            "ok": true
+          },
+          {
+            "operatorId": "meta",
+            "ok": true
+          }
+        ],
+        "sources": [
+          {
+            "operatorId": "ptb",
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          {
+            "operatorId": "bev",
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          {
+            "operatorId": "netnod",
+            "lastError": null
+          },
+          {
+            "operatorId": "cloudflare",
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          {
+            "operatorId": "nic.br",
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          {
+            "operatorId": "meta",
+            "lastError": "No authentic NTS reply before the deadline"
+          }
+        ]
+      }
+    }
+  ]
+}

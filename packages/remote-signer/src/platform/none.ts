@@ -1,10 +1,12 @@
 import net from "node:net";
 import type {Duplex} from "node:stream";
-import {AttestOptions, Evidence, Listener, TeePlatform} from "./interface.js";
+import {dialUdp} from "../forwarder/datagram.js";
+import {AttestOptions, DatagramSocket, Evidence, Listener, TeePlatform} from "./interface.js";
 
 /** `--tee none`: a plain process on a trusted host. Streams are TCP sockets. */
 export class NonePlatform implements TeePlatform {
   readonly name = "none";
+  readonly hostTrusted = true;
 
   async listen(port: number, host: string): Promise<Listener> {
     const queue = new ConnectionQueue();
@@ -42,6 +44,10 @@ export class NonePlatform implements TeePlatform {
         resolve(socket);
       });
     });
+  }
+
+  dialDatagram(host: string, port: number): Promise<DatagramSocket> {
+    return dialUdp(host, port);
   }
 
   async attest(_opts: AttestOptions): Promise<Evidence> {

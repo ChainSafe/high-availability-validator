@@ -6,9 +6,9 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 
 | Command | Purpose |
 | --- | --- |
-| `remote-signer start` | Run the signer. With `--tee nitro` / `mock`: run the forwarder, which launches the signer (05). |
-| `remote-signer enclave` | Hidden. Entrypoint inside a forwarder-launched TEE (05). |
-| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--api.generateTokens`, `--out`, `--force`. A bundle holds only the fields its flags describe. |
+| `remote-signer start` | Run the signer. With `--tee nitro`: run the forwarder, which launches the signer (05). |
+| `remote-signer enclave` | Hidden. Entrypoint inside a forwarder-launched TEE (05). `--tee nitro`. Takes nothing else: everything arrives as `LaunchConfig`. |
+| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--clock.sources <file>` (JSON array of time sources, 04), `--api.generateTokens`, `--out`, `--force`. A bundle holds only the fields its flags describe. |
 | `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
 | `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
@@ -21,7 +21,7 @@ All flags are untrusted (`LaunchConfig`). Security-relevant settings, including 
 interface LaunchConfig {
   tee: string;
   bundleUris: string[];
-  /** Nitro: bundle bytes for file:// URIs, read by the forwarder (05) */
+  /** Bundle bytes for file:// URIs and plain paths, read by the forwarder (05). Base64 on the wire. */
   files: {uri: string; bytes: Uint8Array}[];
   /**
    * Nitro: instance-role credentials, read by the forwarder from the metadata service (05a).
@@ -37,10 +37,10 @@ interface LaunchConfig {
 
 | Flag | Default | Notes |
 | --- | --- | --- |
-| `--tee` | `none` | `none` \| `mock` \| `nitro` |
+| `--tee` | `none` | `none` \| `nitro` |
 | `--bundle` | required unless plaintext mode | URI, repeatable |
 | `--host` | `127.0.0.1` | API bind address |
-| `--port` | `9000` | API port |
+| `--port` | `9000` | API port. With `--tee nitro`: explicit, not `0`, and different from the metrics port. |
 | `--metrics`, `--metrics.port`, `--metrics.address` | `false`, `8008`, `127.0.0.1` | Prometheus, plain HTTP |
 | `--logLevel` | `info` | |
 | `--history` | `true` | Write the signing history log (03c) |
@@ -66,7 +66,9 @@ No bundle: keys and settings from flags and files, as for a lodestar validator. 
 
 The flags are read into the same payload object a bundle decrypts to (04); boot continues at step 3. Other store backends need a bundle.
 
-Forwarder only (not passed to the signer):
+The signer validates `LaunchConfig` as hostile input: unknown fields, wrong types and out-of-range values refuse to start. `tee` must equal the platform the signer was started as.
+
+Forwarder only (not passed to the signer). `--probe` and `--nitro.eif` are refused with `--tee none`, and `--nitro.eif` with `--tee mock`:
 
 | Flag | Default | Notes |
 | --- | --- | --- |
@@ -74,7 +76,8 @@ Forwarder only (not passed to the signer):
 | `--nitro.cid` | `16` | Enclave CID |
 | `--nitro.memory` | `2048` | MiB |
 | `--nitro.cpus` | `2` | |
-| `--forward.allow` | bundle URI hosts, KMS endpoint | Extra outbound `host:port`, repeatable. Store endpoint must be listed (it is inside the bundle). NTS servers: TODO 39. |
+| `--nitro.credentials` | `imds` | `imds`: read the instance-role credentials and send them in `LaunchConfig` (05a). `none`: send none. |
+| `--probe` | off | The EIF is the hardware probe (05a), not a signer: no `--bundle`. With `mock`: runs the probe as the child process. |
 
 ## `bundle tls` options
 
@@ -99,7 +102,7 @@ The remote signer is the application around `Signer` (02). `start` handler:
 1. Create the `TeePlatform` from `--tee` (05).
 2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04). Plaintext mode: build the payload from flags and files instead.
 3. Build `ISlashingStore` and `IHistoryStore` from bundle `store`, on `platform.dial`. Connect.
-4. Create the `Clock` (08): `--tee none` → `SystemClock` (trusted host, no time I/O). Any TEE → `QuorumClock`; `await clock.start()`.
+4. Create the `Clock` (08). Trusted host and no bundle `clock` → `SystemClock` (no time I/O). Any TEE, or a bundle `clock` → `QuorumClock` on one `NtsTimeSource` per operator, through `platform.dial` and `platform.dialDatagram`: key exchange with every source, then up to 5 rounds 2 s apart. No quorum → exit 1, with the reason per operator.
 5. `await Signer.init({network, store, history, clock, ...})` with values from the bundle. Verifies the store and the clock.
 6. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
 7. If the bundle has `interchange`: `new SlashingInterchange({store, genesisValidatorsRoot}).import(...)` (03, Q3).
@@ -132,7 +135,7 @@ stateDiagram-v2
 - API port opens only in `Ready`.
 - No in-process restart. Process supervisor (systemd, k8s) restarts the signer, or the forwarder on Nitro.
 - `Stopping`: stop accepting, drain in-flight ≤ 5 s, `signer.close()`, close stores.
-- Forwarder: exits when the signer exits, with the same success / failure (05).
+- Forwarder: exits when the signer exits, with the same success / failure (05). A signal while it is still launching the signer ends the launch at once, exit 1.
 
 ## Web3Signer API
 

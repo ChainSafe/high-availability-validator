@@ -4,6 +4,7 @@ import {canonicalJson, validatePayload} from "../../../src/bundle/payload.js";
 const ROOT = `0x${"11".repeat(32)}`;
 const PEM_CERT = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n";
 const PEM_KEY = "-----BEGIN PRIVATE KEY-----\nAA==\n-----END PRIVATE KEY-----\n";
+const SOURCES = ["a", "b", "c", "d"].map((operator) => ({operator, host: `nts.${operator}.example`}));
 
 describe("validatePayload", () => {
   it("accepts a full payload", () => {
@@ -11,6 +12,12 @@ describe("validatePayload", () => {
       network: {genesisValidatorsRoot: ROOT, genesisTime: 1606824023, chainConfig: "mainnet"},
       store: {type: "file", dir: "/data"},
       api: {tls: {cert: PEM_CERT, key: PEM_KEY}, auth: {signing: ["ab".repeat(32)], admin: []}},
+      clock: {
+        sources: [
+          {operator: "a", host: "nts.a.example", port: 4461, ntpServers: ["ntp.a.example:123", "*:4123"], ca: PEM_CERT},
+          ...SOURCES.slice(1),
+        ],
+      },
       keys: [
         {scheme: "bls12381", secretKey: `0x${"01".repeat(32)}`},
         {scheme: "bls12381", keystore: {version: 4}, password: "p"},
@@ -53,6 +60,23 @@ describe("validatePayload", () => {
     ["encrypted TLS key", {api: {tls: {cert: PEM_CERT, key: "-----BEGIN ENCRYPTED PRIVATE KEY-----"}}}, "api.tls.key"],
     ["token instead of hash", {api: {auth: {signing: ["secret-token"]}}}, "api.auth.signing"],
     ["unknown role", {api: {auth: {root: []}}}, "unknown field: root"],
+    ["too few time sources", {clock: {sources: SOURCES.slice(1)}}, "clock.sources must be 4 to 16"],
+    [
+      "an operator twice",
+      {clock: {sources: [...SOURCES.slice(1), {operator: "B", host: "x.example"}]}},
+      "more than once",
+    ],
+    ["time source without host", {clock: {sources: [...SOURCES.slice(1), {operator: "e"}]}}, "clock.sources[3].host"],
+    [
+      "NTP server without port",
+      {clock: {sources: [...SOURCES.slice(1), {operator: "e", host: "e.example", ntpServers: ["e.example"]}]}},
+      "clock.sources[3].ntpServers",
+    ],
+    [
+      "unknown time source field",
+      {clock: {sources: [...SOURCES.slice(1), {operator: "e", host: "e.example", insecure: true}]}},
+      "unknown field: insecure",
+    ],
     ["short secret key", {keys: [{scheme: "bls12381", secretKey: "0x01"}]}, "keys[0].secretKey"],
     ["unknown scheme", {keys: [{scheme: "ed25519", secretKey: "0x01"}]}, "keys[0].scheme"],
     ["keystore without password", {keys: [{scheme: "bls12381", keystore: {}}]}, "keys[0].password"],

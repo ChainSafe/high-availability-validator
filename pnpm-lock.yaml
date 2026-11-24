@@ -78,6 +78,9 @@ importers:
       '@chainsafe/blst':
         specifier: ^2.2.0
         version: 2.2.0
+      '@lodestar/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@lodestar/config':
         specifier: 'catalog:'
         version: 1.51.0
@@ -115,6 +118,10 @@ importers:
       '@types/yargs':
         specifier: ^17.0.35
         version: 17.0.35
+    optionalDependencies:
+      '@lodestar/native-nitro':
+        specifier: workspace:^
+        version: link:../../bindings
 
   packages/signer:
     dependencies:

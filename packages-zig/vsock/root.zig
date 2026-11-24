@@ -42,7 +42,9 @@ pub fn connect(allocator: std.mem.Allocator, cid: u32, port: u32) Error!fd_t {
 /// `control_message_size` message. The reader must duplicate it before acknowledging
 /// with one byte (1), and adopt only the duplicate. The listener retains the offered
 /// descriptor until acknowledgment or control closure, so unread offers cannot leak.
-/// Only one offer is outstanding at a time. Closing the control socket stops the listener.
+/// Only one offer is outstanding at a time. Closing the control socket, or only its write
+/// side, stops the listener. The listener is closed before the control socket's other end:
+/// a reader that half-closes and waits for end of stream knows the address is free.
 pub fn listen(allocator: std.mem.Allocator, cid: u32, port: u32) Error!fd_t {
     const addr: c.sockaddr.vm = .{ .port = port, .cid = cid, .flags = 0 };
     return listenAddress(allocator, c.AF.VSOCK, @ptrCast(&addr), @sizeOf(c.sockaddr.vm));
@@ -99,8 +101,10 @@ const accept_retry_ms = 100;
 
 /// Owns `listener` and `control`; runs until the control socket closes or the listener fails.
 fn acceptLoop(allocator: std.mem.Allocator, listener: fd_t, control: fd_t) void {
-    defer sys.close(listener);
+    // Deferred calls run last-first: the listener closes before the control socket. The reader
+    // takes the control socket's end of stream as "the address is free again".
     defer sys.close(control);
+    defer sys.close(listener);
 
     while (true) {
         var fds = [_]c.pollfd{

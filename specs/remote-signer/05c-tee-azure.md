@@ -559,7 +559,7 @@ Not edited. Required if Azure is built:
 | 04 `KeyRelease` | `unwrap(header, encryptedDataKey)` | Unchanged. One release can serve several bundles; cache the released key for the boot. |
 | 04 Secret sources | `file://`, `s3://`, `awssm://` | Add an Azure-reachable source (Blob Storage `https://`), since `file://` is unavailable in a container group. |
 | 04 `bundle create` | Wraps via `KeyRelease.wrap` | On Azure: fetch the public key, encrypt locally. Create the key with restricted `--ops`. |
-| 06 `--tee` | `none` \| `mock` \| `nitro` | Add `azure`. On Azure `LaunchConfig` comes from one environment variable, not argv (already in TODO). |
+| 06 `--tee` | `none` \| `nitro` | Add `azure`. On Azure `LaunchConfig` comes from one environment variable, not argv (already in TODO). |
 | 06 Boot step 1–2 | — | Add the lock check before release. |
 | 08 | Row "Azure confidential containers (ACI)" | No change; still undocumented by Microsoft. |
 | Addon | `@lodestar/native-nitro` | Gains an `snp` module, or a second package (Z-e). |
