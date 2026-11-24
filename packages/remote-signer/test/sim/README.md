@@ -38,6 +38,7 @@ Publish the image and run `deploy.yml`, then run the suites **in this order**, n
 ```sh
 pnpm exec tsx --test packages/remote-signer/test/sim/fileSigner.test.ts
 pnpm exec tsx --test packages/remote-signer/test/sim/fileSignerHost.test.ts
+pnpm exec tsx --test packages/remote-signer/test/sim/fileSignerCrash.test.ts
 pnpm exec tsx --test packages/remote-signer/test/sim/fileSignerRestart.test.ts
 ```
 
@@ -45,6 +46,7 @@ pnpm exec tsx --test packages/remote-signer/test/sim/fileSignerRestart.test.ts
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `fileSigner`        | CA/SAN verification; no plaintext API; health; missing/wrong tokens; key listing; malformed messages; unknown key; forged signing root; signing/admin separation; block/attestation/RANDAO BLS verification; retries; double-sign, double-vote and surround-vote refusal |
 | `fileSignerHost`    | AWS administrator identity; deployment marker; expected EBS volume; XFS mount; container UID/read-only root/capabilities; disabled metrics; systemd service; idempotent bootstrap/deploy; graceful stop/remount; EC2 reboot and recovery                                 |
+| `fileSignerCrash`   | SIGKILL of the signer container; systemd automatic replacement; healthy service and retained block/attestation history before retries |
 | `fileSignerRestart` | Conflicting blocks and attestations rejected **before** retries; original signatures unchanged                                                                                                                                                                           |
 
 The host suite intentionally changes the test host: it reruns Ansible, stops/restarts the signer,
@@ -53,6 +55,9 @@ role. It does not provision or destroy infrastructure. Run it only against this 
 SSM-backed Ansible runs can be slow: each playbook has a 20-minute deadline, and the host suite
 has a 45-minute deadline. Suite cancellation also stops its active Ansible child process. Task
 names are printed as progress without exposing module output or runtime secrets.
+The separate crash suite also requires the deployment's administrator identity and original
+fixture receipts. It kills only the named test signer, then waits for automatic recovery. This
+tests process-crash recovery; it does not simulate an EBS failure or sudden loss of host power.
 The standalone restart suite is also useful after an independently controlled restart. Checking a
 conflict first prevents a retry from recreating a lost reservation and hiding data loss.
 
