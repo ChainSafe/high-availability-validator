@@ -47,18 +47,33 @@ export async function deployment(): Promise<{directory: string; instanceId: stri
 
 export async function playbook(
   directory: string,
-  name: "bootstrap.yml" | "deploy.yml" | "shutdown.yml"
+  name: "bootstrap.yml" | "deploy.yml" | "shutdown.yml",
+  signal?: AbortSignal
 ): Promise<void> {
-  await exec(
+  console.log(`Starting Ansible ${name}`);
+  const execution = exec(
     "ansible-playbook",
     ["-i", "inventory.json", name, ...(name === "deploy.yml" ? ["-e", "@runtime/application.yml"] : [])],
     {
       cwd: directory,
-      timeout: 600000,
+      timeout: 1200000,
+      signal,
       maxBuffer: 4 * 1024 * 1024,
       env: {...process.env, ANSIBLE_CONFIG: path.resolve(directory, "../../../ansible/ansible.cfg")},
     }
   );
+  // Report task names, never module output (which may contain private runtime material).
+  let pending = "";
+  execution.child.stdout?.on("data", (chunk: string) => {
+    pending += chunk;
+    const lines = pending.split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      if (line.startsWith("TASK [")) console.log(`${name}: ${line}`);
+    }
+  });
+  await execution;
+  console.log(`Completed Ansible ${name}`);
 }
 
 export async function hostCommand(instanceId: string, script: string): Promise<string> {

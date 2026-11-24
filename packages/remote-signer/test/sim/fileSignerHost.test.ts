@@ -13,7 +13,7 @@ import {
   runtimeDirectory,
 } from "./utils.js";
 
-test("live AWS host: configuration, idempotence, remount and reboot", {timeout: 1200000}, async (t) => {
+test("live AWS host: configuration, idempotence, remount and reboot", {timeout: 2700000}, async (t) => {
   const target = await deployment();
   const fixture = readFixture();
   readReceipt();
@@ -65,17 +65,17 @@ test("live AWS host: configuration, idempotence, remount and reboot", {timeout: 
       );
     });
     await stage("bootstrap and deploy reruns preserve the running process", async () => {
-      await playbook(target.directory, "bootstrap.yml");
-      await playbook(target.directory, "deploy.yml");
+      await playbook(target.directory, "bootstrap.yml", t.signal);
+      await playbook(target.directory, "deploy.yml", t.signal);
       const repeated = await observe();
       assert.equal(repeated.containerId, initial.containerId);
       assert.equal(repeated.startedAt, initial.startedAt);
       await checkHistory();
     });
     await stage("graceful stop, unmount and redeploy preserve signing history", async () => {
-      await playbook(target.directory, "shutdown.yml");
+      await playbook(target.directory, "shutdown.yml", t.signal);
       await assert.rejects(client.request("/upcheck", {bearer: null}));
-      await playbook(target.directory, "deploy.yml");
+      await playbook(target.directory, "deploy.yml", t.signal);
       assert.notEqual((await observe()).containerId, initial.containerId);
       await checkHistory();
     });

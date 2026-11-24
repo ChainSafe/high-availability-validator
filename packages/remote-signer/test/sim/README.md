@@ -50,6 +50,9 @@ pnpm exec tsx --test packages/remote-signer/test/sim/fileSignerRestart.test.ts
 The host suite intentionally changes the test host: it reruns Ansible, stops/restarts the signer,
 and reboots EC2. It requires the initial API suite's receipt and the deployment's exact administrator
 role. It does not provision or destroy infrastructure. Run it only against this disposable recipe.
+SSM-backed Ansible runs can be slow: each playbook has a 20-minute deadline, and the host suite
+has a 45-minute deadline. Suite cancellation also stops its active Ansible child process. Task
+names are printed as progress without exposing module output or runtime secrets.
 The standalone restart suite is also useful after an independently controlled restart. Checking a
 conflict first prevents a retry from recreating a lost reservation and hiding data loss.
 
