@@ -280,9 +280,12 @@ async function proxyOutbound(
     return;
   }
   if (remote instanceof net.Socket) track(remote);
-  if (signer.destroyed) {
+  // The signer left while the destination was being reached. A TCP request may end its own
+  // side and still wait for the reply; a UDP association with nobody sending is over.
+  if (signer.destroyed || (!(remote instanceof net.Socket) && signer.readableEnded)) {
     if (remote instanceof net.Socket) remote.destroy();
     else remote.close();
+    signer.destroy();
     return;
   }
   signer.write(`${CONNECT_OK}\n`);

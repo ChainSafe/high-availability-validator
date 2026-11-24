@@ -11,6 +11,7 @@ import {
   roundTrip,
   startEchoServer,
   startTestForwarder,
+  startUdpEchoServer,
   testEnclaveLaunchConfig,
 } from "../../utils/forwarder.js";
 
@@ -217,6 +218,36 @@ describe("Forwarder", () => {
       expect(await readLine(stream, 1000)).toBe("OK");
       expect(await roundTrip(stream, "any destination")).toBe("any destination");
       stream.destroy();
+      await echo.close();
+    });
+
+    it("ends a UDP association whose signer had already ended its side", async () => {
+      const echo = await startUdpEchoServer();
+      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT), {allow: null});
+      const stream = await signerSide.connect(PROXY_PORT);
+      let closed = false;
+      stream.on("close", () => {
+        closed = true;
+      });
+      stream.on("error", () => {});
+      stream.resume();
+      // Request and end together: the end is there before the destination has been resolved
+      stream.end(`UDP localhost ${echo.port}\n`);
+      // Not held open until the forwarder stops
+      await expect.poll(() => closed, {timeout: 2000}).toBe(true);
+      await echo.close();
+    });
+
+    it("still answers a TCP request whose signer had already ended its side", async () => {
+      const echo = await startEchoServer();
+      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT), {allow: null});
+      const stream = await signerSide.connect(PROXY_PORT);
+      const chunks: Buffer[] = [];
+      stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+      const ended = new Promise((resolve) => stream.once("end", resolve));
+      stream.end(`CONNECT 127.0.0.1 ${echo.port}\nrequest`);
+      await ended;
+      expect(Buffer.concat(chunks).toString()).toBe("OK\nrequest");
       await echo.close();
     });
 

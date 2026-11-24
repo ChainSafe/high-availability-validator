@@ -115,6 +115,27 @@ describe("datagram framing", () => {
     expect(ownCloses).toBe(0);
     expect(own.near.destroyed).toBe(true);
   });
+
+  it("reports a stream that had already ended or closed when it was handed over", async () => {
+    for (const how of ["ended", "destroyed"]) {
+      const {near} = streamPair();
+      if (how === "ended") {
+        near.end();
+        near.resume();
+        await expect.poll(() => near.readableEnded).toBe(true);
+      } else {
+        near.destroy();
+      }
+      // Neither "end" nor "close" comes again
+      await tick();
+      const socket = datagramsOverStream(near);
+      let closes = 0;
+      socket.onClose = () => closes++;
+      await tick();
+      expect(closes, how).toBe(1);
+      expect(near.destroyed, how).toBe(true);
+    }
+  });
 });
 
 describe("dialUdp", () => {

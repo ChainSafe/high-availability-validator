@@ -63,6 +63,8 @@ export function datagramsOverStream(stream: Duplex): DatagramSocket {
   stream.on("error", finish);
   stream.on("end", () => finish());
   stream.on("close", () => finish());
+  // Already over: neither event comes again. After this turn, so the caller can assign `onClose`.
+  if (stream.destroyed || stream.readableEnded) queueMicrotask(() => finish());
   return socket;
 }
 
