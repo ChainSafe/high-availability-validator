@@ -49,8 +49,10 @@ export async function startForwarder(args: ForwarderArgs, logger: Logger, signal
   const destinations = args["forward.allow"];
   const allow = destinations === undefined ? null : new Set<string>();
   for (const destination of destinations ?? []) {
-    if (!ALLOWED_DESTINATION.test(destination))
-      throw new Error(`--forward.allow must be host:port or host:port/udp: ${destination}`);
+    // The pattern admits five digits: the port itself is checked too
+    const port = Number(/:([0-9]+)(\/udp)?$/.exec(destination)?.[1]);
+    if (!ALLOWED_DESTINATION.test(destination) || port > 65535)
+      throw new Error(`--forward.allow must be host:port or host:port/udp, port 1 to 65535: ${destination}`);
     allow?.add(destination);
   }
   if (allow !== null) logger.info("Outbound destinations are restricted", {allow: [...allow].join(" ")});

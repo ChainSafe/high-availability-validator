@@ -108,6 +108,12 @@ export const start: CliCommand<StartArgs, Record<never, never>, SignerNode | For
     const logger = createLogger({level: args.logLevel as LogLevel});
     if (args.tee !== "none") return runForwarder(args, logger);
 
+    // Flags of the forwarder: without one there is nothing they could apply to
+    const forwarderArgs = (["probe", "nitro.eif", "forward.allow"] as const).filter((name) => args[name] !== undefined);
+    if (forwarderArgs.length > 0) {
+      throw new Error(`${forwarderArgs.map((n) => `--${n}`).join(", ")} requires --tee mock or --tee nitro`);
+    }
+
     const launch = launchConfigFromArgs(args);
     const config = await signerConfigFromArgs(args);
     // The bundles are open: nothing later needs the passphrase, and children must not inherit it
@@ -136,6 +142,7 @@ async function runForwarder(args: StartArgs, logger: Logger): Promise<Forwarder>
     );
   }
   if (args["dangerously-insecure"]) throw new Error("--dangerously-insecure requires --tee none");
+  if (args.tee !== "nitro" && args["nitro.eif"] !== undefined) throw new Error("--nitro.eif requires --tee nitro");
 
   let forwarder: Forwarder | undefined;
   let stopRequested = false;

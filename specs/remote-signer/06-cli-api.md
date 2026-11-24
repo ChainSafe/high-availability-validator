@@ -68,7 +68,7 @@ The flags are read into the same payload object a bundle decrypts to (04); boot 
 
 The signer validates `LaunchConfig` as hostile input: unknown fields, wrong types and out-of-range values refuse to start. `tee` must equal the platform the signer was started as.
 
-Forwarder only (not passed to the signer):
+Forwarder only (not passed to the signer). `--probe`, `--nitro.eif` and `--forward.allow` are refused with `--tee none`, and `--nitro.eif` with `--tee mock`:
 
 | Flag | Default | Notes |
 | --- | --- | --- |

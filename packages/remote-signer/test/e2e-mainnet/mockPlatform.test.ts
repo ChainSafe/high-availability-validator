@@ -226,6 +226,28 @@ describe("remote-signer executable, --tee mock", () => {
     const noBundle = await runCli(["start", "--tee", "mock"], ENV);
     expect(noBundle.code).toBe(1);
     expect(noBundle.output).toContain("--tee mock requires --bundle");
+
+    const eif = await runCli(["start", "--tee", "mock", "--bundle", bundle, "--nitro.eif", "signer.eif"], ENV);
+    expect(eif.code).toBe(1);
+    expect(eif.output).toContain("--nitro.eif requires --tee nitro");
+  });
+
+  it("refuses the forwarder's flags without a forwarder, and a port that cannot exist", async () => {
+    // Without --tee these would be ignored, and `--probe` would start a signer
+    for (const flags of [["--probe"], ["--nitro.eif", "signer.eif"], ["--forward.allow", "example.com:443"]]) {
+      const result = await runCli(["start", "--bundle", bundle, ...flags], ENV);
+      expect(result.code, result.output).toBe(1);
+      expect(result.output).toContain(`${flags[0]} requires --tee mock or --tee nitro`);
+    }
+
+    const port = await runCli(
+      ["start", "--tee", "mock", "--bundle", bundle, "--forward.allow", "example.com:80000"],
+      ENV
+    );
+    expect(port.code).toBe(1);
+    expect(port.output).toContain(
+      "--forward.allow must be host:port or host:port/udp, port 1 to 65535: example.com:80000"
+    );
   });
 
   it("does not list the enclave entry points in the help", async () => {
