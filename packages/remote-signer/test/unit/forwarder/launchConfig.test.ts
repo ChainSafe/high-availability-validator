@@ -45,9 +45,9 @@ describe("enclave launch config", () => {
     expect(() => parseEnclaveLaunchConfig(config)).toThrow();
   });
 
-  it("accepts a launch config that names no bundle: the probe image takes none", () => {
+  it("refuses a launch config that names no bundle", () => {
     const config = {...valid(), bundleUris: [], files: []};
-    expect(parseEnclaveLaunchConfig(config).bundleUris).toEqual([]);
+    expect(() => parseEnclaveLaunchConfig(config)).toThrow("bundleUris must list 1 to");
   });
 
   it("refuses values that are not objects", () => {

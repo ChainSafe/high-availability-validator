@@ -24,7 +24,7 @@ export type EnclaveArgs = {
   "mock.dir"?: string;
 };
 
-export const enclaveOptions: CliCommandOptions<EnclaveArgs> = {
+const enclaveOptions: CliCommandOptions<EnclaveArgs> = {
   tee: {
     description: "Platform this process runs on",
     type: "string",
@@ -96,7 +96,6 @@ export const enclave: CliCommand<EnclaveArgs, Record<never, never>, SignerNode> 
 
     try {
       const launch = await readLaunchConfig(platform, args.tee);
-      if (launch.bundleUris.length === 0) throw new Error("The forwarder named no bundle");
 
       const logger = createLogger({level: launch.logLevel as LogLevel});
       const files = new LaunchFilesSource(launch.files);
@@ -138,7 +137,7 @@ export const enclave: CliCommand<EnclaveArgs, Record<never, never>, SignerNode> 
 };
 
 /** The first connection to the forwarder. Its failure is the one error with nowhere to be logged but the console. */
-export async function connectLog(platform: ForwardedPlatform): Promise<Duplex> {
+async function connectLog(platform: ForwardedPlatform): Promise<Duplex> {
   try {
     return await platform.channel.connect(LOG_PORT);
   } catch (e) {
@@ -152,7 +151,7 @@ export async function connectLog(platform: ForwardedPlatform): Promise<Duplex> {
  * Calls `onStop` once if the forwarder sends `STOP_REQUEST` on the log stream (05 "Forwarder").
  * Puts the stream in flowing mode: nothing else arrives on it.
  */
-export function onStopRequest(log: Duplex, onStop: () => void): void {
+function onStopRequest(log: Duplex, onStop: () => void): void {
   let received = "";
   let called = false;
   log.on("data", (chunk: Buffer) => {
@@ -166,7 +165,7 @@ export function onStopRequest(log: Duplex, onStop: () => void): void {
 }
 
 /** Asks the forwarder for the launch config and validates it: it is untrusted input */
-export async function readLaunchConfig(platform: ForwardedPlatform, tee: string): Promise<EnclaveLaunchConfig> {
+async function readLaunchConfig(platform: ForwardedPlatform, tee: string): Promise<EnclaveLaunchConfig> {
   const config = await platform.channel.connect(CONFIG_PORT);
   let launch: EnclaveLaunchConfig;
   try {
@@ -179,7 +178,7 @@ export async function readLaunchConfig(platform: ForwardedPlatform, tee: string)
   return launch;
 }
 
-export async function createForwardedPlatform(args: EnclaveArgs): Promise<ForwardedPlatform> {
+async function createForwardedPlatform(args: EnclaveArgs): Promise<ForwardedPlatform> {
   if (args.tee === "mock") {
     if (args["mock.dir"] === undefined) throw new Error("--tee mock requires --mock.dir");
     return createMockPlatform(args["mock.dir"]);
@@ -199,7 +198,7 @@ function selectRemoteSource(uri: string): ReturnType<typeof selectSecretSource> 
  * Send everything this process prints to the forwarder (05 "Logs"): inside an enclave nothing
  * else reads stdout. Returns a function that undoes it.
  */
-export function redirectOutput(log: Duplex): () => void {
+function redirectOutput(log: Duplex): () => void {
   const stdoutWrite = process.stdout.write;
   const stderrWrite = process.stderr.write;
   // A lost log stream must not take the signer down

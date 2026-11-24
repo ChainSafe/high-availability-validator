@@ -26,7 +26,6 @@ export type StartArgs = PayloadArgs & {
   "nitro.cid": number;
   "nitro.memory": number;
   "nitro.cpus": number;
-  probe?: boolean;
 };
 
 const startOptions: CliCommandOptions<StartArgs> = {
@@ -74,11 +73,6 @@ const startOptions: CliCommandOptions<StartArgs> = {
     group: "forwarder",
   },
   "nitro.cpus": {description: "--tee nitro: enclave vCPUs", type: "number", default: 2, group: "forwarder"},
-  probe: {
-    description: "--tee mock | nitro: the image is the hardware probe, not a signer. Diagnostics only",
-    type: "boolean",
-    group: "forwarder",
-  },
 };
 
 export const start: CliCommand<StartArgs, Record<never, never>, SignerNode | Forwarder> = {
@@ -100,11 +94,8 @@ export const start: CliCommand<StartArgs, Record<never, never>, SignerNode | For
     const logger = createLogger({level: args.logLevel as LogLevel});
     if (args.tee !== "none") return runForwarder(args, logger);
 
-    // Flags of the forwarder: without one there is nothing they could apply to
-    const forwarderArgs = (["probe", "nitro.eif"] as const).filter((name) => args[name] !== undefined);
-    if (forwarderArgs.length > 0) {
-      throw new Error(`${forwarderArgs.map((n) => `--${n}`).join(", ")} requires --tee mock or --tee nitro`);
-    }
+    // A flag of the forwarder: without one there is nothing it could apply to
+    if (args["nitro.eif"] !== undefined) throw new Error("--nitro.eif requires --tee nitro");
 
     const launch = launchConfigFromArgs(args);
     const config = await signerConfigFromArgs(args);

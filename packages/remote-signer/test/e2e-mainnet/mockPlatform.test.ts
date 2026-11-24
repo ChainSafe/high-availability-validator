@@ -13,7 +13,6 @@ import {
   request,
   verifySignature,
 } from "../utils/node.js";
-import {startFakeNtpServer} from "../utils/ntp.js";
 import {
   FORWARDER_METRICS,
   FORWARDER_READY,
@@ -232,80 +231,17 @@ describe("remote-signer executable, --tee mock", () => {
     expect(eif.output).toContain("--nitro.eif requires --tee nitro");
   });
 
-  it("refuses the forwarder's flags without a forwarder", async () => {
-    // Without --tee these would be ignored, and `--probe` would start a signer
-    for (const flags of [["--probe"], ["--nitro.eif", "signer.eif"]]) {
-      const result = await runCli(["start", "--bundle", bundle, ...flags], ENV);
-      expect(result.code, result.output).toBe(1);
-      expect(result.output).toContain(`${flags[0]} requires --tee mock or --tee nitro`);
-    }
+  it("refuses the forwarder's flag without a forwarder", async () => {
+    // Without --tee it would be ignored
+    const result = await runCli(["start", "--bundle", bundle, "--nitro.eif", "signer.eif"], ENV);
+    expect(result.code, result.output).toBe(1);
+    expect(result.output).toContain("--nitro.eif requires --tee nitro");
   });
 
   it("does not list the enclave entry points in the help", async () => {
     const help = await runCli(["--help"]);
     expect(help.output).toContain("remote-signer start");
     expect(help.output).not.toContain("enclave");
-  });
-
-  describe("--probe", () => {
-    const startProbe = (args: string[] = []): Promise<SignerProcess> =>
-      startSigner(["--tee", "mock", "--probe", "--port", "0", ...args], {ready: FORWARDER_READY});
-    const get = async (path: string): Promise<{status: number; body: Record<string, unknown>}> => {
-      const response = await request(`http://127.0.0.1:${signer?.port}${path}`);
-      return {status: response.status, body: response.json as Record<string, unknown>};
-    };
-
-    it("answers diagnostics through the forwarder instead of signing", async () => {
-      signer = await startProbe();
-      expect(signer.output()).toContain("This is the probe image");
-
-      const info = await get("/");
-      expect(info.status).toBe(200);
-      expect(info.body).toMatchObject({probe: true, tee: "mock", node: process.version});
-      expect(typeof info.body.timeMs).toBe("number");
-
-      const attested = await get("/attest?nonce=0a0b");
-      expect(attested.body).toMatchObject({ok: true, format: "mock"});
-      const document = JSON.parse(Buffer.from(attested.body.document as string, "base64").toString());
-      expect(document.nonce).toBe(Buffer.from("0a0b", "hex").toString("base64"));
-
-      // Not a signer: the signing API is not there
-      expect((await get("/api/v1/eth2/publicKeys")).status).toBe(404);
-      expect((await get("/upcheck")).status).toBe(404);
-
-      const result = await signer.stop("SIGTERM");
-      expect(result.code, result.output).toBe(0);
-    });
-
-    it("reaches what it asks for through the forwarder, over TCP and UDP", async () => {
-      const tcp = net.createServer((socket) => socket.end());
-      await new Promise<void>((resolve) => tcp.listen(0, "127.0.0.1", resolve));
-      const tcpPort = (tcp.address() as net.AddressInfo).port;
-      const ntp = await startFakeNtpServer();
-      signer = await startProbe();
-
-      expect((await get(`/tcp?host=127.0.0.1&port=${tcpPort}&tls=0`)).body).toMatchObject({ok: true});
-      const time = (await get(`/udp?host=127.0.0.1&port=${ntp.port}`)).body;
-      expect(time).toMatchObject({
-        ok: true,
-        authenticated: false,
-        isServerReply: true,
-        stratum: 2,
-        originMatches: true,
-      });
-      expect(Math.abs(time.serverMinusEnclaveMs as number)).toBeLessThan(2000);
-
-      await ntp.close();
-      await new Promise((resolve) => tcp.close(resolve));
-      // Nothing listens there any more: the forwarder's refusal reaches the probe
-      expect((await get(`/tcp?host=127.0.0.1&port=${tcpPort}&tls=0`)).body).toMatchObject({ok: false, stage: "dial"});
-    });
-
-    it("takes no bundle", async () => {
-      const result = await runCli(["start", "--tee", "mock", "--probe", "--bundle", bundle]);
-      expect(result.code).toBe(1);
-      expect(result.output).toContain("--probe takes no --bundle");
-    });
   });
 });
 

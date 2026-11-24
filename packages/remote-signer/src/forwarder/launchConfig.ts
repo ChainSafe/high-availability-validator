@@ -17,9 +17,8 @@ export function parseEnclaveLaunchConfig(value: unknown): EnclaveLaunchConfig {
   const config = object(value, "launch config", FIELDS);
   const {tee, bundleUris, files, logLevel} = config;
   if (typeof tee !== "string") throw new Error("Launch config tee must be a string");
-  // None is valid here: the probe image takes none. The signer refuses to boot without one.
-  if (!Array.isArray(bundleUris) || bundleUris.length > MAX_BUNDLES) {
-    throw new Error(`Launch config bundleUris must list at most ${MAX_BUNDLES} URIs`);
+  if (!Array.isArray(bundleUris) || bundleUris.length === 0 || bundleUris.length > MAX_BUNDLES) {
+    throw new Error(`Launch config bundleUris must list 1 to ${MAX_BUNDLES} URIs`);
   }
   for (const uri of bundleUris) assertUri(uri);
   if (!Array.isArray(files) || files.length > MAX_BUNDLES) {

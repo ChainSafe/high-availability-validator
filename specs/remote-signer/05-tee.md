@@ -108,7 +108,6 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 - `STOP` comes from the untrusted side and is harmless: whoever can send it can also end the enclave.
 - Outbound: every destination the signer asks for. There is no allowlist: where the signer connects is decided inside the TEE by the measured image and the bundle, and the forwarder is the untrusted side (decided 2026-11-23). Egress is restricted in the network ([firewall-settings](./firewall-settings.md)).
 - A UDP destination that refuses or cannot be sent to closes the association.
-- Probe image (05a "Hardware probe"): `remote-signer enclave-probe` in place of `enclave`, started with `start --probe`. Diagnostics over plain HTTP on the API port; no bundle, no key, no signing.
 - `file://` bundles: the forwarder reads the file and includes the bytes in `LaunchConfig.files`. Bundles are authenticated ciphertext.
 - Launch config is untrusted input to the signer (01).
 

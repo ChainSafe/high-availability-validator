@@ -24,7 +24,6 @@ export interface ForwarderArgs {
   "nitro.cid": number;
   "nitro.memory": number;
   "nitro.cpus": number;
-  probe?: boolean;
 }
 
 /** The executable, to start `remote-signer enclave` as a child process (`--tee mock`) */
@@ -36,9 +35,7 @@ const BIN = path.resolve(import.meta.dirname, "../../bin/remote-signer.js");
  */
 export async function startForwarder(args: ForwarderArgs, logger: Logger, signal?: AbortSignal): Promise<Forwarder> {
   const bundles = args.bundle ?? [];
-  // The probe image is not a signer and opens no bundle (05a "Hardware probe")
-  if (args.probe === true && bundles.length > 0) throw new Error("--probe takes no --bundle");
-  if (args.probe !== true && bundles.length === 0) throw new Error(`--tee ${args.tee} requires --bundle`);
+  if (bundles.length === 0) throw new Error(`--tee ${args.tee} requires --bundle`);
   // Ports map 1:1 onto the signer's side of the channel, where both listeners share one namespace
   if (args.metrics && args["metrics.port"] === args.port) throw new Error("--port and --metrics.port must differ");
 
@@ -67,8 +64,7 @@ export async function startForwarder(args: ForwarderArgs, logger: Logger, signal
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "remote-signer-mock-"));
     cleanup = () => fs.rmSync(dir, {recursive: true, force: true});
     channel = new UnixChannel(dir, "forwarder");
-    const command = args.probe === true ? "enclave-probe" : "enclave";
-    launcher = new ChildProcessLauncher(process.execPath, [BIN, command, "--tee", "mock", "--mock.dir", dir]);
+    launcher = new ChildProcessLauncher(process.execPath, [BIN, "enclave", "--tee", "mock", "--mock.dir", dir]);
   } else {
     const eifPath = args["nitro.eif"];
     if (eifPath === undefined) throw new Error("--tee nitro requires --nitro.eif");

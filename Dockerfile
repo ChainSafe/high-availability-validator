@@ -86,11 +86,6 @@ FROM nitro AS enclave
 ENTRYPOINT []
 CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave", "--tee", "nitro"]
 
-# Enclave image of the hardware probe: diagnostics only, not a signer
-FROM nitro AS enclave-probe
-ENTRYPOINT []
-CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave-probe", "--tee", "nitro"]
-
 # The parent instance's files, for `docker build --target parent --output type=local,dest=<dir>`:
 # the forwarder is the same executable, run with the Node.js binary next to it
 FROM scratch AS parent

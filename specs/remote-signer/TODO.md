@@ -50,7 +50,7 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 
 Built without a TEE (09): bundle with `passphrase` release and `file://` source, plaintext mode, `TeePlatform` `none`, API server with bearer roles, metrics, `start`, `bundle create`, `bundle inspect`, Dockerfile, kurtosis config.
 
-Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `mock` and `nitro` platforms, `enclave` entry point, `start --tee mock | nitro`, hardware probe and image targets. `mock` runs end to end; `nitro` is untested in an enclave and lacks the items below. First hardware step: run the probe ([`enclave/README.md`](../../enclave/README.md)).
+Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `mock` and `nitro` platforms, `enclave` entry point, `start --tee mock | nitro`, image targets. `mock` runs end to end; `nitro` is untested in an enclave and lacks the items below.
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
