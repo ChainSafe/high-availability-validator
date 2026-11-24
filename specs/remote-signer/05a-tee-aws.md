@@ -97,7 +97,7 @@ PCR4             = SHA384( 0x00 * 48 ‖ instance ID )     ; raw string, no inne
 | 8 | EIF signing certificate. Signed EIFs only. Not used. | — |
 
 - `--debug-mode` or `--attach-console` → all PCRs zero [A3]. Key release then fails. Never used with real bundles.
-- Root filesystem: Node 24, bundled `remote-signer`, `@lodestar/native-nitro` (stripped), explicit CA roots. No shell, no package manager.
+- Root filesystem: Node 26 (24 fallback), its shared libraries including `libatomic`, bundled `remote-signer`, `@lodestar/native-nitro` (stripped), explicit CA roots. No shell, no package manager.
 - Built with `eif_build`, not `nitro-cli build-enclave`; reproducible; details in the image research §7. No spec yet (TODO 27).
 - Architectures: x86_64 and aarch64 give different PCRs. One measurement set per architecture.
 
