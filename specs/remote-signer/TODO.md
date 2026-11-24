@@ -1,6 +1,6 @@
 # TODO
 
-Remaining work for the remote signer. Updated 2026-11-22. What is built: [09-implementation.md](./09-implementation.md).
+Remaining work for the remote signer. Updated 2026-11-24. What is built: [09-implementation.md](./09-implementation.md).
 
 Open branches: `feat/nitro-native` (no PR yet).
 
@@ -49,9 +49,9 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 
 ## `@chainsafe/remote-signer`
 
-Built without a TEE (09): bundle with `passphrase` release and `file://` source, plaintext mode, `TeePlatform` `none`, API server with bearer roles, metrics, `start`, `bundle create`, `bundle inspect`, Dockerfile, kurtosis config.
+Built without a TEE (09): bundle with `passphrase` and `aws-kms` releases and `file://` source, plaintext mode, `TeePlatform` `none`, API server with bearer roles, metrics, `start`, `bundle create`, `bundle inspect`, Dockerfile, kurtosis config.
 
-Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `nitro` platform, `enclave` entry point, `start --tee nitro`, hardware probe, image targets, and a test-only `mock` platform (`test/utils/mock`). `mock` runs end to end; `nitro` is untested in an enclave and lacks the items below. First hardware step: run the probe ([`enclave/README.md`](../../enclave/README.md)).
+Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `nitro` platform, `enclave` entry point, `start --tee nitro`, hardware probe, image targets, `aws-kms-nitro` key release, and a test-only `mock` platform (`test/utils/mock`). `mock` runs end to end; `nitro` is untested in an enclave and lacks the items below. First hardware steps: run the probe, then key release ([`enclave/README.md`](../../enclave/README.md)).
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
@@ -61,8 +61,9 @@ Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `nitro` pla
 | 11 | Networked stores in the application: `postgres`, `s3`, `dynamodb` on `platform.dial` | N-doc §9 | Needed for more than one signer. `Transport` module (`connectTls`, agents, `pg` stream factory) comes with it. |
 | 12 | lodestar validator client flag to send a bearer token | 06 | Until then a lodestar client needs a signer without tokens |
 | 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | Until then nothing proves the seam is complete. `mock` exists now. |
-| 16 | AWS: `aws-kms` release, `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Credentials come from `LaunchConfig.credentials` (D-a) and reach `selectKeyRelease` / `selectSecretSource` as `BundleContext`, with the platform to dial through. Trusted-host `aws-kms`, `awssm://` and `ssm://` exist on `feat/aws-infrastructure`, not on `dial`. |
-| 17 | Nitro: `aws-kms-nitro` release (RSA keypair, CMS decryption of `CiphertextForRecipient`) | 04, 05, 06 | CMS decryption is not written or researched. Platform, forwarder, launch and the instance-role credentials in `LaunchConfig` (D-a) are built. |
+| 16 | AWS: `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Done (2026-11-24, `feat/kms-key-release`): `aws-kms` header, `bundle create --keyRelease.type aws-kms` (KMS `Encrypt`), trusted-host `aws-kms` release on `dial` with credentials from the environment. Remaining: the two secret sources; `awssm://` and `ssm://` exist on `feat/aws-infrastructure`, not on `dial`. To confirm: symmetric key and fixed encryption context instead of that branch's RSA-4096 offline wrap (04 "`aws-kms`"). |
+| 17 | Nitro: `aws-kms-nitro` on hardware | 04, 05a, `enclave/README.md` | Built (2026-11-24): RSA key pair, attested `Decrypt`, strict CMS parser, tested against AWS's recorded KMS responses, OpenSSL output and a fake KMS. Remaining: the first run against real KMS from an enclave (05a O2, O9); record the response's outline and add it as a test vector. |
+| 40 | `aws-kms` on a trusted EC2 host: instance-role credentials | 04 | The signer reads three environment variables only. An own IMDSv2 read for `--tee none` (as the forwarder's, `forwarder/imds.ts`) if operators need it. |
 | 39 | Clock in a TEE (D-g), remainder: qualify the elapsed counter per platform (500 ppm is assumed, not measured); coarse time for certificate validity before the quorum; clock state in metrics and `/healthcheck`; a run against the default operators from EC2 | 08 | Built: `NtsTimeSource`, `QuorumClock` in `SignerNode` with default and bundle time sources. One public operator verified on the wire. |
 | 18 | Root CA set per destination, passed as explicit `ca` | N6 | AWS services, RDS; later GCP, Azure |
 | 19 | Latency of TLS over a non-socket stream on the signing path | N4 | Benchmark `mock` against `none` |
@@ -117,7 +118,7 @@ No spec yet.
 
 Listed in full in each research document's open items. The ones that could change a decision:
 
-- Nitro: parent influence on the enclave clock (08 O1); real KMS attestation round trip and the CMS shape of its response (N2, 05a O2); Node on the own kernel under the Nitro hypervisor (05a O1, O10); forwarder in a container (05a O6).
+- Nitro: parent influence on the enclave clock (08 O1); real KMS attestation round trip and whether its response still has the CMS shape of AWS's recorded ones (N2, 05a O2); RSA sizes and document age KMS accepts (05a O9); Node on the own kernel under the Nitro hypervisor (05a O1, O10); forwarder in a container (05a O6).
 - GCP: nothing was run. Provider condition and binding on a real project; restart after the image's `STABLE` attribute expires (05b).
 - Azure: nothing was run. Whether an immutable release policy also stops a later `key_ops` change or survives backup / restore; without that, a vault crypto role may decrypt bundles outside the TEE (05c O5).
 - Bare metal: SNP ID block behaviour (O5), TDX events per RTMR (O6), key broker defaults (O7). Only if bare metal becomes a target.

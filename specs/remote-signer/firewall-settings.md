@@ -26,7 +26,8 @@ Nothing else listens on an IP address. The vsock ports between forwarder and enc
 | --- | --- | --- | --- |
 | Time operators, key exchange (NTS-KE) | TCP 4460 | The clock is a quorum of time sources: every TEE, and any bundle with `clock` (08) | Built |
 | Time operators, NTP | UDP 123. Netnod: UDP 4123. | Same | Built |
-| AWS KMS, `kms.<region>.amazonaws.com` | TCP 443 | Bundle key release through KMS (04) | Planned (TODO 16, 17). Reachable without internet through an interface VPC endpoint [F4]. |
+| AWS KMS, `kms.<region>.amazonaws.com` | TCP 443 | A bundle with `keyRelease.type` `aws-kms` (04). `<region>` = the region in the bundle header. One connection per bundle, at boot only. | Built (2026-11-24). Reachable without internet through an interface VPC endpoint with its private DNS name enabled: "the standard AWS KMS DNS hostname resolves to your VPC endpoint" [F4]. The signer connects to that one name only: an endpoint-specific name (`vpce-…`) and the FIPS endpoints cannot be used. |
+| AWS KMS, from the operator machine | TCP 443 | `bundle create --keyRelease.type aws-kms`: one `Encrypt` call (06). Not the signer. | Built (2026-11-24) |
 | Bundle location: S3, Secrets Manager | TCP 443 | `s3://`, `awssm://` bundle URIs (04) | Planned (TODO 16) |
 | PostgreSQL server | TCP 5432, or the port in the bundle | `store.type` `postgres` | Built, `feat/postgres-store` |
 | DynamoDB, S3 as store | TCP 443 | `store.type` `dynamodb`, `s3` | Planned (TODO 11) |
@@ -80,5 +81,5 @@ Fetched 2026-11-23.
 | F1 | AWS VPC, Security groups and Security group rules — https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html, https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html |
 | F2 | AWS VPC, Network ACLs and Custom network ACLs — https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html, https://docs.aws.amazon.com/vpc/latest/userguide/custom-network-acl.md |
 | F3 | Amazon EC2, Set the time reference — https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configure-ec2-ntp.html, https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/set-time.md |
-| F4 | AWS KMS, Connect through a VPC endpoint — https://docs.aws.amazon.com/kms/latest/developerguide/kms-vpc-endpoint.html |
+| F4 | AWS KMS, Connect through a VPC endpoint — https://docs.aws.amazon.com/kms/latest/developerguide/kms-vpc-endpoint.html; Create a VPC endpoint for AWS KMS (private DNS name) — https://docs.aws.amazon.com/kms/latest/developerguide/vpce-create-endpoint.html. Fetched 2026-11-24. |
 | F5 | AWS Nitro Enclaves, Concepts — https://docs.aws.amazon.com/enclaves/latest/user/nitro-enclave-concepts.html |
