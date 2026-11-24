@@ -119,7 +119,7 @@ export class VsockChannel implements Channel {
 
 /**
  * Copy bytes both ways until both directions have ended, passing each half-close on.
- * An error or a close on either stream destroys both.
+ * An error, or a close before both directions ended, destroys both.
  */
 export function bridge(a: Duplex, b: Duplex): void {
   a.pipe(b);
@@ -128,8 +128,14 @@ export function bridge(a: Duplex, b: Duplex): void {
     a.destroy();
     b.destroy();
   };
+  // A stream that closes after ending in both directions was finished by the pipes. Its peer
+  // has been ended too, and may still hold the last bytes: it closes by itself once they are
+  // written. Destroying it here would drop them.
+  const onClose = (stream: Duplex) => (): void => {
+    if (!stream.readableEnded || !stream.writableFinished || stream.errored !== null) destroy();
+  };
   a.on("error", destroy);
   b.on("error", destroy);
-  a.on("close", destroy);
-  b.on("close", destroy);
+  a.on("close", onClose(a));
+  b.on("close", onClose(b));
 }
