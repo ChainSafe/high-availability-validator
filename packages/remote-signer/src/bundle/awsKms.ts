@@ -69,31 +69,6 @@ const CONNECTION_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_ATTEMPTS = 3;
 
-/**
- * Whether KMS accepts an attestation document on `Decrypt` with an asymmetric key, and applies
- * the `kms:RecipientAttestation` policy conditions to it, is not stated in AWS's documentation
- * (05a O15). Added to the errors a first run on hardware would show if it does not, so that the
- * case is recognised for what it is.
- */
-export const ASYMMETRIC_ATTESTATION_HINT =
-  "If the key policy and the measurements are right, KMS may not support attestation with an asymmetric key: " +
-  "not verified, see 05a O15";
-/** Errors KMS documents for `Decrypt` that have nothing to do with that question */
-const UNRELATED_TO_ATTESTATION = new Set([
-  "IncorrectKeyException",
-  "NotFoundException",
-  "DisabledException",
-  "KMSInvalidStateException",
-  "InvalidCiphertextException",
-  "KeyUnavailableException",
-  "KMSInternalException",
-  "DependencyTimeoutException",
-  "ExpiredTokenException",
-  "UnrecognizedClientException",
-  "IncompleteSignature",
-  "ThrottlingException",
-]);
-
 /** Header of a new bundle */
 export function newAwsKmsHeader(keyArn: string): AwsKmsHeader {
   return assertAwsKmsHeader({type: AWS_KMS_TYPE, keyArn, encryptionAlgorithm: AWS_KMS_ENCRYPTION_ALGORITHM});
@@ -233,38 +208,27 @@ export class AwsKmsNitroKeyRelease implements KeyRelease {
       throw new Error(`Attestation document of ${evidence.data.length} bytes cannot be sent to AWS KMS`);
     }
 
-    let response: DecryptCommandOutput;
-    try {
-      response = await decrypt(
-        this.opts,
-        kmsHeader,
-        {AttestationDocument: evidence.data, KeyEncryptionAlgorithm: AWS_KMS_ENCRYPTION_ALGORITHM},
-        encryptedDataKey
-      );
-    } catch (e) {
-      const cause = (e as Error).cause;
-      const refusedByKms = cause instanceof Error && "$fault" in cause && !UNRELATED_TO_ATTESTATION.has(cause.name);
-      if (!refusedByKms) throw e;
-      throw new Error(`${(e as Error).message}. ${ASYMMETRIC_ATTESTATION_HINT}`, {cause});
-    }
+    const response = await decrypt(
+      this.opts,
+      kmsHeader,
+      {AttestationDocument: evidence.data, KeyEncryptionAlgorithm: AWS_KMS_ENCRYPTION_ALGORITHM},
+      encryptedDataKey
+    );
 
     // With an attestation document KMS leaves `Plaintext` empty and encrypts its answer to the
-    // enclave. A plaintext data key means the answer was not bound to this enclave: either the
-    // key policy released it to the credentials alone, which the parent instance also holds,
-    // or KMS took no notice of the document. Either way the bundle is not protected by the
-    // image's measurements. Refuse it. "Null or empty", says the API reference: both are absent.
+    // enclave. A plaintext data key means the answer was not bound to this enclave: the bundle
+    // is not protected by the image's measurements. Refuse it. "Null or empty", says the API
+    // reference: both are absent.
     if ((response.Plaintext?.length ?? 0) > 0) {
       response.Plaintext?.fill(0);
       throw new Error(
-        "AWS KMS returned the data key in plaintext to an attested request. Refusing it: the key policy lets " +
-          `these credentials decrypt without attestation, so the bundle is not protected. ${ASYMMETRIC_ATTESTATION_HINT}`
+        "AWS KMS returned the data key in plaintext to an attested request. Refusing it: the answer is not " +
+          "bound to this enclave, so the bundle is not protected"
       );
     }
     const envelope = response.CiphertextForRecipient;
     if (envelope === undefined || envelope === null || envelope.length === 0) {
-      throw new Error(
-        `AWS KMS returned no CiphertextForRecipient: it did not act on the attestation document. ${ASYMMETRIC_ATTESTATION_HINT}`
-      );
+      throw new Error("AWS KMS returned no CiphertextForRecipient: it did not act on the attestation document");
     }
     assertSameKey(response, kmsHeader.keyArn);
 
@@ -273,7 +237,7 @@ export class AwsKmsNitroKeyRelease implements KeyRelease {
       dataKey = openRecipientEnvelope(envelope, privateKey);
     } catch (e) {
       // The outline holds no key material. It is what is needed to see how KMS's answer
-      // differs from the structure this code was written against (05a O2).
+      // differs from the structure this code was written against.
       throw new Error(`${(e as Error).message}. Structure: ${describeEnvelopeStructure(envelope)}`);
     }
     if (dataKey.length !== DATA_KEY_BYTES) {

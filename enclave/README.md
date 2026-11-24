@@ -2,16 +2,27 @@
 
 Specification: [05a](../specs/remote-signer/05a-tee-aws.md). This page is the procedure.
 
-**Status 2026-11-24:** nothing here has run in an enclave. The images build and the parent files run on Amazon Linux 2023 in Docker; the forwarder, datagram relay and stop request pass over vsock loopback. KMS key release is built (asymmetric KMS key, bundle made on an air-gapped machine) and has run against a fake KMS only. A signer cannot finish booting on Nitro yet (no networked store), so the first hardware run is the **probe**, and the second is [key release](#key-release-with-aws-kms), which ends at the store.
+**Status 2026-11-24:** run once on hardware (us-east-2, m6g.xlarge, Amazon Linux 2023 arm64, nitro-cli 1.5.3). The probe passes every check below, and a signer in an enclave opens a bundle with [key release from AWS KMS](#key-release-with-aws-kms). A signer cannot finish booting on Nitro yet (no networked store on this branch): it stops at the store, after `Opened the bundles`.
 
 ## Parent instance
 
-| Need                                                                    | Check                                                              |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Nitro instance with enclave support, Amazon Linux 2023, arm64 or x86_64 | `ls /dev/nitro_enclaves`                                           |
-| `nitro-cli` and the allocator, memory and CPUs reserved for the enclave | `nitro-cli --version`, `systemctl status nitro-enclaves-allocator` |
-| Docker with BuildKit                                                    | `docker buildx version`                                            |
-| This repository at the commit under test                                | `git rev-parse HEAD`                                               |
+An instance type with Nitro Enclaves, launched with enclave support on (`--enclave-options Enabled=true`), Amazon Linux 2023, arm64 or x86_64. `--nitro.cpus 2` needs an instance with at least 4 vCPUs.
+
+```bash
+sudo dnf install -y aws-nitro-enclaves-cli aws-nitro-enclaves-cli-devel docker git
+# The allocator reserves 512 MiB by default: the enclave needs --nitro.memory, 4096 here
+sudo sed -i 's/^memory_mib:.*/memory_mib: 4096/' /etc/nitro_enclaves/allocator.yaml
+sudo systemctl enable --now nitro-enclaves-allocator docker
+```
+
+| Check                                                 | Expected              |
+| ----------------------------------------------------- | --------------------- |
+| `ls /dev/nitro_enclaves`                              | The device exists     |
+| `nitro-cli --version`                                 | A version             |
+| `systemctl is-active nitro-enclaves-allocator docker` | `active` twice        |
+| `git rev-parse HEAD`, in this repository              | The commit under test |
+
+Run the commands below as root, from the repository root. The first `docker build` downloads Zig and can take ten minutes.
 
 ## Build
 
@@ -66,8 +77,6 @@ Check 2 against the build: the document is a COSE_Sign1 structure whose payload 
 
 The bundle is encrypted to the public key of a KMS key. KMS decrypts it only for an enclave that runs the measured image, on an instance with the named role. The bundle can be made on a machine with no network: all it needs from AWS is one file. Specification and sources: [04](../specs/remote-signer/04-secrets.md) "`aws-kms`", [05a](../specs/remote-signer/05a-tee-aws.md).
 
-**Not verified:** AWS's documentation does not say whether KMS accepts an attestation document on `Decrypt` with an asymmetric key (05a O15). The first run on hardware finds out.
-
 ### 1. Build the signer image
 
 On the parent, or any machine of the same architecture:
@@ -90,7 +99,7 @@ aws kms create-key --region <region> --key-spec RSA_4096 --key-usage ENCRYPT_DEC
 aws kms get-public-key --region <region> --key-id <key ARN that create-key printed> > public-key.json
 ```
 
-`--role` is the role itself, not its instance profile and not the ARN of a session. `--admin` is the role or user that runs `create-key`.
+`--role` is the role itself, with its path if it has one: not its instance profile and not the ARN of a session. `--admin` is the role or user that runs `create-key`. For either, `aws iam get-role --role-name <name> --query Role.Arn --output text` prints the right form; `aws sts get-caller-identity` does not.
 
 ### 3. Make the bundle
 
@@ -116,7 +125,7 @@ Copy `signer-bundle.json` to the parent. It is ciphertext: the parent can do not
   --bundle ./signer-bundle.json --port 9000
 ```
 
-`Opened the bundles bundles=1, keys=<n>` in the log means key release worked. With `--store.type memory` the signer then stops with `Store type memory loses slashing protection at every restart`: the expected end of a test run on this branch.
+Run it from the directory that holds `signer.eif` and the bundle. `Opened the bundles bundles=1, keys=<n>` in the log, a few seconds after the start, means key release worked. With `--store.type memory` the signer then stops with `✖ Store type memory loses slashing protection at every restart` and `✖ The signer exited with code 1 before it was ready`: the expected end of a test run on this branch.
 
 ### What to know
 
@@ -133,18 +142,18 @@ Copy `signer-bundle.json` to the parent. It is ciphertext: the parent can do not
 
 Every message starts with `Bundle <uri>:`.
 
-| Message                                                                                                     | Meaning                                                                                                                                         | Do                                                                                                                                               |
-| ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `key release aws-kms-nitro allows one bundle per start, and N were given`                                   | More than one `--bundle`                                                                                                                        | Make one bundle with everything in it                                                                                                            |
-| `Bundle key release aws-kms needs AWS credentials`                                                          | The instance has no IAM role, or `--nitro.credentials none` was given                                                                           | Give the instance its role                                                                                                                       |
-| `Forwarder refused kms.<region>.amazonaws.com:443: …`                                                       | The parent could not connect to KMS                                                                                                             | Security group, route or VPC endpoint (firewall-settings)                                                                                        |
-| `AWS KMS Decrypt failed: AccessDeniedException: …`                                                          | The policy did not match: another image than the one measured, another role than `--role`, or the instance profile's ARN in place of the role's | Compare `nitro-cli describe-eif` with the policy. CloudTrail's `Decrypt` event shows the measurements KMS saw (`additionalEventData.recipient`). |
-| `AWS KMS Decrypt failed: InvalidCiphertextException`                                                        | The bundle was made with another public key                                                                                                     | Make the bundle again from this key's `public-key.json`                                                                                          |
-| `AWS KMS Decrypt failed: NotFoundException` / `DisabledException` / `KMSInvalidStateException`              | The key in the bundle's header does not exist in that region, is disabled or pending deletion                                                   | `remote-signer bundle inspect`; the key's state                                                                                                  |
-| `AWS KMS Decrypt failed: … certificate …`, `ExpiredTokenException`, or a message about the signature's time | The enclave's clock is off, or the credentials are old                                                                                          | Restart the forwarder; probe check 4                                                                                                             |
-| `AWS KMS returned the data key in plaintext to an attested request`                                         | The key policy lets the role decrypt without attestation: the parent can read the bundle                                                        | Use the policy from `policy-json`, with no other statement that grants `kms:Decrypt`                                                             |
-| `KMS recipient envelope … Structure: …`                                                                     | KMS's answer is not in the format the signer parses (05a O2)                                                                                    | Keep the whole line and report it                                                                                                                |
-| `Bundle decryption failed: wrong key or modified bundle`                                                    | Key release worked; the bundle file was changed after it was made                                                                               | Make the bundle again                                                                                                                            |
+| Message                                                                                                     | Meaning                                                                                                                                         | Do                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key release aws-kms-nitro allows one bundle per start, and N were given`                                   | More than one `--bundle`                                                                                                                        | Make one bundle with everything in it                                                                                                                                                                                                              |
+| `Bundle key release aws-kms needs AWS credentials`                                                          | The instance has no IAM role, or `--nitro.credentials none` was given                                                                           | Give the instance its role                                                                                                                                                                                                                         |
+| `Forwarder refused kms.<region>.amazonaws.com:443: …`                                                       | The parent could not connect to KMS                                                                                                             | Security group, route or VPC endpoint (firewall-settings)                                                                                                                                                                                          |
+| `AWS KMS Decrypt failed: AccessDeniedException: …`                                                          | The policy did not match: another image than the one measured, another role than `--role`, or the instance profile's ARN in place of the role's | Compare `nitro-cli describe-eif --eif-path signer.eif` with the policy (`aws kms get-key-policy`). CloudTrail shows the measurements KMS saw only for a `Decrypt` that succeeded (`additionalEventData.recipient`, base64): a denied one has none. |
+| `AWS KMS Decrypt failed: InvalidCiphertextException: UnknownError`                                          | The bundle was made with another public key                                                                                                     | Make the bundle again from this key's `public-key.json`                                                                                                                                                                                            |
+| `AWS KMS Decrypt failed: NotFoundException` / `DisabledException` / `KMSInvalidStateException`              | The key in the bundle's header does not exist in that region, is disabled or pending deletion                                                   | `remote-signer bundle inspect`; the key's state                                                                                                                                                                                                    |
+| `AWS KMS Decrypt failed: … certificate …`, `ExpiredTokenException`, or a message about the signature's time | The enclave's clock is off, or the credentials are old                                                                                          | Restart the forwarder; probe check 4                                                                                                                                                                                                               |
+| `AWS KMS returned the data key in plaintext to an attested request`                                         | The key policy lets the role decrypt without attestation: the parent can read the bundle                                                        | Use the policy from `policy-json`, with no other statement that grants `kms:Decrypt`                                                                                                                                                               |
+| `KMS recipient envelope … Structure: …`                                                                     | KMS's answer is not in the format the signer parses                                                                                             | Keep the whole line and report it                                                                                                                                                                                                                  |
+| `Bundle decryption failed: wrong key or modified bundle`                                                    | Key release worked; the bundle file was changed after it was made                                                                               | Make the bundle again                                                                                                                                                                                                                              |
 
 ## When it does not start
 

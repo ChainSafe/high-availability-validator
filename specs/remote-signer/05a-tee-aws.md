@@ -261,7 +261,7 @@ sequenceDiagram
 Built (`bundle/awsKms.ts`, `bundle/cms.ts`, `bundle/awsKmsOffline.ts`); header, request, response format, parser rules, tests and sources: 04 "`aws-kms`", "`aws-kms-nitro`" (sources K1–K28, fetched 2026-11-24).
 
 - The KMS key is asymmetric (`RSA_4096`, `ENCRYPT_DECRYPT`). The bundle is made on an air-gapped machine from its public key; the signer is started with that one bundle (04 "One bundle").
-- **Not verified (O15):** that KMS accepts `Recipient` on `Decrypt` with an asymmetric key and evaluates `kms:RecipientAttestation:*` for it. AWS documents neither say so nor restrict it; evidence in 04.
+- **Verified on hardware (O15, 2026-11-24):** KMS accepts `Recipient` on `Decrypt` with an asymmetric key and evaluates `kms:RecipientAttestation:*` for it. AWS's documents do not say so; observations in 04.
 
 | Fact | Source |
 | --- | --- |
@@ -284,7 +284,7 @@ Implementation notes:
 | State | Item |
 | --- | --- |
 | Closed by this work | TODO 17 (release, CMS parsing); the KMS half of TODO 16; O9 as far as AWS documents go: size limits above |
-| Still needs hardware | O15: attestation with an asymmetric KMS key at all. O2: today's KMS response against the parser, and a real document being accepted. O9: accepted RSA sizes other than 2048 for the enclave's key, and any age limit on the document: not documented. |
+| Still needs hardware | O9: accepted RSA sizes other than 2048 for the enclave's key, and any age limit on the document: not documented, not tested. |
 | Still needs code | A networked store (TODO 11) before a signer on Nitro gets past boot step 3; until then a first run ends at the store, after `Opened the bundles`. |
 
 ### Key policy
@@ -455,10 +455,10 @@ Pending edits; listed in [TODO](./TODO.md).
 
 | # | Item | How to close |
 | --- | --- | --- |
-| O1 | Node 24 on the own kernel inside an enclave | Boot the image on hardware |
-| O2 | Real KMS `CiphertextForRecipient` bytes match the CMS shape of [A14] | First run on hardware (`enclave/README.md`). Parser built against AWS's two recorded responses (04). A refused structure prints its outline; add that shape as a test vector. |
+| O1 | Node 24 on the own kernel inside an enclave | Boot the image on hardware. On the stock kernel it runs (O14). |
+| O2 | Real KMS `CiphertextForRecipient` bytes match the CMS shape of [A14] | **Closed 2026-11-24.** They do: form 1 of 04, 493 bytes. The parser opens it; the answer is kept as a test vector. |
 | O3 | PCRs predicted by `eif_build` equal the attested ones | Hardware (image research O11) |
-| O4 | vsock and `/dev/nsm` through the addon inside an enclave | Hardware (TODO 21) |
+| O4 | vsock and `/dev/nsm` through the addon inside an enclave | **Closed 2026-11-24.** Both work: the probe served over vsock and returned a 4465-byte attestation document in 8 ms. |
 | O5 | Entropy at first use inside the enclave; NSM `GetRandom` in the addon | Read the own kernel's config and the NSM driver's `nsm-hwrng` path [A19]; add `GetRandom` |
 | O6 | Forwarder and `nitro-cli` in a container: device, hugepages, `AF_VSOCK` | Test on a parent instance |
 | O7 | Minimum enclave memory for our image (ramdisk + Node heap) | Measure once the image exists |
@@ -466,10 +466,10 @@ Pending edits; listed in [TODO](./TODO.md).
 | O9 | KMS limits on the attestation document's age and on the RSA key size | Age and accepted RSA sizes: not found in AWS documents (searched again 2026-11-24). Documented: `public_key` ≤ 1024 bytes [A4], document ≤ 262144 bytes [A8d]. AWS's client uses RSA-2048 [A14], as does the signer. Test other sizes on hardware only if needed. |
 | O10 | An own 6.12 kernel boots under the Nitro hypervisor with AWS's microvm config carried forward | Hardware |
 | O11 | AWS's vsock patch applies to 6.12; the kernel build is reproducible | Build twice in CI (TODO 38) |
-| O15 | KMS `Decrypt` with `Recipient` on an asymmetric (`RSA_4096`) KMS key, and `kms:RecipientAttestation:*` conditions evaluated for it | Not stated in AWS documents (04, checked 2026-11-24). First run on hardware (`enclave/README.md`): every message it could fail with names O15. If KMS does not support it, the air-gapped model needs another way to bind release to the enclave. |
-| O12 | `GET …/iam/security-credentials/` returns the role name on its first line | Run on an instance with a role |
-| O13 | Datagram relay, `STOP`, and the signer ending the enclave when its forwarder dies, on hardware | Run the probe (`enclave/README.md`) |
-| O14 | Node 24 on the stock `nitro-cli` kernel | The probe's `/` reports the kernel; a failed boot is the answer |
+| O15 | KMS `Decrypt` with `Recipient` on an asymmetric (`RSA_4096`) KMS key, and `kms:RecipientAttestation:*` conditions evaluated for it | **Closed 2026-11-24.** Both hold (04). PCR3 is SHA-384 of 48 zero bytes and the role's ARN including its path; it follows the instance profile at the next enclave launch. CloudTrail records the measurements KMS saw, base64, on successful `Decrypt` events only: a denied event has none. |
+| O12 | `GET …/iam/security-credentials/` returns the role name on its first line | **Closed 2026-11-24.** The forwarder read the role and its credentials (IMDSv2 required, hop limit 1). |
+| O13 | Datagram relay, `STOP`, and the signer ending the enclave when its forwarder dies, on hardware | **Closed 2026-11-24.** Probe rows 4, 6, 7: SIGINT ends the forwarder with exit 0 in about 0.5 s and no enclave is left; after `kill -9` the enclave is gone within 2 s. |
+| O14 | Node 24 on the stock `nitro-cli` kernel | **Closed 2026-11-24.** Node v24.22.3 runs on the stock kernel `4.14.256-209.484.amzn2.aarch64` (nitro-cli 1.5.3). Clock source `arch_sys_counter`, the only one offered; `nsm-hwrng`, `crng init done` at 0.61 s. |
 
 ## Sources
 

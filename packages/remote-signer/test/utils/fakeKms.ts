@@ -22,9 +22,8 @@ import {makeTlsFixture} from "./node.js";
 // attested `Decrypt` with a `CiphertextForRecipient` for the public key in the attestation
 // document. It does not verify the document: that one is made up too.
 //
-// Whether real KMS accepts an attestation document together with an asymmetric key is not
-// stated in its documentation (05a O15). This fake does, because that is what the signer is
-// built to expect; `refuseRecipient` plays the other possibility.
+// Real KMS accepts an attestation document together with an asymmetric key (run on hardware,
+// 2026-11-24: 05a O15). `refuseRecipient` plays a KMS that refuses the request.
 
 export interface FakeKmsCredentials {
   accessKeyId: string;

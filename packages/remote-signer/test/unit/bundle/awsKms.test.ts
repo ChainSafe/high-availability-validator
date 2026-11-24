@@ -8,7 +8,6 @@ import {Keystore} from "@chainsafe/bls-keystore";
 import {SecretKey} from "@chainsafe/blst";
 import {toHex} from "@lodestar/utils";
 import {
-  ASYMMETRIC_ATTESTATION_HINT,
   AwsKmsKeyRelease,
   AwsKmsNitroKeyRelease,
   assertAwsKmsHeader,
@@ -469,53 +468,28 @@ describe("AWS KMS key release against a fake KMS", () => {
       }
     });
 
-    describe("if KMS does not support attestation with an asymmetric key (not verified)", () => {
-      // Its documentation does not say. Whichever way a first run on hardware shows it, the
-      // message must name the possibility.
-      it("says so when KMS refuses the request", async () => {
-        for (const refusal of [
-          ["ValidationException", "Recipient is not supported for this key"],
-          ["UnsupportedOperationException", "The operation is not supported for asymmetric keys"],
-          ["AccessDeniedException", "not authorized to perform: kms:Decrypt"],
-        ] as [string, string][]) {
-          const server = await startKms({refuseRecipient: refusal});
-          const release = new AwsKmsNitroKeyRelease({platform: platformFor(server), credentials, ca: server.ca});
-          const error = await release.unwrap(newAwsKmsHeader(server.keyArn), await wrap(server)).catch((e) => e);
-          expect(error.message).toContain(`AWS KMS Decrypt failed: ${refusal[0]}: ${refusal[1]}`);
-          expect(error.message).toContain(ASYMMETRIC_ATTESTATION_HINT);
-          expect(error.message).toContain("05a O15");
-        }
-      });
+    it("reports KMS's refusal as KMS worded it", async () => {
+      // What real KMS answers when the measurements do not match the key policy
+      const refusal: [string, string] = ["AccessDeniedException", "not authorized to perform: kms:Decrypt"];
+      const server = await startKms({refuseRecipient: refusal});
+      const release = new AwsKmsNitroKeyRelease({platform: platformFor(server), credentials, ca: server.ca});
+      const error = await release.unwrap(newAwsKmsHeader(server.keyArn), await wrap(server)).catch((e) => e);
+      expect(error.message).toBe(`AWS KMS Decrypt failed: ${refusal[0]}: ${refusal[1]}`);
 
-      it("says so when KMS ignores the document and answers in plaintext, or with nothing", async () => {
-        const plaintext = await startKms({
-          alterDecryptResponse: (response, {dataKey}) => ({
-            KeyId: response.KeyId,
-            Plaintext: dataKey.toString("base64"),
-          }),
-        });
-        const first = new AwsKmsNitroKeyRelease({platform: platformFor(plaintext), credentials, ca: plaintext.ca});
-        await expect(first.unwrap(newAwsKmsHeader(plaintext.keyArn), await wrap(plaintext))).rejects.toThrow(
-          ASYMMETRIC_ATTESTATION_HINT
-        );
-        const nothing = await startKms({alterDecryptResponse: (response) => ({KeyId: response.KeyId})});
-        const second = new AwsKmsNitroKeyRelease({platform: platformFor(nothing), credentials, ca: nothing.ca});
-        const error = await second.unwrap(newAwsKmsHeader(nothing.keyArn), await wrap(nothing)).catch((e) => e);
-        expect(error.message).toContain("returned no CiphertextForRecipient");
-        expect(error.message).toContain(ASYMMETRIC_ATTESTATION_HINT);
-      });
+      const other = newAwsKmsHeader(kms.keyArn.replace("1234abcd", "ffffffff"));
+      const ours = new AwsKmsNitroKeyRelease({platform: platformFor(kms), credentials, ca: kms.ca});
+      const wrongKey = await ours.unwrap(other, wrapped).catch((e) => e);
+      expect(wrongKey.message).toContain("IncorrectKeyException");
+      const noRoute = new AwsKmsNitroKeyRelease({platform: new UntrustedPlatform(), credentials, ca: kms.ca});
+      const unreachable = await noRoute.unwrap(newAwsKmsHeader(kms.keyArn), wrapped).catch((e) => e);
+      expect(unreachable.message).toContain("Forwarder refused");
+    });
 
-      it("does not say so for failures that have another cause", async () => {
-        const release = new AwsKmsNitroKeyRelease({platform: platformFor(kms), credentials, ca: kms.ca});
-        const other = newAwsKmsHeader(kms.keyArn.replace("1234abcd", "ffffffff"));
-        const wrongKey = await release.unwrap(other, wrapped).catch((e) => e);
-        expect(wrongKey.message).toContain("IncorrectKeyException");
-        expect(wrongKey.message).not.toContain("O15");
-        const noRoute = new AwsKmsNitroKeyRelease({platform: new UntrustedPlatform(), credentials, ca: kms.ca});
-        const unreachable = await noRoute.unwrap(newAwsKmsHeader(kms.keyArn), wrapped).catch((e) => e);
-        expect(unreachable.message).toContain("Forwarder refused");
-        expect(unreachable.message).not.toContain("O15");
-      });
+    it("refuses an answer without the encrypted data key", async () => {
+      const nothing = await startKms({alterDecryptResponse: (response) => ({KeyId: response.KeyId})});
+      const release = new AwsKmsNitroKeyRelease({platform: platformFor(nothing), credentials, ca: nothing.ca});
+      const error = await release.unwrap(newAwsKmsHeader(nothing.keyArn), await wrap(nothing)).catch((e) => e);
+      expect(error.message).toContain("returned no CiphertextForRecipient");
     });
 
     it("refuses an answer for another key", async () => {
@@ -673,8 +647,6 @@ describe("AWS KMS key release against a fake KMS", () => {
       const release = new AwsKmsKeyRelease({platform: platformFor(kms), credentials, ca: kms.ca});
       const error = await release.unwrap(newAwsKmsHeader(kms.keyArn), wrapped).catch((e) => e);
       expect(error.message).toContain("AWS KMS Decrypt failed: AccessDeniedException");
-      // Nothing attested here: the note about attestation does not belong
-      expect(error.message).not.toContain("O15");
     });
 
     it("refuses an answer without the data key, or for another key", async () => {

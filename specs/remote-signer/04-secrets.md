@@ -118,7 +118,7 @@ Selected by bundle header `keyRelease.type` + platform:
 Any other combination: refuse to start. The KMS key policy, not the signer, is what enforces attestation.
 
 - Selection uses `hostTrusted` and the evidence format, never the platform's name (`selectKeyRelease`).
-- Built: `passphrase`, `aws-kms`, `aws-kms-nitro` (`bundle/keyRelease.ts`, `bundle/awsKms.ts`, `bundle/cms.ts`, `bundle/awsKmsOffline.ts`). `aws-kms-nitro` has run against a fake KMS only (05a O2, O15).
+- Built: `passphrase`, `aws-kms`, `aws-kms-nitro` (`bundle/keyRelease.ts`, `bundle/awsKms.ts`, `bundle/cms.ts`, `bundle/awsKmsOffline.ts`). `aws-kms-nitro` has opened a bundle in a Nitro enclave against AWS KMS (05a O2, O15: closed 2026-11-24).
 
 Cloud API credentials (KMS, secret source), always passed to each client explicitly. Default credential chains and metadata clients are never used by the signer.
 
@@ -203,14 +203,16 @@ Trusted host (`aws-kms`): `Decrypt` without `Recipient`; the response `Plaintext
 
 Refused: a response with a non-empty `Plaintext` (the answer is not bound to the enclave); no `CiphertextForRecipient`; another `KeyId`.
 
-**Not verified: attestation with an asymmetric KMS key (05a O15).** AWS's documentation does not say whether `Decrypt` accepts `Recipient` when the KMS key is asymmetric, nor whether the `kms:RecipientAttestation:*` condition keys are evaluated for it. It does not restrict either to symmetric keys.
+**Verified on hardware (05a O15, 2026-11-24):** KMS accepts `Recipient` on `Decrypt` with an asymmetric (`RSA_4096`) KMS key and evaluates the `kms:RecipientAttestation:*` condition keys for it. AWS's documentation does not say so.
 
-| Evidence | Source |
+| Observed | |
 | --- | --- |
-| `Decrypt` is documented for symmetric and asymmetric keys, and "also supports AWS Nitro Enclaves" through `Recipient`, with no key type named | [K1] |
-| The attestation condition keys are listed for `Decrypt`, `DeriveSharedSecret`, `GenerateDataKey`, `GenerateDataKeyPair`, `GenerateRandom` "with a KMS key", no key type named. `DeriveSharedSecret` exists only for asymmetric (ECC, SM2) keys, so attestation is not limited to symmetric keys in general. | [K5] [K28] |
-| AWS's enclave client attaches `Recipient` to every `Decrypt` and accepts `RSAES_OAEP_SHA_1` / `RSAES_OAEP_SHA_256` as its encryption algorithm ("`--key-id` … for symmetric keys, is optional"). Its integration test encrypts without naming an algorithm, which KMS allows only for a symmetric key [K14]: no AWS test of the asymmetric case was found. | [K9] `source/kms.c`, `bin/kmstool-enclave-cli/README.md`, `tests/kmstool-enclaves/integration/test_kms.sh` |
-| If KMS does not support it | A first run shows one of: a KMS error (`ValidationError`, `AccessDeniedException`, other), a `Plaintext` answer, or no `CiphertextForRecipient`. Each of these messages ends with "KMS may not support attestation with an asymmetric key: not verified, see 05a O15". |
+| Attested `Decrypt` from the enclave, policy matching | `CiphertextForRecipient` (493 bytes), no `Plaintext`; the bundle opens |
+| Same role, no attestation document (`aws kms decrypt` on the parent) | `AccessDeniedException` |
+| Policy with one hex digit of PCR2 changed; with PCR3 of another ARN; with another image's PCR0 and PCR2 | `AccessDeniedException`, each on its own |
+| A real attestation document of another image | `AccessDeniedException` |
+| Bytes that are not an attestation document | `ValidationException: AWS KMS cannot parse the attestation document.` |
+| A bundle made with another key's public key | `InvalidCiphertextException`, with no message text |
 
 | Fact | Source |
 | --- | --- |
@@ -285,7 +287,7 @@ Tested against (`test/unit/bundle/cms.test.ts`, `awsKms.test.ts`):
 | 7 valid CMS messages KMS does not send (PKCS #1 v1.5, OAEP SHA-1, MGF1 SHA-1, AES-128-CBC, AES-256-GCM, `issuerAndSerialNumber`, two recipients) | Same | Refused |
 | KMS-form envelope for the key in the attestation document | Test encoder, element-for-element equal to the [K9] vectors | End to end: fake KMS over HTTPS through `platform.dial`, SigV4 checked, `bundle create` → `loadBundles` |
 
-Not verified without hardware: that today's KMS still sends this layout (05a O2); a real attestation document being accepted.
+Verified on hardware (05a O2, 2026-11-24): KMS sends form 1 (constructed, indefinite-length `encryptedContent`), 493 bytes for a 32-byte plaintext, and the parser opens it. That answer is a test vector (`LIVE_KMS_RESPONSE`).
 
 #### Key policy
 

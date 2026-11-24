@@ -9,6 +9,7 @@ import {
 import {
   AWS_KMS_RESPONSES,
   DATA_KEY,
+  LIVE_KMS_RESPONSE,
   OPENSSL_ENVELOPES,
   OPENSSL_REFUSED,
   OTHER_PRIVATE_KEY_PEM,
@@ -32,6 +33,20 @@ function withByte(bytes: Uint8Array, index: number, value: number): Uint8Array {
   copy[index] = value;
   return copy;
 }
+
+describe("the answer of AWS KMS to a Nitro enclave, recorded from the service", () => {
+  it("decrypts to the value that was encrypted", () => {
+    const privateKey = createPrivateKey(LIVE_KMS_RESPONSE.recipientPrivateKeyPem);
+    const plaintext = openRecipientEnvelope(LIVE_KMS_RESPONSE.envelope, privateKey);
+    expect(Buffer.from(plaintext)).toEqual(LIVE_KMS_RESPONSE.plaintext);
+  });
+
+  it("is refused when cut short or followed by more bytes", () => {
+    const {envelope} = LIVE_KMS_RESPONSE;
+    expect(() => parseRecipientEnvelope(envelope.subarray(0, envelope.length - 1))).toThrow();
+    expect(() => parseRecipientEnvelope(Buffer.concat([envelope, Buffer.from([0])]))).toThrow();
+  });
+});
 
 describe("parseRecipientEnvelope", () => {
   describe("responses from AWS KMS, kept in AWS's own tests", () => {

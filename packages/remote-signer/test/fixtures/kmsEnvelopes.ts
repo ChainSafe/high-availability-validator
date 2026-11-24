@@ -305,3 +305,53 @@ export const OPENSSL_REFUSED: {name: string; description: string; envelope: Uint
     ]),
   },
 ];
+
+/**
+ * What AWS KMS itself answered on 2026-11-24 (us-east-2): `Decrypt` of a known 32-byte value
+ * that was encrypted to the public key of an `RSA_4096` KMS key, with the attestation document
+ * of a Nitro enclave and `KeyEncryptionAlgorithm: RSAES_OAEP_SHA_256`. The recipient key pair
+ * was made for this one call and protects nothing else.
+ */
+export const LIVE_KMS_RESPONSE = {
+  envelope: Buffer.from(
+    "MIAGCSqGSIb3DQEHA6CAMIACAQIxggFrMIIBZwIBAoAg8FEbw3Dmhwu3/3o+Dqb1qgDpHDualLDaMKEMDBr1+U8wPAYJKoZIhvcN" +
+    "AQEHMC+gDzANBglghkgBZQMEAgEFAKEcMBoGCSqGSIb3DQEBCDANBglghkgBZQMEAgEFAASCAQC3mWPxXaP+b/JO69lPP5uLSTGb" +
+    "gnnaxF0X5WIU9ke6pqOGqz7qR6sSD+OV/UTfpdUagMJAD0LVoKThp9Wc8viBMvxkwaGFdgXoA87X5UnXTMYoD8Q5I6fF9aynlCoF" +
+    "udgI8qJVHU9J/Y8+wWLIh39J9YZJtrulJj35NPJLL+12nkTOf9bdFR9Hx+di0JcD7omierFVWT6/z7qLccRWTMpjXdHhZ2iRnvEw" +
+    "ndczXcPAStcT+q6mO1A/otLu9ZYdecF/32c777P76KButAthSin319NscAoObgk530vKfyL1vso82KBMbmz+QTivxb49Ltl8bCzZ" +
+    "g0z8cE75uZIT69QdMIAGCSqGSIb3DQEHATAdBglghkgBZQMEASoEEEpT0Gs0jhTnePOnz44ZUmWggAQwl/rzqLp9mBet8UNusVbG" +
+    "2IxOPGJhxvWuodPy5cwxK++9GHwmwpA0rEYnf8zDKrm2AAAAAAAAAAAAAA==",
+    "base64"
+  ),
+  plaintext: Buffer.from("ea34f0862dd418cf713b79ee0f6ec8aa88234def6ec05b4bcdb1713d9046942d", "hex"),
+  recipientPrivateKeyPem: [
+    "-----BEGIN PRIVATE KEY-----",
+    "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDKKm0lgeKxg+2T",
+    "t0SKc8J65V+bTQACz0sd7xKgS4n73Q/KjgxD6L6al0FILsZYVQyMIpUefNfWGB9o",
+    "BfRHZzoSGjhcZRgU3skqA9W90BkO9K2R8vSLyZvfWmq5+bjiPtLnVyXlLtn6bc85",
+    "Y8PWr+JTpWxdVX+7aShrBrtU/BK6M+G7M99Yph0AZzSHcA+b4zZZRZWI/jPIIg+W",
+    "Y8oCOQsRP6dP1GJ67A5rJj5YGQt9rMrtPUeM8wxzilQpVQBNqI5oafZ88J5XULP2",
+    "nl+c+ziHZKRyruwPiYHBB5JFyf/aTkFMeiAeeejr//A/6G7COHZCQY4RNf4Qp4Yh",
+    "UAeaUj9LAgMBAAECggEAIYUeqx0PFk8r7Csd7TWREHQfAblRqtBDbIeATMhZl5jU",
+    "DnS2VJLZpPjhSnOe+snB69ZWvUMGkn6rbmxWUCSDJ2SQ5cOeq48znDNzPtFV5k9B",
+    "cYqZa41ruoExDab54GF5nKwBd4To1YdcLZrSFN2oJtBYgwfdxu2CVcSRo7Sr8j1u",
+    "bxDfp7g/3Jv+AcPLYLDMdw3slKo+X+YnZSrJ6stkil1yy4B5wIcMlcicSUXFrQA5",
+    "2XOWznxWjZDEOSeEvARCxEQr+KwT07gTb+PI9pZMmfHYmPvCMmqCc3VwSVbBH5ek",
+    "FOrmskOs+V2K9Xzslbq7k01iSbLwcXt2ulUNOzhdGQKBgQDu6egfy68NKz+FBWyo",
+    "5i8ladEWL0pHkXSH4AqSVlB7ULf9Fe4TzJCZqXDVOgD63ccss/k3aA8cnBnlEKgb",
+    "CB43ZcowqGugAk0BEvBv0N/FZgqEnt6fhYXwH+lDveh0Fa9C1ANxQ4VTKBXbqS6T",
+    "B1JqEjSNCO+sfC8Ez3r5F6qW5QKBgQDYn7p1ZX+GhLRXhUzu8KjZMLxaaWWyseEF",
+    "7xMCeCpipm9HEUcM43jGywaJz/aOsbW547p+9sIpA4Cx1UNwtGzFRQnUbrxQYI+G",
+    "kV3tCjvm2Kt5+98M7vylSUL4d5XI91df3bR0uzhz8QKE6Nb5vJhh0OWdfFg0V1ZY",
+    "9cTTs2BqbwKBgQCcen8aNCHXEjhsO31Lsle2vXPAgAC6lz4nsEm8RuQ3oEqhbLee",
+    "KCGdQykvvundZVyKnuXfsDwVlPgw25P/AHYp+nVPIUA8cMVWqrznv3qQo6DH8/YD",
+    "rURoXb4+LCgPwBQmRQ5sJLkyGdMXJ9vlWKpV5s6cgPnZkwyIrgvxEdsdMQKBgExd",
+    "Kn7+E9GY8HY18KP+xJcj/hIlO4ud90R/PgVN1StHnsy/w3tAqS/zHE/ytukgrn5k",
+    "UDc3x8Rrjq+iDY8qm3mDV+7CRrJTB+WZUzIfvHQph3GOH9hQW1HtHKW4il35C50o",
+    "69eGtGTy3j96UWZiXJmG6Zr13aY975uWsBctEd0TAoGBAMdFYt1gbosCJNKjARhL",
+    "bETcVyRf0NWlflJF1dBaHOI4nNZklYPq2ElQx8Mp/W5HplFurUyHxyDTiQlTGBj7",
+    "AdOVLtbOGkFDrTpDkiNTJOFLqJtctyt9vd27g5cv9p28On9nVQO4zwNt/alnhVDs",
+    "PTO5PjE2Z32Pvz6EA21XXegU",
+    "-----END PRIVATE KEY-----",
+  ].join("\n"),
+};
