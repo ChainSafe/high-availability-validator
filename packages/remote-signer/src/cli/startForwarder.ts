@@ -37,7 +37,7 @@ const ALLOWED_DESTINATION = /^(\*|[A-Za-z0-9._:-]{1,253}):[1-9][0-9]{0,4}(\/udp)
  * `start --tee mock | nitro` (05, 06): this process is the forwarder; the signer runs in the
  * child process or enclave it launches. Nothing here handles a secret.
  */
-export async function startForwarder(args: ForwarderArgs, logger: Logger): Promise<Forwarder> {
+export async function startForwarder(args: ForwarderArgs, logger: Logger, signal?: AbortSignal): Promise<Forwarder> {
   const bundles = args.bundle ?? [];
   // The probe image is not a signer and opens no bundle (05a "Hardware probe")
   if (args.probe === true && bundles.length > 0) throw new Error("--probe takes no --bundle");
@@ -107,6 +107,7 @@ export async function startForwarder(args: ForwarderArgs, logger: Logger): Promi
       metrics: {enabled: args.metrics, host: args["metrics.address"], port: args["metrics.port"]},
       allow,
       logger,
+      signal,
     });
     void forwarder.exited.finally(cleanup);
     return forwarder;

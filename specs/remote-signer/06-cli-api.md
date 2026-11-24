@@ -135,7 +135,7 @@ stateDiagram-v2
 - API port opens only in `Ready`.
 - No in-process restart. Process supervisor (systemd, k8s) restarts the signer, or the forwarder on Nitro.
 - `Stopping`: stop accepting, drain in-flight ≤ 5 s, `signer.close()`, close stores.
-- Forwarder: exits when the signer exits, with the same success / failure (05).
+- Forwarder: exits when the signer exits, with the same success / failure (05). A signal while it is still launching the signer ends the launch at once, exit 1.
 
 ## Web3Signer API
 

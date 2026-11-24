@@ -131,7 +131,8 @@ Detail, sources and pending corrections: [05a](./05a-tee-aws.md).
 2. `nitro-cli run-enclave --eif-path <eif> --cpu-count <n> --memory <mib> --enclave-cid <cid>`.
 3. Probe vsock `<cid>:<port>` until accepted, then open the TCP listeners.
 4. Poll `nitro-cli describe-enclaves`; enclave gone → exit 1.
-5. SIGINT / SIGTERM → close listeners, send `STOP`, wait up to 30 s for the enclave to be gone, else `nitro-cli terminate-enclave`; exit 0.
+5. SIGINT / SIGTERM → close listeners, send `STOP`, wait up to 30 s for the enclave to be gone, else `nitro-cli terminate-enclave`; exit 0. `terminate-enclave` failing because the enclave ended by itself in the meantime is a clean stop; failing with the enclave still running → exit 1.
+6. SIGINT / SIGTERM during steps 2–3 → the launch is given up at once: `terminate-enclave` (or `SIGTERM` to the `mock` child), exit 1. It does not wait for the start timeout.
 
 | Default | Value |
 | --- | --- |

@@ -50,6 +50,8 @@ export interface ForwarderOptions {
    */
   allow: ReadonlySet<string> | null;
   logger: Logger;
+  /** Aborting it during `start` ends the launch: the signer is stopped and `start` rejects */
+  signal?: AbortSignal;
   /** Receives the signer's log bytes. Default: this process's stdout. */
   onSignerLog?: (chunk: Buffer) => void;
   startTimeoutMs?: number;
@@ -123,8 +125,15 @@ export class Forwarder {
         void proxyOutbound(connection, opts.allow, track, logger);
       };
 
+      opts.signal?.throwIfAborted();
       launched = await opts.launcher.start();
-      await waitUntilAccepting(channel, launch.api.port, launched, opts.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS);
+      await waitUntilAccepting(
+        channel,
+        launch.api.port,
+        launched,
+        opts.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS,
+        opts.signal
+      );
 
       // Inbound listeners open only now: a client never reaches a signer that is not ready
       let metricsPort: number | null = null;
@@ -180,15 +189,17 @@ export class Forwarder {
   }
 }
 
-/** Probe the signer's API port until it accepts. Rejects if the signer exits first or on timeout. */
+/** Probe the signer's API port until it accepts. Rejects if the signer exits first, on timeout or on abort. */
 async function waitUntilAccepting(
   channel: Channel,
   port: number,
   launched: Launched,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<void> {
   let finished = false;
   let timer: NodeJS.Timeout | undefined;
+  let onAbort = (): void => {};
   const probe = async (): Promise<void> => {
     while (!finished) {
       try {
@@ -215,10 +226,16 @@ async function waitUntilAccepting(
           timeoutMs
         );
       }),
+      new Promise<never>((_, reject) => {
+        onAbort = () => reject(signal?.reason as Error);
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener("abort", onAbort, {once: true});
+      }),
     ]);
   } finally {
     finished = true;
     clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
   }
 }
 

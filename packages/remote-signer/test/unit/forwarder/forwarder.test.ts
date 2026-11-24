@@ -91,6 +91,27 @@ describe("Forwarder", () => {
     await expect(signerSide.connect(CONFIG_PORT)).rejects.toThrow();
   });
 
+  it("gives up the launch and stops the signer when it is aborted", async () => {
+    const signer = new FakeSigner(dir, API_PORT, {neverListen: true});
+    const launching = new AbortController();
+    const started = Date.now();
+    const starting = startTestForwarder(dir, signer, {signal: launching.signal});
+    setTimeout(() => launching.abort(new Error("Stopped by SIGINT during launch")), 50);
+    await expect(starting).rejects.toThrow("Stopped by SIGINT during launch");
+    // Not the start timeout of two minutes
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(signer.stopped).toBe(true);
+    await expect(signerSide.connect(CONFIG_PORT)).rejects.toThrow();
+  });
+
+  it("launches nothing when it is aborted before the launch", async () => {
+    const signer = new FakeSigner(dir, API_PORT);
+    const launching = new AbortController();
+    launching.abort(new Error("Stopped by SIGTERM during launch"));
+    await expect(startTestForwarder(dir, signer, {signal: launching.signal})).rejects.toThrow("Stopped by SIGTERM");
+    expect(signer.started).toBe(false);
+  });
+
   it("fails when the signer exits before it is ready", async () => {
     const signer = new FakeSigner(dir, API_PORT, {neverListen: true});
     const starting = startTestForwarder(dir, signer);

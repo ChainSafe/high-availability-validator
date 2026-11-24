@@ -139,21 +139,32 @@ async function runForwarder(args: StartArgs, logger: Logger): Promise<Forwarder>
 
   let forwarder: Forwarder | undefined;
   let stopRequested = false;
+  const launching = new AbortController();
+  const stop = (running: Forwarder): void => {
+    // `exited` ends the process on success. A stop that fails leaves the signer's state unknown.
+    running.stop().catch((e: Error) => {
+      logger.error("Stopping the signer failed", {}, e);
+      process.exit(1);
+    });
+  };
   const onSignal = (signal: string): void => {
     if (stopRequested) return;
     stopRequested = true;
     logger.info("Received signal", {signal});
-    // During launch: finish launching, then stop
-    void forwarder?.stop();
+    // During launch: give up at once. A signer that never comes up would otherwise hold the
+    // process until the start timeout; `Forwarder.start` stops what it has launched.
+    if (forwarder === undefined) launching.abort(new Error(`Stopped by ${signal} during launch`));
+    else stop(forwarder);
   };
   process.on("SIGINT", () => onSignal("SIGINT"));
   process.on("SIGTERM", () => onSignal("SIGTERM"));
 
-  forwarder = await startForwarder(args, logger);
+  forwarder = await startForwarder(args, logger, launching.signal);
   // The signer has its copy (mock); the forwarder never needs it
   delete process.env[PASSPHRASE_ENV];
   void forwarder.exited.then((code) => process.exit(code));
-  if (stopRequested) void forwarder.stop();
+  // The signal came after the launch could still be abandoned
+  if (stopRequested) stop(forwarder);
   return forwarder;
 }
 
