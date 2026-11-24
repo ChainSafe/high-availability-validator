@@ -46,4 +46,9 @@ provider and do not launch EC2. Live boot, EBS reattachment, and enclave allocat
 [AWS enclave requirements](https://docs.aws.amazon.com/enclaves/latest/user/nitro-enclave.html#nitro-enclave-reqs),
 [minimal SSM instance permissions](https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-create-iam-instance-profile.html)
 
-The standalone file test sets `enclave_enabled = false`; the default remains true for Nitro hosts.
+The standalone file test sets `enclave_enabled = false`, selecting a `t4g.micro` with 1 GiB RAM
+and an 8 GiB root disk. CPU credits use standard mode, so sustained load can throttle instead of
+billing surplus credits. Both profiles use basic monitoring. The default remains `m7g.xlarge`
+with Nitro enabled and a 32 GiB root disk. This keeps the non-TEE sanity test small without changing
+the enclave allocator's two-vCPU/four-GiB contract. Burstable timings are not fixed-performance
+architecture benchmarks.

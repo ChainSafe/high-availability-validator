@@ -81,7 +81,12 @@ run "file_host_without_enclave" {
   command = plan
   variables { enclave_enabled = false }
   assert {
-    condition     = !aws_instance.host.enclave_options[0].enabled
-    error_message = "The file signer must not enable a TEE."
+    condition = (
+      !aws_instance.host.enclave_options[0].enabled &&
+      aws_instance.host.instance_type == "t4g.micro" &&
+      aws_instance.host.credit_specification[0].cpu_credits == "standard" &&
+      aws_instance.host.root_block_device[0].volume_size == 8 && !aws_instance.host.monitoring
+    )
+    error_message = "Use a small non-TEE host with basic monitoring and no surplus CPU-credit charges."
   }
 }

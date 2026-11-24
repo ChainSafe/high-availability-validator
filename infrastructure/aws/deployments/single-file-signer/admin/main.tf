@@ -46,7 +46,7 @@ resource "aws_vpc_security_group_ingress_rule" "api" {
 resource "aws_ebs_volume" "data" {
   availability_zone = "us-east-2a"
   type              = "gp3"
-  size              = 100
+  size              = 1
   iops              = 3000
   throughput        = 125
   encrypted         = true

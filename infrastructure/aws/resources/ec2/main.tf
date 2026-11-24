@@ -48,14 +48,20 @@ resource "aws_iam_instance_profile" "host" {
 
 resource "aws_instance" "host" {
   ami                         = data.aws_ami.host.id
-  instance_type               = "m7g.xlarge"
+  instance_type               = var.enclave_enabled ? "m7g.xlarge" : "t4g.micro"
   subnet_id                   = var.subnet_id
   private_ip                  = var.private_ip
   vpc_security_group_ids      = var.security_group_ids
   associate_public_ip_address = false
   iam_instance_profile        = aws_iam_instance_profile.host.name
   ebs_optimized               = true
-  monitoring                  = true
+  monitoring                  = false
+
+  # Throttle the disposable non-TEE test when credits run out; never bill surplus credits.
+  dynamic "credit_specification" {
+    for_each = var.enclave_enabled ? [] : [true]
+    content { cpu_credits = "standard" }
+  }
 
   enclave_options { enabled = var.enclave_enabled }
   metadata_options {
@@ -66,7 +72,7 @@ resource "aws_instance" "host" {
   }
   root_block_device {
     volume_type           = "gp3"
-    volume_size           = 32
+    volume_size           = var.enclave_enabled ? 32 : 8
     encrypted             = true
     delete_on_termination = true
   }
