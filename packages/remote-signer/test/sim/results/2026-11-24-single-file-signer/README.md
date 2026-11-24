@@ -59,5 +59,19 @@ remained the same through the run. This is an end-to-end retry baseline, not fre
 throughput or a production sizing result. Future architecture comparisons need the same workload
 and load-generator placement, plus new reservations, many validators and sustained runs.
 
-Teardown verification will be recorded after cleanup completes.
+## Cleanup
+
+Ansible stopped the signer and unmounted its disk. Terraform then destroyed all 25 managed
+resources. At 06:56 UTC, [direct AWS checks](./cleanup.json) confirmed the instance was terminated
+and both disks, public IP, network interface, VPC and its network resources, ECR repository,
+transfer bucket, IAM role and instance profile were absent. Image removal and the temporary SSM
+transfer objects are recorded with their containing repository/bucket in the resource log.
+
+AWS implicitly created its regional EBS encryption key and `alias/aws/ebs` during first use.
+Those remain and are logged: [AWS-managed keys cannot be deleted by customers](https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html).
+No customer-managed KMS key was created. Terraform state has zero managed resources remaining.
+
+The private local runtime, test keys, TLS private key, token, passphrase, bundle, temporary Ansible
+controller files, and the earlier local Docker fixture/container/volumes were removed. Sanitized
+results and resource history remain committed. Terraform state is retained locally for audit.
 The permanent creation/deletion record is [RESOURCE-LOG.md](../../../../../../infrastructure/aws/RESOURCE-LOG.md).
