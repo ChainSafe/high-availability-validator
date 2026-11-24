@@ -1,0 +1,33 @@
+{
+  "observedAt": "2026-11-24T06:22:17.184Z",
+  "instanceId": "i-03645c3ec57b38ae0",
+  "instances": [
+    {
+      "type": "t4g.micro",
+      "architecture": "arm64",
+      "ami": "ami-0e0dc3e6fb1778218",
+      "enclave": false
+    }
+  ],
+  "architecture": "aarch64",
+  "cpus": 2,
+  "memoryKiB": 931880,
+  "containerId": "cc34d8fd34690f0e66f13f946d7333e544dff716afe0772f7322867b19cd8141",
+  "startedAt": "2026-11-24T06:21:07.447401765Z",
+  "restartCount": 0,
+  "imageId": "sha256:199de9ccaf13ce82656844bc2f087c95a7c4d1ff1882317a42a9f56836adf73c",
+  "imageDigests": [
+    "304817156294.dkr.ecr.us-east-2.amazonaws.com/test-file-20261124-signer@sha256:8ad1d74437f14c6c8a560ef2ffea68b908470c8a2f705381db4f162acbe3f96c"
+  ],
+  "source": {
+    "org.opencontainers.image.revision": "70589d27ad9e396a071f50728af32c9f1cf6c0bb"
+  },
+  "mount": {
+    "target": "/var/lib/signer-postgres",
+    "source": "/dev/nvme1n1",
+    "fstype": "xfs",
+    "uuid": "0b8f2d3a-44f4-41cc-bf76-ab64547bb7fd"
+  },
+  "volumeSerial": "vol0d9172713d21bde74",
+  "marker": "test-file-20261124"
+}
