@@ -288,25 +288,27 @@ describe("cli", () => {
 
     it("checks the aws-kms flags of bundle create before anything else", async () => {
       const out = path.join(dir, "kms.json");
+      const keyArn = "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab";
       const argv = ["bundle", "create", "--out", out, "--network", "hoodi", "--store.type", "memory"];
-      await expect(run([...argv, "--keyRelease.type", "aws-kms"])).rejects.toThrow("--keyRelease.keyId is required");
+      await expect(run([...argv, "--keyRelease.type", "aws-kms"])).rejects.toThrow(
+        "needs --keyRelease.keyArn, --keyRelease.publicKey and --keyRelease.publicKeySha256"
+      );
+      await expect(run([...argv, "--keyRelease.type", "aws-kms", "--keyRelease.keyArn", keyArn])).rejects.toThrow(
+        "needs --keyRelease.keyArn, --keyRelease.publicKey and --keyRelease.publicKeySha256"
+      );
+      // Not a public key: the certificate of the TLS fixture
+      const kmsFlags = ["--keyRelease.type", "aws-kms", "--keyRelease.publicKeySha256", "00".repeat(32)];
       await expect(
-        run([...argv, "--keyRelease.type", "aws-kms", "--keyRelease.keyId", "alias/signer"])
+        run([...argv, ...kmsFlags, "--keyRelease.keyArn", "alias/signer", "--keyRelease.publicKey", password])
       ).rejects.toThrow("must be a key ARN");
       await expect(
-        run([
-          ...argv,
-          "--keyRelease.type",
-          "aws-kms",
-          "--keyRelease.keyId",
-          "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
-          "--keyRelease.region",
-          "eu-west-1",
-        ])
-      ).rejects.toThrow("region must be the region of the key ARN");
-      await expect(run([...argv, "--keyRelease.region", "us-east-1"])).rejects.toThrow(
-        "--keyRelease.region needs --keyRelease.type aws-kms"
+        run([...argv, ...kmsFlags, "--keyRelease.keyArn", keyArn, "--keyRelease.publicKey", password])
+      ).rejects.toThrow("Public key file");
+      await expect(run([...argv, "--keyRelease.keyArn", keyArn])).rejects.toThrow(
+        "--keyRelease.keyArn needs --keyRelease.type aws-kms"
       );
+      // The flags of the removed online wrapping are gone
+      await expect(run([...argv, "--keyRelease.keyId", keyArn])).rejects.toThrow("Unknown argument");
       await expect(run([...argv, "--keyRelease.type", "gcp-kms"])).rejects.toThrow("Invalid values");
       expect(fs.existsSync(out)).toBe(false);
     });
@@ -320,10 +322,10 @@ describe("cli", () => {
         version: 1,
         keyRelease: {
           type: "aws-kms",
-          keyId: "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
-          region: "us-east-1",
+          keyArn: "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+          encryptionAlgorithm: "RSAES_OAEP_SHA_256",
         },
-        encryptedDataKey: Buffer.alloc(64).toString("base64"),
+        encryptedDataKey: Buffer.alloc(512).toString("base64"),
         nonce: Buffer.alloc(12).toString("base64"),
         ciphertext: Buffer.alloc(32).toString("base64"),
       };

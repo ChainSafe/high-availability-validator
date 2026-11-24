@@ -2,27 +2,27 @@ import {randomBytes} from "node:crypto";
 import fs from "node:fs";
 import {CliCommand, CliCommandOptions} from "@lodestar/utils";
 import {hashToken} from "../../api/auth.js";
-import {KmsEncryptClient} from "../../bundle/awsKmsWrap.js";
 import {
   AWS_KMS_TYPE,
-  AwsKmsWrap,
-  KeyRelease,
+  AwsKmsOfflineWrap,
   PassphraseKeyRelease,
   createBundle,
   newAwsKmsHeader,
   parseBundleFile,
+  readKmsPublicKey,
 } from "../../bundle/index.js";
 import {validateClock} from "../../bundle/payload.js";
 import {bundleUriToPath} from "../../bundle/secretSource.js";
-import {BundlePayload, KeyReleaseHeader} from "../../bundle/types.js";
+import {BundleFile, BundlePayload} from "../../bundle/types.js";
 import {PayloadArgs, payloadFromArgs, payloadOptions} from "../payloadArgs.js";
 
 export type BundleCreateArgs = PayloadArgs & {
   out: string;
   force: boolean;
   "keyRelease.type": string;
-  "keyRelease.keyId"?: string;
-  "keyRelease.region"?: string;
+  "keyRelease.keyArn"?: string;
+  "keyRelease.publicKey"?: string;
+  "keyRelease.publicKeySha256"?: string;
   "store.type"?: string;
   "store.dir"?: string;
   "clock.sources"?: string;
@@ -36,20 +36,29 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
   "keyRelease.type": {
     description:
       "How the signer unwraps the bundle. passphrase: from the environment variable REMOTE_SIGNER_PASSPHRASE. " +
-      "aws-kms: an AWS KMS key; inside a Nitro enclave KMS releases it only to the attested image",
+      "aws-kms: with the private key of an AWS KMS key, which inside a Nitro enclave KMS uses only for the " +
+      "attested image. The bundle is made offline from the key's public key: no network, no AWS credentials",
     type: "string",
     choices: ["passphrase", AWS_KMS_TYPE],
     default: "passphrase",
     group: "keyRelease",
   },
-  "keyRelease.keyId": {
-    description:
-      "aws-kms: key ARN of a symmetric encryption KMS key. This machine's AWS credentials need kms:Encrypt on it",
+  "keyRelease.keyArn": {
+    description: "aws-kms: key ARN of the RSA_4096 KMS key (not an alias)",
     type: "string",
     group: "keyRelease",
   },
-  "keyRelease.region": {
-    description: "aws-kms: region of the key. Default: the region in the key ARN",
+  "keyRelease.publicKey": {
+    description:
+      "aws-kms: file with the KMS key's public key. The output of aws kms get-public-key, or its PublicKey as " +
+      "PEM, DER or base64",
+    type: "string",
+    group: "keyRelease",
+  },
+  "keyRelease.publicKeySha256": {
+    description:
+      "aws-kms: SHA-256 of the DER public key, lower-case hex, as read on the connected machine. Not copied " +
+      "from the same medium as the public key file",
     type: "string",
     group: "keyRelease",
   },
@@ -75,35 +84,38 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
   },
 };
 
-export interface BundleCreateDeps {
-  /** The KMS client `--keyRelease.type aws-kms` wraps with. Default: one with this machine's AWS credentials. */
-  kmsClient?: KmsEncryptClient;
-}
-
-/** What wraps the new bundle's data key, and the header that tells the signer how to unwrap it */
-function selectWrap(
-  args: BundleCreateArgs,
-  deps: BundleCreateDeps
-): {keyRelease: Pick<KeyRelease, "type" | "wrap">; header: KeyReleaseHeader} {
-  if (args["keyRelease.type"] === AWS_KMS_TYPE) {
-    const keyId = args["keyRelease.keyId"];
-    if (keyId === undefined) throw new Error(`--keyRelease.keyId is required with --keyRelease.type ${AWS_KMS_TYPE}`);
-    return {keyRelease: new AwsKmsWrap(deps.kmsClient), header: newAwsKmsHeader(keyId, args["keyRelease.region"])};
-  }
-  const kmsArgs = (["keyRelease.keyId", "keyRelease.region"] as const).filter((name) => args[name] !== undefined);
-  if (kmsArgs.length > 0) {
-    throw new Error(`${kmsArgs.map((n) => `--${n}`).join(", ")} needs --keyRelease.type ${AWS_KMS_TYPE}`);
-  }
-  return {keyRelease: new PassphraseKeyRelease(), header: PassphraseKeyRelease.newHeader()};
-}
+const KMS_FLAGS = ["keyRelease.keyArn", "keyRelease.publicKey", "keyRelease.publicKeySha256"] as const;
 
 /**
- * Returns the generated tokens, for tests. The CLI prints them.
- * `deps`: what a test replaces. The executable passes none.
+ * Decides from the flags how the new bundle will be encrypted, and checks them, before
+ * anything is generated or written. Returns the step that encrypts the finished payload.
  */
-export const createBundleCreateCommand = (
-  deps: BundleCreateDeps = {}
-): CliCommand<BundleCreateArgs, Record<never, never>, {signing?: string; admin?: string}> => ({
+function planEncryption(args: BundleCreateArgs): (payload: BundlePayload) => Promise<BundleFile> {
+  if (args["keyRelease.type"] !== AWS_KMS_TYPE) {
+    const kmsFlags = KMS_FLAGS.filter((name) => args[name] !== undefined);
+    if (kmsFlags.length > 0) {
+      throw new Error(`${kmsFlags.map((n) => `--${n}`).join(", ")} needs --keyRelease.type ${AWS_KMS_TYPE}`);
+    }
+    return (payload) => createBundle(payload, new PassphraseKeyRelease(), PassphraseKeyRelease.newHeader());
+  }
+
+  const keyArn = args["keyRelease.keyArn"];
+  const publicKeyPath = args["keyRelease.publicKey"];
+  const fingerprint = args["keyRelease.publicKeySha256"];
+  if (keyArn === undefined || publicKeyPath === undefined || fingerprint === undefined) {
+    throw new Error(
+      `--keyRelease.type ${AWS_KMS_TYPE} needs --keyRelease.keyArn, --keyRelease.publicKey and --keyRelease.publicKeySha256`
+    );
+  }
+  const header = newAwsKmsHeader(keyArn);
+  // Refuses the file here if its fingerprint is not the one the operator typed
+  const wrapper = new AwsKmsOfflineWrap(fs.readFileSync(publicKeyPath), fingerprint);
+  wrapper.assertKey(keyArn);
+  return (payload) => createBundle(payload, wrapper, header);
+}
+
+/** Returns the generated tokens, for tests. The CLI prints them. */
+export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {signing?: string; admin?: string}> = {
   command: "create",
   describe: "Build an encrypted bundle. A bundle holds only the fields its flags describe",
   examples: [
@@ -116,15 +128,16 @@ export const createBundleCreateCommand = (
     {
       command:
         "bundle create --out bundle.json --keyRelease.type aws-kms " +
-        "--keyRelease.keyId arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab " +
+        "--keyRelease.keyArn arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab " +
+        "--keyRelease.publicKey ./public-key.json --keyRelease.publicKeySha256 <64 hex digits> " +
         "--network hoodi --importKeystores ./keystores --importKeystoresPassword ./password.txt",
-      description: "A bundle only a signer with access to that KMS key can open",
+      description: "Offline: the one bundle of a signer whose data key AWS KMS releases",
     },
   ],
   options: bundleCreateOptions,
   handler: async (args) => {
-    // Before anything is read, generated or printed: a bad key ARN must not cost a set of tokens
-    const {keyRelease, header} = selectWrap(args, deps);
+    // Before anything is read, generated or printed: a bad flag must not cost a set of tokens
+    const encrypt = planEncryption(args);
     const payload: BundlePayload = payloadFromArgs(args);
 
     if (args["store.type"] === "file") {
@@ -162,7 +175,7 @@ export const createBundleCreateCommand = (
 
     if (Object.keys(payload).length === 0) throw new Error("Nothing to bundle: no content flags were given");
 
-    const bundle = await createBundle(payload, keyRelease, header);
+    const bundle = await encrypt(payload);
     // Mode 0600 and no overwrite by default: a bundle replaces another only on purpose
     fs.writeFileSync(args.out, `${JSON.stringify(bundle, null, 2)}\n`, {mode: 0o600, flag: args.force ? "w" : "wx"});
     // `mode` only applies to a new file: an overwritten one would keep its old permissions
@@ -178,9 +191,7 @@ export const createBundleCreateCommand = (
     }
     return tokens;
   },
-});
-
-export const bundleCreate = createBundleCreateCommand();
+};
 
 type BundleInspectArgs = {bundle: string};
 
@@ -201,8 +212,30 @@ export const bundleInspect: CliCommand<BundleInspectArgs> = {
   },
 };
 
+type BundleFingerprintArgs = {publicKey: string};
+
+export const bundleFingerprint: CliCommand<BundleFingerprintArgs, Record<never, never>, {sha256: string}> = {
+  command: "fingerprint <publicKey>",
+  describe:
+    "Print the SHA-256 fingerprint of an AWS KMS public key file, to compare between the connected machine " +
+    "and the one that makes the bundles. No network",
+  options: {
+    publicKey: {
+      description: "The output of aws kms get-public-key, or its PublicKey as PEM, DER or base64",
+      type: "string",
+      demandOption: true,
+    },
+  },
+  handler: async (args) => {
+    const {sha256, keyArn} = readKmsPublicKey(fs.readFileSync(args.publicKey));
+    console.log(`SHA-256 of the DER public key: ${sha256}`);
+    if (keyArn !== undefined) console.log(`KMS key named in the file:     ${keyArn}`);
+    return {sha256};
+  },
+};
+
 export const bundle: CliCommand = {
   command: "bundle <command>",
   describe: "Create and inspect encrypted bundles. Run on an operator machine",
-  subcommands: [bundleCreate, bundleInspect],
+  subcommands: [bundleCreate, bundleInspect, bundleFingerprint],
 };

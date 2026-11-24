@@ -1,4 +1,12 @@
-import {createCipheriv, createDecipheriv, createHash, createHmac, createPublicKey, randomBytes} from "node:crypto";
+import {
+  KeyObject,
+  constants,
+  createHash,
+  createHmac,
+  createPublicKey,
+  generateKeyPairSync,
+  privateDecrypt,
+} from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -7,11 +15,16 @@ import {encodeKmsEnvelope} from "./cms.js";
 import {decodeFakeNitroDocument} from "./mock/nitroDocument.js";
 import {makeTlsFixture} from "./node.js";
 
-// An AWS KMS stand-in for tests: an HTTPS server in this process that answers `Encrypt` and
-// `Decrypt` the way the KMS API reference describes them, as far as the signer depends on it.
-// It checks what real KMS would check about a request (the signature, the key, the encryption
-// context) and it answers an attested `Decrypt` with a `CiphertextForRecipient` for the public
-// key in the attestation document. It does not verify the document: that one is made up too.
+// An AWS KMS stand-in for tests: an HTTPS server in this process that holds one RSA-4096 key
+// pair, as a KMS key of spec RSA_4096 for encryption does, and answers `Decrypt` the way the
+// KMS API reference describes it, as far as the signer depends on it. It checks what real KMS
+// would check about a request (the signature, the key, the algorithm) and it answers an
+// attested `Decrypt` with a `CiphertextForRecipient` for the public key in the attestation
+// document. It does not verify the document: that one is made up too.
+//
+// Whether real KMS accepts an attestation document together with an asymmetric key is not
+// stated in its documentation (05a O15). This fake does, because that is what the signer is
+// built to expect; `refuseRecipient` plays the other possibility.
 
 export interface FakeKmsCredentials {
   accessKeyId: string;
@@ -21,7 +34,7 @@ export interface FakeKmsCredentials {
 
 /** One request as the server saw it, after its signature checked out */
 export interface FakeKmsRequest {
-  /** `Encrypt` or `Decrypt` */
+  /** `Decrypt`, or whatever else was asked for */
   operation: string;
   /** The access key the request was signed with */
   accessKeyId: string;
@@ -39,6 +52,10 @@ export interface FakeKmsOptions {
    * denied, as a policy with `kms:RecipientAttestation` conditions denies it.
    */
   requireAttestation?: boolean;
+  /** Answer every attested `Decrypt` with this error: a KMS that does not take a document here */
+  refuseRecipient?: [type: string, message: string];
+  /** The KMS key's pair. Default: one made once and shared by every fake of the test run. */
+  keyPair?: {publicKey: KeyObject; privateKey: KeyObject};
   /** Changes a `Decrypt` answer before it is sent: to play a KMS that misbehaves */
   alterDecryptResponse?: (response: Record<string, unknown>, context: {dataKey: Buffer}) => Record<string, unknown>;
 }
@@ -53,6 +70,12 @@ export interface FakeKms {
   ca: string;
   /** ARN of the one key this KMS has */
   keyArn: string;
+  /** The key's public half as `GetPublicKey` returns it: DER SubjectPublicKeyInfo */
+  publicKeyDer: Buffer;
+  /** SHA-256 of `publicKeyDer`, lower-case hex */
+  publicKeySha256: string;
+  /** What `aws kms get-public-key --key-id <keyArn>` prints for this key */
+  getPublicKeyOutput(): string;
   /** Every request with a valid signature, in order */
   requests: FakeKmsRequest[];
   /** TCP connections accepted so far */
@@ -63,15 +86,24 @@ export interface FakeKms {
 const ACCOUNT = "111122223333";
 /** The field of an error body that names the error */
 const ERROR_TYPE_FIELD = "__type";
-const NONCE_BYTES = 12;
-const TAG_BYTES = 16;
+const KEY_BITS = 4096;
+const ALGORITHM = "RSAES_OAEP_SHA_256";
+
+let sharedKeyPair: {publicKey: KeyObject; privateKey: KeyObject} | undefined;
+
+/** An RSA-4096 pair takes a moment to make: one serves every test that does not ask for its own */
+export function fakeKmsKeyPair(): {publicKey: KeyObject; privateKey: KeyObject} {
+  sharedKeyPair ??= generateKeyPairSync("rsa", {modulusLength: KEY_BITS});
+  return sharedKeyPair;
+}
 
 export async function createFakeKms(opts: FakeKmsOptions): Promise<FakeKms> {
   const region = opts.region ?? "us-east-1";
   const host = `kms.${region}.amazonaws.com`;
   const keyArn = `arn:aws:kms:${region}:${ACCOUNT}:key/1234abcd-12ab-34cd-56ef-1234567890ab`;
-  // The key material of the one KMS key. It never leaves this function.
-  const keyMaterial = randomBytes(32);
+  // The key pair of the one KMS key. The private half never leaves this function.
+  const {publicKey, privateKey} = opts.keyPair ?? fakeKmsKeyPair();
+  const publicKeyDer = publicKey.export({type: "spki", format: "der"});
   const tls = makeTlsFixture([host]);
   const requests: FakeKmsRequest[] = [];
   let connections = 0;
@@ -81,24 +113,16 @@ export async function createFakeKms(opts: FakeKmsOptions): Promise<FakeKms> {
     res.end(JSON.stringify({[ERROR_TYPE_FIELD]: type, message}));
   };
 
-  const encrypt = (body: Record<string, unknown>): Record<string, unknown> | [string, string] => {
-    if (body.KeyId !== keyArn) return ["NotFoundException", `Key '${String(body.KeyId)}' does not exist`];
-    if (body.EncryptionAlgorithm !== undefined && body.EncryptionAlgorithm !== "SYMMETRIC_DEFAULT") {
-      return ["InvalidKeyUsageException", "The key is a symmetric encryption key"];
-    }
-    const nonce = randomBytes(NONCE_BYTES);
-    const cipher = createCipheriv("aes-256-gcm", keyMaterial, nonce);
-    cipher.setAAD(contextBytes(body.EncryptionContext));
-    const sealed = Buffer.concat([cipher.update(Buffer.from(String(body.Plaintext), "base64")), cipher.final()]);
-    return {
-      KeyId: keyArn,
-      EncryptionAlgorithm: "SYMMETRIC_DEFAULT",
-      CiphertextBlob: Buffer.concat([nonce, sealed, cipher.getAuthTag()]).toString("base64"),
-    };
-  };
-
   const decrypt = (body: Record<string, unknown>): Record<string, unknown> | [string, string] => {
     if (body.KeyId !== keyArn) return ["IncorrectKeyException", "The key ID in the request does not identify a CMK"];
+    // An asymmetric key has one family of algorithms; the default, SYMMETRIC_DEFAULT, is not in it
+    if (body.EncryptionAlgorithm !== ALGORITHM) {
+      return ["InvalidKeyUsageException", `${String(body.EncryptionAlgorithm)} is not valid for this RSA_4096 key`];
+    }
+    // KMS has no encryption context for asymmetric keys. What it answers when sent one was not looked up.
+    if (body.EncryptionContext !== undefined) {
+      return ["ValidationException", "An encryption context is not supported with an asymmetric KMS key"];
+    }
     const recipient = body.Recipient as {AttestationDocument?: string; KeyEncryptionAlgorithm?: string} | undefined;
     if (recipient === undefined && opts.requireAttestation === true) {
       return [
@@ -107,37 +131,38 @@ export async function createFakeKms(opts: FakeKmsOptions): Promise<FakeKms> {
           `kms:Decrypt on resource: ${keyArn} because no resource-based policy allows the kms:Decrypt action`,
       ];
     }
-    const blob = Buffer.from(String(body.CiphertextBlob), "base64");
+    if (recipient !== undefined && opts.refuseRecipient !== undefined) return opts.refuseRecipient;
     let dataKey: Buffer;
     try {
-      const decipher = createDecipheriv("aes-256-gcm", keyMaterial, blob.subarray(0, NONCE_BYTES));
-      decipher.setAAD(contextBytes(body.EncryptionContext));
-      decipher.setAuthTag(blob.subarray(blob.length - TAG_BYTES));
-      dataKey = Buffer.concat([decipher.update(blob.subarray(NONCE_BYTES, blob.length - TAG_BYTES)), decipher.final()]);
+      dataKey = privateDecrypt(
+        {key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256"},
+        Buffer.from(String(body.CiphertextBlob), "base64")
+      );
     } catch {
-      // A changed blob and a different encryption context look the same to the caller
       return ["InvalidCiphertextException", ""];
     }
     let response: Record<string, unknown>;
     if (recipient === undefined) {
-      response = {KeyId: keyArn, EncryptionAlgorithm: "SYMMETRIC_DEFAULT", Plaintext: dataKey.toString("base64")};
+      response = {KeyId: keyArn, EncryptionAlgorithm: ALGORITHM, Plaintext: dataKey.toString("base64")};
     } else {
-      if (recipient.KeyEncryptionAlgorithm !== "RSAES_OAEP_SHA_256") {
+      if (recipient.KeyEncryptionAlgorithm !== ALGORITHM) {
         return ["ValidationException", "KeyEncryptionAlgorithm must be RSAES_OAEP_SHA_256"];
       }
-      let publicKeyDer: Uint8Array | undefined;
+      let recipientKeyDer: Uint8Array | undefined;
       try {
-        publicKeyDer = decodeFakeNitroDocument(Buffer.from(String(recipient.AttestationDocument), "base64")).publicKey;
+        recipientKeyDer = decodeFakeNitroDocument(
+          Buffer.from(String(recipient.AttestationDocument), "base64")
+        ).publicKey;
       } catch {
-        publicKeyDer = undefined;
+        recipientKeyDer = undefined;
       }
-      if (publicKeyDer === undefined) return ["ValidationException", "Attestation document could not be parsed"];
-      const publicKey = createPublicKey({key: Buffer.from(publicKeyDer), format: "der", type: "spki"});
+      if (recipientKeyDer === undefined) return ["ValidationException", "Attestation document could not be parsed"];
+      const recipientKey = createPublicKey({key: Buffer.from(recipientKeyDer), format: "der", type: "spki"});
       // As the API reference says: the plaintext field stays empty
       response = {
         KeyId: keyArn,
-        EncryptionAlgorithm: "SYMMETRIC_DEFAULT",
-        CiphertextForRecipient: Buffer.from(encodeKmsEnvelope(publicKey, dataKey)).toString("base64"),
+        EncryptionAlgorithm: ALGORITHM,
+        CiphertextForRecipient: Buffer.from(encodeKmsEnvelope(recipientKey, dataKey)).toString("base64"),
       };
     }
     return opts.alterDecryptResponse?.(response, {dataKey}) ?? response;
@@ -155,7 +180,7 @@ export async function createFakeKms(opts: FakeKmsOptions): Promise<FakeKms> {
       const operation = String(req.headers["x-amz-target"]).replace(/^TrentService\./, "");
       const body = JSON.parse(raw.toString("utf8")) as Record<string, unknown>;
       requests.push({operation, accessKeyId: signer.accessKeyId, sessionToken: signer.sessionToken, body});
-      const result = operation === "Encrypt" ? encrypt(body) : operation === "Decrypt" ? decrypt(body) : null;
+      const result = operation === "Decrypt" ? decrypt(body) : null;
       if (result === null) return fail(res, "UnknownOperationException", operation);
       if (Array.isArray(result)) return fail(res, result[0], result[1]);
       res.writeHead(200, {"content-type": "application/x-amz-json-1.1"});
@@ -171,6 +196,21 @@ export async function createFakeKms(opts: FakeKmsOptions): Promise<FakeKms> {
     port: (server.address() as net.AddressInfo).port,
     ca: tls.cert,
     keyArn,
+    publicKeyDer,
+    publicKeySha256: createHash("sha256").update(publicKeyDer).digest("hex"),
+    getPublicKeyOutput: () =>
+      JSON.stringify(
+        {
+          KeyId: keyArn,
+          PublicKey: publicKeyDer.toString("base64"),
+          CustomerMasterKeySpec: "RSA_4096",
+          KeySpec: "RSA_4096",
+          KeyUsage: "ENCRYPT_DECRYPT",
+          EncryptionAlgorithms: ["RSAES_OAEP_SHA_1", "RSAES_OAEP_SHA_256"],
+        },
+        null,
+        4
+      ),
     requests,
     connections: () => connections,
     close: async () => {
@@ -179,12 +219,6 @@ export async function createFakeKms(opts: FakeKmsOptions): Promise<FakeKms> {
       fs.rmSync(tls.dir, {recursive: true, force: true});
     },
   };
-}
-
-/** The encryption context as the bytes both sides must agree on: its pairs, sorted by key */
-function contextBytes(context: unknown): Buffer {
-  const pairs = Object.entries((context ?? {}) as Record<string, string>).sort(([a], [b]) => (a < b ? -1 : 1));
-  return Buffer.from(JSON.stringify(pairs), "utf8");
 }
 
 /**

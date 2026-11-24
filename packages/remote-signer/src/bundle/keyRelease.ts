@@ -9,6 +9,15 @@ export interface KeyRelease {
   type: string;
   /** Evidence formats (05) this release accepts. Empty = no attestation. */
   evidenceFormats: string[];
+  /**
+   * Whether a bundle this release opens proves who made it.
+   *
+   * True: wrapping a data key takes a secret (a passphrase), so only its holders can make a
+   * bundle. False: wrapping takes nothing secret (a public key), so anyone can make a bundle
+   * this release opens, including the untrusted host that names the bundles to load.
+   * `loadBundles` then accepts one bundle only (04 "One bundle").
+   */
+  authenticatesMaker: boolean;
   /** Returns the plaintext data key */
   unwrap(header: KeyReleaseHeader, encryptedDataKey: Uint8Array): Promise<Uint8Array>;
   /** Tooling only (bundle creation), never called by the signer */
@@ -44,6 +53,8 @@ export interface PassphraseHeader extends KeyReleaseHeader {
 export class PassphraseKeyRelease implements KeyRelease {
   readonly type = "passphrase";
   readonly evidenceFormats: string[] = [];
+  /** The wrapping key is derived from the passphrase: without it no bundle can be made */
+  readonly authenticatesMaker = true;
 
   constructor(private readonly getPassphrase: () => string | undefined = () => process.env[PASSPHRASE_ENV]) {}
 

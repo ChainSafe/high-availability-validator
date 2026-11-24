@@ -1,29 +1,33 @@
-import {createPublicKey, generateKeyPairSync} from "node:crypto";
+import {constants, createHash, createPublicKey, generateKeyPairSync, privateDecrypt} from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import {KMSClient} from "@aws-sdk/client-kms";
-import {NodeHttpHandler} from "@smithy/node-http-handler";
 import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from "vitest";
 import {Keystore} from "@chainsafe/bls-keystore";
 import {SecretKey} from "@chainsafe/blst";
 import {toHex} from "@lodestar/utils";
 import {
-  AWS_KMS_ENCRYPTION_CONTEXT,
+  ASYMMETRIC_ATTESTATION_HINT,
   AwsKmsKeyRelease,
   AwsKmsNitroKeyRelease,
   assertAwsKmsHeader,
   awsCredentialsFromEnv,
+  awsKmsRegion,
   newAwsKmsHeader,
 } from "../../../src/bundle/awsKms.js";
-import {AwsKmsWrap} from "../../../src/bundle/awsKmsWrap.js";
-import {PassphraseKeyRelease, loadBundles, parseBundleFile, selectKeyRelease} from "../../../src/bundle/index.js";
-import {BundleCreateArgs, createBundleCreateCommand} from "../../../src/cli/cmds/bundle.js";
+import {AwsKmsOfflineWrap, readKmsPublicKey} from "../../../src/bundle/awsKmsOffline.js";
+import {
+  BundlePayload,
+  PassphraseKeyRelease,
+  createBundle,
+  loadBundles,
+  selectKeyRelease,
+} from "../../../src/bundle/index.js";
+import {BundleCreateArgs, bundleCreate, bundleFingerprint} from "../../../src/cli/cmds/bundle.js";
 import {NonePlatform} from "../../../src/platform/none.js";
-import {createHttpsAgent} from "../../../src/platform/transport.js";
 import {encodeKmsEnvelope} from "../../utils/cms.js";
-import {FakeKms, FakeKmsOptions, createFakeKms} from "../../utils/fakeKms.js";
+import {FakeKms, FakeKmsOptions, createFakeKms, fakeKmsKeyPair} from "../../utils/fakeKms.js";
 import {decodeFakeNitroDocument} from "../../utils/mock/nitroDocument.js";
 import {UntrustedPlatform} from "../../utils/mock/untrustedPlatform.js";
 
@@ -37,16 +41,14 @@ const credentials = {
 const DATA_KEY = Uint8Array.from({length: 32}, (_, i) => 0xa0 + i);
 
 describe("aws-kms bundle header", () => {
-  it("accepts a key ARN with its region", () => {
-    expect(assertAwsKmsHeader({type: "aws-kms", keyId: KEY_ARN, region: "us-east-1"})).toEqual({
-      type: "aws-kms",
-      keyId: KEY_ARN,
-      region: "us-east-1",
-    });
+  it("accepts a key ARN and the one algorithm", () => {
+    const header = {type: "aws-kms", keyArn: KEY_ARN, encryptionAlgorithm: "RSAES_OAEP_SHA_256"};
+    expect(assertAwsKmsHeader(header)).toEqual(header);
+    expect(newAwsKmsHeader(KEY_ARN)).toEqual(header);
+    expect(awsKmsRegion(newAwsKmsHeader(KEY_ARN))).toBe("us-east-1");
     // A multi-Region key
     const multiRegion = "arn:aws:kms:eu-central-1:111122223333:key/mrk-1234abcd12ab34cd56ef1234567890ab";
-    expect(newAwsKmsHeader(multiRegion)).toEqual({type: "aws-kms", keyId: multiRegion, region: "eu-central-1"});
-    expect(newAwsKmsHeader(KEY_ARN, "us-east-1").region).toBe("us-east-1");
+    expect(awsKmsRegion(newAwsKmsHeader(multiRegion))).toBe("eu-central-1");
   });
 
   it.each([
@@ -64,29 +66,28 @@ describe("aws-kms bundle header", () => {
     ["an over-long ARN", `arn:aws:kms:us-${"east-".repeat(60)}1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab`],
     ["a number", 42],
     ["nothing", undefined],
-  ])("refuses a keyId that is %s", (_name, keyId) => {
-    expect(() => assertAwsKmsHeader({type: "aws-kms", keyId, region: "us-east-1"})).toThrow("must be a key ARN");
+  ])("refuses a keyArn that is %s", (_name, keyArn) => {
+    expect(() => assertAwsKmsHeader({type: "aws-kms", keyArn, encryptionAlgorithm: "RSAES_OAEP_SHA_256"})).toThrow(
+      "must be a key ARN"
+    );
   });
 
-  it("refuses a region that is not the key's", () => {
-    for (const region of ["eu-west-1", "", undefined, 1, "us-east-1 ", "us-east-1.evil.example"]) {
-      expect(() => assertAwsKmsHeader({type: "aws-kms", keyId: KEY_ARN, region})).toThrow(
-        "region must be the region of the key ARN, us-east-1"
+  it("refuses any other algorithm", () => {
+    for (const encryptionAlgorithm of ["RSAES_OAEP_SHA_1", "SYMMETRIC_DEFAULT", "", undefined, 1]) {
+      expect(() => assertAwsKmsHeader({type: "aws-kms", keyArn: KEY_ARN, encryptionAlgorithm})).toThrow(
+        "encryptionAlgorithm must be RSAES_OAEP_SHA_256"
       );
     }
-    expect(() => newAwsKmsHeader(KEY_ARN, "eu-west-1")).toThrow("region must be the region of the key ARN");
   });
 
   it("refuses unknown fields and another type", () => {
-    expect(() =>
-      assertAwsKmsHeader({type: "aws-kms", keyId: KEY_ARN, region: "us-east-1", endpoint: "https://evil.example"})
-    ).toThrow("unknown fields: endpoint");
-    expect(() =>
-      assertAwsKmsHeader({type: "aws-kms", keyId: KEY_ARN, region: "us-east-1", encryptionContext: {a: "b"}})
-    ).toThrow("unknown fields: encryptionContext");
-    expect(() => assertAwsKmsHeader({type: "passphrase", keyId: KEY_ARN, region: "us-east-1"})).toThrow(
-      "type is not aws-kms"
+    const header = {type: "aws-kms", keyArn: KEY_ARN, encryptionAlgorithm: "RSAES_OAEP_SHA_256"};
+    expect(() => assertAwsKmsHeader({...header, endpoint: "https://evil.example"})).toThrow("unknown fields: endpoint");
+    expect(() => assertAwsKmsHeader({...header, region: "us-east-1"})).toThrow("unknown fields: region");
+    expect(() => assertAwsKmsHeader({...header, encryptionContext: {a: "b"}})).toThrow(
+      "unknown fields: encryptionContext"
     );
+    expect(() => assertAwsKmsHeader({...header, type: "passphrase"})).toThrow("type is not aws-kms");
   });
 });
 
@@ -134,6 +135,15 @@ describe("selectKeyRelease", () => {
     expect(release.evidenceFormats).toEqual([]);
   });
 
+  it("says which releases prove who made a bundle", () => {
+    // Wrapping for KMS takes a public key; wrapping with a passphrase takes the passphrase
+    expect(selectKeyRelease("aws-kms", "nitro", false, {platform: untrusted, credentials}).authenticatesMaker).toBe(
+      false
+    );
+    expect(selectKeyRelease("aws-kms", "none", true, {platform: trusted, credentials}).authenticatesMaker).toBe(false);
+    expect(selectKeyRelease("passphrase", "none", true).authenticatesMaker).toBe(true);
+  });
+
   it("decides by the host's trust, not by the platform's name", () => {
     // Called "none", but its host is not trusted: the data key must not arrive in the clear
     expect(selectKeyRelease("aws-kms", "none", false, {platform: untrusted, credentials})).toBeInstanceOf(
@@ -163,6 +173,122 @@ describe("selectKeyRelease", () => {
   });
 });
 
+describe("the public key file and offline wrapping", () => {
+  const {publicKey, privateKey} = fakeKmsKeyPair();
+  const der = publicKey.export({type: "spki", format: "der"});
+  const sha256 = createHash("sha256").update(der).digest("hex");
+  const pem = publicKey.export({type: "spki", format: "pem"}) as string;
+  /** What `aws kms get-public-key` prints (AWS CLI reference, example 1) */
+  const cliOutput = (overrides: Record<string, unknown> = {}): Buffer =>
+    Buffer.from(
+      JSON.stringify(
+        {
+          KeyId: KEY_ARN,
+          PublicKey: der.toString("base64"),
+          CustomerMasterKeySpec: "RSA_4096",
+          KeyUsage: "ENCRYPT_DECRYPT",
+          EncryptionAlgorithms: ["RSAES_OAEP_SHA_1", "RSAES_OAEP_SHA_256"],
+          ...overrides,
+        },
+        null,
+        4
+      )
+    );
+
+  it("reads all four forms to the same key and fingerprint", () => {
+    const forms: [string, Uint8Array][] = [
+      ["output of get-public-key", cliOutput()],
+      ["DER", der],
+      ["PEM", Buffer.from(pem)],
+      ["base64 text", Buffer.from(`${der.toString("base64")}\n`)],
+    ];
+    for (const [name, file] of forms) {
+      const read = readKmsPublicKey(file);
+      expect(read.sha256, name).toBe(sha256);
+      expect(read.publicKey.equals(publicKey), name).toBe(true);
+    }
+    expect(readKmsPublicKey(cliOutput()).keyArn).toBe(KEY_ARN);
+    expect(readKmsPublicKey(der).keyArn).toBeUndefined();
+    // The fingerprint is what `openssl dgst -sha256 public_key.der` prints
+    expect(sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("refuses a key KMS could not decrypt with", () => {
+    expect(() => readKmsPublicKey(cliOutput({KeySpec: "RSA_2048"}))).toThrow("key spec must be RSA_4096");
+    expect(() => readKmsPublicKey(cliOutput({CustomerMasterKeySpec: "RSA_3072"}))).toThrow("must be RSA_4096");
+    expect(() => readKmsPublicKey(cliOutput({KeyUsage: "SIGN_VERIFY"}))).toThrow("key usage must be ENCRYPT_DECRYPT");
+    expect(() => readKmsPublicKey(cliOutput({EncryptionAlgorithms: ["RSAES_OAEP_SHA_1"]}))).toThrow(
+      "must support RSAES_OAEP_SHA_256"
+    );
+    const small = generateKeyPairSync("rsa", {modulusLength: 2048}).publicKey.export({type: "spki", format: "der"});
+    expect(() => readKmsPublicKey(small)).toThrow("must be RSA-4096");
+    const curve = generateKeyPairSync("ec", {namedCurve: "P-256"}).publicKey.export({type: "spki", format: "der"});
+    expect(() => readKmsPublicKey(curve)).toThrow("must be RSA-4096");
+  });
+
+  it("refuses a file that is not exactly one public key", () => {
+    expect(() => readKmsPublicKey(new Uint8Array(0))).toThrow("1 to 65536 bytes");
+    expect(() => readKmsPublicKey(new Uint8Array(65537))).toThrow("1 to 65536 bytes");
+    expect(() => readKmsPublicKey(Buffer.from("not a key"))).toThrow("does not hold a SubjectPublicKeyInfo");
+    expect(() => readKmsPublicKey(Buffer.from("-----BEGIN RSA PRIVATE KEY-----\nAAAA\n"))).toThrow("not the output of");
+    expect(() => readKmsPublicKey(Buffer.from("{"))).toThrow("not valid JSON");
+    expect(() => readKmsPublicKey(Buffer.from('{"KeyId": "x"}'))).toThrow("no base64 PublicKey field");
+    expect(() => readKmsPublicKey(Buffer.concat([der, Buffer.from([0])]))).toThrow(/more than, or another encoding/);
+    expect(() => readKmsPublicKey(der.subarray(0, der.length - 1))).toThrow("does not hold a SubjectPublicKeyInfo");
+  });
+
+  it("wraps only with the public key whose fingerprint was given", async () => {
+    const wrapper = new AwsKmsOfflineWrap(cliOutput(), sha256);
+    expect(wrapper.sha256).toBe(sha256);
+    const wrapped = await wrapper.wrap(newAwsKmsHeader(KEY_ARN), DATA_KEY);
+    expect(wrapped).toHaveLength(512);
+    // What KMS does with RSAES_OAEP_SHA_256: SHA-256 as the hash and in MGF1, empty label
+    const unwrapped = privateDecrypt(
+      {key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256"},
+      wrapped
+    );
+    expect(Buffer.from(unwrapped)).toEqual(Buffer.from(DATA_KEY));
+    // Randomised: the same key wrapped twice gives two ciphertexts
+    expect(Buffer.from(await wrapper.wrap(newAwsKmsHeader(KEY_ARN), DATA_KEY))).not.toEqual(Buffer.from(wrapped));
+
+    const other = sha256.replace(/^./, sha256[0] === "0" ? "1" : "0");
+    expect(() => new AwsKmsOfflineWrap(der, other)).toThrow("not the expected one. Do not use this file");
+    expect(() => new AwsKmsOfflineWrap(der, sha256.toUpperCase())).toThrow("64 lower-case hex digits");
+    expect(() => new AwsKmsOfflineWrap(der, "")).toThrow("64 lower-case hex digits");
+  });
+
+  it("refuses to wrap for another key than the file names, or a key of the wrong length", async () => {
+    const wrapper = new AwsKmsOfflineWrap(cliOutput(), sha256);
+    const otherArn = KEY_ARN.replace("1234abcd", "ffffffff");
+    await expect(wrapper.wrap(newAwsKmsHeader(otherArn), DATA_KEY)).rejects.toThrow(`not of ${otherArn}`);
+    await expect(wrapper.wrap(newAwsKmsHeader(KEY_ARN), new Uint8Array(16))).rejects.toThrow("wrong length");
+    // A DER or PEM file names no key: the fingerprint alone ties it to one
+    await expect(new AwsKmsOfflineWrap(der, sha256).wrap(newAwsKmsHeader(otherArn), DATA_KEY)).resolves.toHaveLength(
+      512
+    );
+  });
+
+  it("opens no connection and reads no AWS credentials", async () => {
+    const connects = vi.spyOn(net.Socket.prototype, "connect");
+    const read = new Set<string>();
+    const realEnv = process.env;
+    process.env = new Proxy(realEnv, {
+      get: (target, name) => {
+        if (typeof name === "string") read.add(name);
+        return Reflect.get(target, name);
+      },
+    });
+    try {
+      await new AwsKmsOfflineWrap(cliOutput(), sha256).wrap(newAwsKmsHeader(KEY_ARN), DATA_KEY);
+    } finally {
+      process.env = realEnv;
+      connects.mockRestore();
+    }
+    expect(connects).not.toHaveBeenCalled();
+    expect([...read].filter((name) => name.startsWith("AWS_"))).toEqual([]);
+  });
+});
+
 describe("AWS KMS key release against a fake KMS", () => {
   let kms: FakeKms;
   let wrapped: Uint8Array;
@@ -183,19 +309,17 @@ describe("AWS KMS key release against a fake KMS", () => {
     });
   }
 
-  /** What `bundle create` does on the operator's machine, against `server` */
-  async function wrap(server: FakeKms, dataKey = DATA_KEY): Promise<Uint8Array> {
-    const client = new KMSClient({
-      region: server.region,
-      endpoint: `https://${server.host}`,
-      credentials,
-      requestHandler: new NodeHttpHandler({httpsAgent: createHttpsAgent(platformFor(server), {ca: server.ca})}),
-    });
-    try {
-      return await new AwsKmsWrap(client).wrap(newAwsKmsHeader(server.keyArn), dataKey);
-    } finally {
-      client.destroy();
-    }
+  /** What `bundle create` does on the machine without a network: wrap to the public key */
+  function wrap(server: FakeKms, dataKey = DATA_KEY): Promise<Uint8Array> {
+    const wrapper = new AwsKmsOfflineWrap(Buffer.from(server.getPublicKeyOutput()), server.publicKeySha256);
+    return wrapper.wrap(newAwsKmsHeader(server.keyArn), dataKey);
+  }
+
+  /** No form of the data key may appear in an error */
+  function expectNoSecret(error: Error): void {
+    const text = `${error.message} ${error.stack ?? ""} ${String((error.cause as Error | undefined)?.message ?? "")}`;
+    expect(text).not.toContain(Buffer.from(DATA_KEY).toString("base64").slice(0, 12));
+    expect(text).not.toContain(Buffer.from(DATA_KEY).toString("hex").slice(0, 12));
   }
 
   beforeAll(async () => {
@@ -236,13 +360,13 @@ describe("AWS KMS key release against a fake KMS", () => {
       expect(request?.sessionToken).toBe(credentials.sessionToken);
       expect(request?.body).toMatchObject({
         KeyId: kms.keyArn,
-        EncryptionAlgorithm: "SYMMETRIC_DEFAULT",
-        EncryptionContext: {"remote-signer-bundle": "1"},
+        EncryptionAlgorithm: "RSAES_OAEP_SHA_256",
         CiphertextBlob: Buffer.from(wrapped).toString("base64"),
         Recipient: {KeyEncryptionAlgorithm: "RSAES_OAEP_SHA_256"},
       });
+      // Nothing else: in particular no encryption context, which KMS has none of for this key type
       expect(Object.keys(request?.body ?? {}).sort()).toEqual(
-        ["CiphertextBlob", "EncryptionAlgorithm", "EncryptionContext", "KeyId", "Recipient"].sort()
+        ["CiphertextBlob", "EncryptionAlgorithm", "KeyId", "Recipient"].sort()
       );
 
       // The attestation document is the platform's, and the key in it is a fresh RSA-2048 key
@@ -262,6 +386,7 @@ describe("AWS KMS key release against a fake KMS", () => {
     it("reads no AWS setting from the environment or the home directory", async () => {
       // The client's endpoint, retries and credentials are all given in code. Anything it looked
       // up by itself could redirect it; in an enclave there is no home directory to look in.
+      // The files it could open are watched in `awsKmsConfigFiles.test.ts`.
       const read = new Set<string>();
       const realEnv = process.env;
       process.env = new Proxy(realEnv, {
@@ -356,12 +481,53 @@ describe("AWS KMS key release against a fake KMS", () => {
       }
     });
 
-    it("refuses an answer with neither field", async () => {
-      const server = await startKms({alterDecryptResponse: (response) => ({KeyId: response.KeyId})});
-      const release = new AwsKmsNitroKeyRelease({platform: platformFor(server), credentials, ca: server.ca});
-      await expect(release.unwrap(newAwsKmsHeader(server.keyArn), await wrap(server))).rejects.toThrow(
-        "returned no CiphertextForRecipient"
-      );
+    describe("if KMS does not support attestation with an asymmetric key (not verified)", () => {
+      // Its documentation does not say. Whichever way a first run on hardware shows it, the
+      // message must name the possibility.
+      it("says so when KMS refuses the request", async () => {
+        for (const refusal of [
+          ["ValidationException", "Recipient is not supported for this key"],
+          ["UnsupportedOperationException", "The operation is not supported for asymmetric keys"],
+          ["AccessDeniedException", "not authorized to perform: kms:Decrypt"],
+        ] as [string, string][]) {
+          const server = await startKms({refuseRecipient: refusal});
+          const release = new AwsKmsNitroKeyRelease({platform: platformFor(server), credentials, ca: server.ca});
+          const error = await release.unwrap(newAwsKmsHeader(server.keyArn), await wrap(server)).catch((e) => e);
+          expect(error.message).toContain(`AWS KMS Decrypt failed: ${refusal[0]}: ${refusal[1]}`);
+          expect(error.message).toContain(ASYMMETRIC_ATTESTATION_HINT);
+          expect(error.message).toContain("05a O15");
+        }
+      });
+
+      it("says so when KMS ignores the document and answers in plaintext, or with nothing", async () => {
+        const plaintext = await startKms({
+          alterDecryptResponse: (response, {dataKey}) => ({
+            KeyId: response.KeyId,
+            Plaintext: dataKey.toString("base64"),
+          }),
+        });
+        const first = new AwsKmsNitroKeyRelease({platform: platformFor(plaintext), credentials, ca: plaintext.ca});
+        await expect(first.unwrap(newAwsKmsHeader(plaintext.keyArn), await wrap(plaintext))).rejects.toThrow(
+          ASYMMETRIC_ATTESTATION_HINT
+        );
+        const nothing = await startKms({alterDecryptResponse: (response) => ({KeyId: response.KeyId})});
+        const second = new AwsKmsNitroKeyRelease({platform: platformFor(nothing), credentials, ca: nothing.ca});
+        const error = await second.unwrap(newAwsKmsHeader(nothing.keyArn), await wrap(nothing)).catch((e) => e);
+        expect(error.message).toContain("returned no CiphertextForRecipient");
+        expect(error.message).toContain(ASYMMETRIC_ATTESTATION_HINT);
+      });
+
+      it("does not say so for failures that have another cause", async () => {
+        const release = new AwsKmsNitroKeyRelease({platform: platformFor(kms), credentials, ca: kms.ca});
+        const other = newAwsKmsHeader(kms.keyArn.replace("1234abcd", "ffffffff"));
+        const wrongKey = await release.unwrap(other, wrapped).catch((e) => e);
+        expect(wrongKey.message).toContain("IncorrectKeyException");
+        expect(wrongKey.message).not.toContain("O15");
+        const noRoute = new AwsKmsNitroKeyRelease({platform: new UntrustedPlatform(), credentials, ca: kms.ca});
+        const unreachable = await noRoute.unwrap(newAwsKmsHeader(kms.keyArn), wrapped).catch((e) => e);
+        expect(unreachable.message).toContain("Forwarder refused");
+        expect(unreachable.message).not.toContain("O15");
+      });
     });
 
     it("refuses an answer for another key", async () => {
@@ -412,8 +578,8 @@ describe("AWS KMS key release against a fake KMS", () => {
     it("refuses a released key of the wrong length", async () => {
       const server = await startKms();
       const release = new AwsKmsNitroKeyRelease({platform: platformFor(server), credentials, ca: server.ca});
-      // 16 bytes wrapped by someone with kms:Encrypt: not a bundle data key
-      const short = await wrapRaw(server, new Uint8Array(16).fill(7));
+      // 16 bytes encrypted to the public key by anyone: not a bundle data key
+      const short = await encryptToKms(server, new Uint8Array(16).fill(7));
       await expect(release.unwrap(newAwsKmsHeader(server.keyArn), short)).rejects.toThrow(
         "released a bundle data key of the wrong length"
       );
@@ -450,16 +616,13 @@ describe("AWS KMS key release against a fake KMS", () => {
       );
     });
 
-    it("fails on a wrapped key that was changed, and on another encryption context", async () => {
+    it("fails on a wrapped key that was changed, or wrapped to another key", async () => {
       const release = new AwsKmsNitroKeyRelease({platform: platformFor(kms), credentials, ca: kms.ca});
       const changed = Uint8Array.from(wrapped);
       changed[20] ^= 1;
       await expect(release.unwrap(newAwsKmsHeader(kms.keyArn), changed)).rejects.toThrow(
         "AWS KMS Decrypt failed: InvalidCiphertextException"
       );
-      // Wrapped under the same key for another purpose: the context the signer sends does not match
-      const foreign = await wrapRaw(kms, DATA_KEY, {purpose: "something else"});
-      await expect(release.unwrap(newAwsKmsHeader(kms.keyArn), foreign)).rejects.toThrow("InvalidCiphertextException");
     });
 
     it("fails on a header that names another key", async () => {
@@ -472,12 +635,13 @@ describe("AWS KMS key release against a fake KMS", () => {
       const platform = platformFor(kms);
       const release = new AwsKmsNitroKeyRelease({platform, credentials, ca: kms.ca});
       await expect(
-        release.unwrap({type: "aws-kms", keyId: kms.keyArn, region: "kms.evil.example"}, wrapped)
-      ).rejects.toThrow("region must be the region of the key ARN");
-      await expect(release.unwrap(newAwsKmsHeader(kms.keyArn), new Uint8Array(0))).rejects.toThrow("1 to 6144 bytes");
-      await expect(release.unwrap(newAwsKmsHeader(kms.keyArn), new Uint8Array(6145))).rejects.toThrow(
-        "1 to 6144 bytes"
-      );
+        release.unwrap({type: "aws-kms", keyArn: kms.keyArn, encryptionAlgorithm: "SYMMETRIC_DEFAULT"}, wrapped)
+      ).rejects.toThrow("encryptionAlgorithm must be RSAES_OAEP_SHA_256");
+      for (const length of [0, 256, 511, 513, 6144]) {
+        await expect(release.unwrap(newAwsKmsHeader(kms.keyArn), new Uint8Array(length))).rejects.toThrow(
+          "encryptedDataKey must be 512 bytes"
+        );
+      }
       expect(platform.dialed).toEqual([]);
       expect(platform.attested).toEqual([]);
     });
@@ -513,15 +677,16 @@ describe("AWS KMS key release against a fake KMS", () => {
       expect(platform.dialed.at(-1)).toBe("kms.us-east-1.amazonaws.com:443");
       expect(platform.attested).toEqual([]);
       const request = server.requests.at(-1);
-      expect(request?.body.Recipient).toBeUndefined();
-      expect(request?.body).toMatchObject({KeyId: server.keyArn, EncryptionContext: AWS_KMS_ENCRYPTION_CONTEXT});
+      expect(Object.keys(request?.body ?? {}).sort()).toEqual(["CiphertextBlob", "EncryptionAlgorithm", "KeyId"]);
+      expect(request?.body).toMatchObject({KeyId: server.keyArn, EncryptionAlgorithm: "RSAES_OAEP_SHA_256"});
     });
 
     it("is denied by a key whose policy asks for attestation", async () => {
       const release = new AwsKmsKeyRelease({platform: platformFor(kms), credentials, ca: kms.ca});
-      await expect(release.unwrap(newAwsKmsHeader(kms.keyArn), wrapped)).rejects.toThrow(
-        "AWS KMS Decrypt failed: AccessDeniedException"
-      );
+      const error = await release.unwrap(newAwsKmsHeader(kms.keyArn), wrapped).catch((e) => e);
+      expect(error.message).toContain("AWS KMS Decrypt failed: AccessDeniedException");
+      // Nothing attested here: the note about attestation does not belong
+      expect(error.message).not.toContain("O15");
     });
 
     it("refuses an answer without the data key, or for another key", async () => {
@@ -541,48 +706,18 @@ describe("AWS KMS key release against a fake KMS", () => {
     });
   });
 
-  describe("wrapping for bundle create", () => {
-    it("sends the data key with the encryption context and the symmetric algorithm", async () => {
-      const server = await startKms();
-      const blob = await wrap(server);
-      expect(blob.length).toBeGreaterThan(32);
-      expect(server.requests.at(-1)).toMatchObject({
-        operation: "Encrypt",
-        body: {
-          KeyId: server.keyArn,
-          EncryptionAlgorithm: "SYMMETRIC_DEFAULT",
-          EncryptionContext: {"remote-signer-bundle": "1"},
-          Plaintext: Buffer.from(DATA_KEY).toString("base64"),
-        },
-      });
-    });
-
-    it("refuses a data key of the wrong length and reports a KMS refusal", async () => {
-      const send = vi.fn();
-      const wrapper = new AwsKmsWrap({send});
-      await expect(wrapper.wrap(newAwsKmsHeader(KEY_ARN), new Uint8Array(16))).rejects.toThrow("wrong length");
-      expect(send).not.toHaveBeenCalled();
-      const denied = Object.assign(new Error("not authorized to perform: kms:Encrypt"), {
-        name: "AccessDeniedException",
-      });
-      send.mockRejectedValueOnce(denied);
-      await expect(wrapper.wrap(newAwsKmsHeader(KEY_ARN), DATA_KEY)).rejects.toThrow(
-        "AWS KMS Encrypt failed: AccessDeniedException: not authorized to perform: kms:Encrypt"
-      );
-      send.mockResolvedValueOnce({KeyId: KEY_ARN.replace("1234abcd", "ffffffff"), CiphertextBlob: new Uint8Array(8)});
-      await expect(wrapper.wrap(newAwsKmsHeader(KEY_ARN), DATA_KEY)).rejects.toThrow("different key");
-      send.mockResolvedValueOnce({KeyId: KEY_ARN});
-      await expect(wrapper.wrap(newAwsKmsHeader(KEY_ARN), DATA_KEY)).rejects.toThrow("no usable ciphertext");
-    });
-  });
-
-  describe("bundle create, then loadBundles", () => {
+  describe("bundle create offline, then loadBundles", () => {
     const secretKey = SecretKey.fromKeygen(new Uint8Array(32).fill(5));
     let dir: string;
+    let publicKeyFile: string;
     let args: BundleCreateArgs;
+    let made = 0;
 
     beforeAll(async () => {
       dir = fs.mkdtempSync(path.join(os.tmpdir(), "remote-signer-kms-"));
+      // What arrives on the removable medium: the output of `aws kms get-public-key`
+      publicKeyFile = path.join(dir, "public-key.json");
+      fs.writeFileSync(publicKeyFile, kms.getPublicKeyOutput());
       const keystores = path.join(dir, "keystores");
       fs.mkdirSync(keystores);
       const keystore = await Keystore.create("pass", secretKey.toBytes(), secretKey.toPublicKey().toBytes(), "", null, {
@@ -592,10 +727,12 @@ describe("AWS KMS key release against a fake KMS", () => {
       fs.writeFileSync(path.join(keystores, "keystore-1.json"), keystore.stringify());
       fs.writeFileSync(path.join(dir, "password.txt"), "pass\n");
       args = {
-        out: path.join(dir, "bundle.json"),
-        force: true,
+        out: "",
+        force: false,
         "keyRelease.type": "aws-kms",
-        "keyRelease.keyId": kms.keyArn,
+        "keyRelease.keyArn": kms.keyArn,
+        "keyRelease.publicKey": publicKeyFile,
+        "keyRelease.publicKeySha256": kms.publicKeySha256,
         "api.generateTokens": false,
         network: "hoodi",
         "store.type": "file",
@@ -603,39 +740,82 @@ describe("AWS KMS key release against a fake KMS", () => {
         importKeystores: [keystores],
         importKeystoresPassword: path.join(dir, "password.txt"),
       };
-      vi.spyOn(console, "log").mockImplementation(() => {});
     });
 
     afterAll(() => {
       fs.rmSync(dir, {recursive: true, force: true});
     });
 
-    /** `bundle create` with its KMS calls sent to the fake */
-    async function createBundleFile(overrides: Partial<BundleCreateArgs> = {}): Promise<void> {
-      const client = new KMSClient({
-        region: kms.region,
-        endpoint: `https://${kms.host}`,
-        credentials,
-        requestHandler: new NodeHttpHandler({httpsAgent: createHttpsAgent(platformFor(kms), {ca: kms.ca})}),
-      });
+    /** `bundle create` as on the machine without a network. Returns the bundle's path. */
+    async function createBundleFile(overrides: Partial<BundleCreateArgs> = {}): Promise<string> {
+      const out = path.join(dir, `bundle-${made++}.json`);
       vi.spyOn(console, "log").mockImplementation(() => {});
-      try {
-        await createBundleCreateCommand({kmsClient: client}).handler?.({...args, ...overrides} as never);
-      } finally {
-        client.destroy();
-      }
+      await bundleCreate.handler?.({...args, out, ...overrides});
+      return out;
     }
 
-    it("opens the bundle on an untrusted platform through the fake KMS", async () => {
-      await createBundleFile();
-      const file = JSON.parse(fs.readFileSync(args.out, "utf8"));
-      expect(file.keyRelease).toEqual({type: "aws-kms", keyId: kms.keyArn, region: "us-east-1"});
-      // Nothing of the payload is readable in the file, not even the public key
-      expect(fs.readFileSync(args.out, "utf8")).not.toContain(toHex(secretKey.toPublicKey().toBytes()).slice(2));
+    it("makes the bundle with no connection and no AWS credentials", async () => {
+      const connects = vi.spyOn(net.Socket.prototype, "connect");
+      const read = new Set<string>();
+      const realEnv = process.env;
+      process.env = new Proxy(realEnv, {
+        get: (target, name) => {
+          if (typeof name === "string") read.add(name);
+          return Reflect.get(target, name);
+        },
+      });
+      const requests = kms.requests.length;
+      let out: string;
+      try {
+        out = await createBundleFile();
+      } finally {
+        process.env = realEnv;
+      }
+      expect(connects).not.toHaveBeenCalled();
+      expect(kms.requests).toHaveLength(requests);
+      expect([...read].filter((name) => name.startsWith("AWS_"))).toEqual([]);
 
+      expect(fs.statSync(out).mode & 0o777).toBe(0o600);
+      const text = fs.readFileSync(out, "utf8");
+      const file = JSON.parse(text);
+      expect(file.keyRelease).toEqual({
+        type: "aws-kms",
+        keyArn: kms.keyArn,
+        encryptionAlgorithm: "RSAES_OAEP_SHA_256",
+      });
+      // An RSA-4096 ciphertext
+      expect(Buffer.from(file.encryptedDataKey, "base64")).toHaveLength(512);
+      // Nothing of the payload is readable in the file, not even the public key
+      expect(text).not.toContain(toHex(secretKey.toPublicKey().toBytes()).slice(2));
+      // and nothing else was written next to it
+      expect(fs.readdirSync(dir).sort()).toEqual(
+        [path.basename(out), "keystores", "password.txt", "public-key.json"].sort()
+      );
+    });
+
+    it("takes the public key in every form it can be carried in", async () => {
+      const {publicKey} = fakeKmsKeyPair();
+      const forms: Record<string, string | Buffer> = {
+        "key.der": kms.publicKeyDer,
+        "key.pem": publicKey.export({type: "spki", format: "pem"}),
+        "key.b64": kms.publicKeyDer.toString("base64"),
+      };
+      for (const [name, content] of Object.entries(forms)) {
+        const file = path.join(dir, name);
+        fs.writeFileSync(file, content);
+        const out = await createBundleFile({"keyRelease.publicKey": file});
+        expect(Buffer.from(JSON.parse(fs.readFileSync(out, "utf8")).encryptedDataKey, "base64")).toHaveLength(512);
+        fs.rmSync(file);
+        fs.rmSync(out);
+      }
+    });
+
+    it("opens the bundle on an untrusted platform with one attested Decrypt", async () => {
+      const out = await createBundleFile();
       const platform = platformFor(kms);
+      const before = kms.requests.length;
       const config = await loadBundles({
-        uris: [args.out],
+        uris: [out],
         tee: platform.name,
         hostTrusted: platform.hostTrusted,
         context: {platform, credentials, ca: kms.ca},
@@ -649,95 +829,168 @@ describe("AWS KMS key release against a fake KMS", () => {
       expect(config.store).toEqual({type: "file", dir: "/data"});
       expect(platform.dialed).toEqual(["kms.us-east-1.amazonaws.com:443"]);
       expect(platform.attested).toHaveLength(1);
-      // The last call KMS saw is the attested Decrypt of exactly the wrapped key in the file
+      // The one call KMS saw is the attested Decrypt of exactly the wrapped key in the file
+      expect(kms.requests).toHaveLength(before + 1);
       const request = kms.requests.at(-1);
       expect(request?.operation).toBe("Decrypt");
-      expect(request?.body.CiphertextBlob).toBe(file.encryptedDataKey);
+      expect(request?.body.CiphertextBlob).toBe(JSON.parse(fs.readFileSync(out, "utf8")).encryptedDataKey);
       expect(request?.body.Recipient).toBeDefined();
     });
 
-    it("does not open it where the key policy asks for attestation and the host is merely trusted", async () => {
-      await createBundleFile();
-      const platform = platformFor(kms);
-      await expect(
-        loadBundles({uris: [args.out], tee: "none", hostTrusted: true, context: {platform, credentials, ca: kms.ca}})
-      ).rejects.toThrow(`Bundle ${args.out}: AWS KMS Decrypt failed: AccessDeniedException`);
+    it("opens it on a trusted host with a plain Decrypt", async () => {
+      const plain = await startKms({requireAttestation: false});
+      const out = await createBundleFile();
+      const platform = platformFor(plain);
+      const config = await loadBundles({
+        uris: [out],
+        tee: "none",
+        hostTrusted: true,
+        context: {platform, credentials, ca: plain.ca},
+      });
+      expect(config.store).toEqual({type: "file", dir: "/data"});
+      expect(plain.requests.at(-1)?.body.Recipient).toBeUndefined();
+      expect(platform.attested).toEqual([]);
     });
 
-    it("does not open it without credentials, or on a platform KMS cannot attest", async () => {
-      await createBundleFile();
-      const platform = platformFor(kms, "mock");
-      await expect(
-        loadBundles({uris: [args.out], tee: "mock", hostTrusted: false, context: {platform, credentials, ca: kms.ca}})
-      ).rejects.toThrow("needs nitro-cose attestation, this platform gives mock");
-      await expect(
-        loadBundles({uris: [args.out], tee: "nitro", hostTrusted: false, context: {platform}})
-      ).rejects.toThrow("needs AWS credentials");
+    it("refuses two bundles before it contacts anything, in an enclave and on a trusted host", async () => {
+      const first = await createBundleFile();
+      // Made by whoever: the public key is all it takes. Here, a bundle with tokens of its own.
+      const second = await createBundleFile({
+        network: undefined,
+        "store.type": undefined,
+        "store.dir": undefined,
+        importKeystores: undefined,
+        importKeystoresPassword: undefined,
+        "api.generateTokens": true,
+      });
+      const before = kms.requests.length;
+      for (const hostTrusted of [false, true]) {
+        const platform = platformFor(kms);
+        const error = await loadBundles({
+          uris: [first, second],
+          tee: hostTrusted ? "none" : "nitro",
+          hostTrusted,
+          context: {platform, credentials, ca: kms.ca},
+        }).catch((e) => e);
+        expect(error.message).toContain(
+          `Bundle ${first}: key release ${hostTrusted ? "aws-kms" : "aws-kms-nitro"} allows one bundle per start, and 2 were given`
+        );
+        expect(error.message).toContain("Anyone who holds the public key can make a bundle it opens");
+        expect(error.message).toContain("Put everything in one bundle");
+        expect(platform.dialed).toEqual([]);
+        expect(platform.attested).toEqual([]);
+      }
+      expect(kms.requests).toHaveLength(before);
+    });
+
+    it("refuses an aws-kms bundle next to a passphrase bundle too", async () => {
+      // The passphrase bundle proves its maker; the other one could be anyone's
+      const kmsBundle = await createBundleFile();
+      const passphrase = new PassphraseKeyRelease(() => "correct horse");
+      const payload: BundlePayload = {api: {auth: {signing: ["aa".repeat(32)]}}};
+      const passphraseBundle = path.join(dir, "passphrase.json");
+      fs.writeFileSync(
+        passphraseBundle,
+        JSON.stringify(await createBundle(payload, passphrase, PassphraseKeyRelease.newHeader(14)))
+      );
+      const platform = platformFor(kms);
+      for (const uris of [
+        [passphraseBundle, kmsBundle],
+        [kmsBundle, passphraseBundle],
+      ]) {
+        await expect(
+          loadBundles({
+            uris,
+            tee: "none",
+            hostTrusted: true,
+            context: {platform, credentials, ca: kms.ca},
+            keyRelease: (type, tee, context) =>
+              type === "passphrase" ? passphrase : selectKeyRelease(type, tee, true, context),
+          })
+        ).rejects.toThrow(`Bundle ${kmsBundle}: key release aws-kms allows one bundle per start, and 2 were given`);
+      }
       expect(platform.dialed).toEqual([]);
     });
 
-    it("fails closed on a bundle whose payload was changed after wrapping", async () => {
-      await createBundleFile();
-      const file = JSON.parse(fs.readFileSync(args.out, "utf8"));
+    it("does not open it where the key policy asks for attestation and the host is merely trusted", async () => {
+      const out = await createBundleFile();
+      await expect(
+        loadBundles({
+          uris: [out],
+          tee: "none",
+          hostTrusted: true,
+          context: {platform: platformFor(kms), credentials, ca: kms.ca},
+        })
+      ).rejects.toThrow(`Bundle ${out}: AWS KMS Decrypt failed: AccessDeniedException`);
+    });
+
+    it("does not open it without credentials, or on a platform KMS cannot attest", async () => {
+      const out = await createBundleFile();
+      const platform = platformFor(kms, "mock");
+      await expect(
+        loadBundles({uris: [out], tee: "mock", hostTrusted: false, context: {platform, credentials, ca: kms.ca}})
+      ).rejects.toThrow("needs nitro-cose attestation, this platform gives mock");
+      await expect(loadBundles({uris: [out], tee: "nitro", hostTrusted: false, context: {platform}})).rejects.toThrow(
+        "needs AWS credentials"
+      );
+      expect(platform.dialed).toEqual([]);
+    });
+
+    it("fails closed on a bundle whose payload was changed after it was made", async () => {
+      const out = await createBundleFile();
+      const file = JSON.parse(fs.readFileSync(out, "utf8"));
       const ciphertext = Buffer.from(file.ciphertext, "base64");
       ciphertext[0] ^= 1;
-      fs.writeFileSync(args.out, JSON.stringify({...file, ciphertext: ciphertext.toString("base64")}));
-      const platform = platformFor(kms);
+      fs.writeFileSync(out, JSON.stringify({...file, ciphertext: ciphertext.toString("base64")}));
       await expect(
-        loadBundles({uris: [args.out], tee: "nitro", hostTrusted: false, context: {platform, credentials, ca: kms.ca}})
+        loadBundles({
+          uris: [out],
+          tee: "nitro",
+          hostTrusted: false,
+          context: {platform: platformFor(kms), credentials, ca: kms.ca},
+        })
       ).rejects.toThrow("wrong key or modified bundle");
     });
 
-    it("validates the key flags before doing anything", async () => {
-      const requests = kms.requests.length;
-      await expect(createBundleFile({"keyRelease.keyId": undefined})).rejects.toThrow("--keyRelease.keyId is required");
-      await expect(createBundleFile({"keyRelease.keyId": "alias/signer"})).rejects.toThrow("must be a key ARN");
-      await expect(createBundleFile({"keyRelease.region": "eu-west-1"})).rejects.toThrow("region must be the region");
-      await expect(createBundleFile({"keyRelease.type": "passphrase"})).rejects.toThrow(
-        "--keyRelease.keyId needs --keyRelease.type aws-kms"
+    it("checks the key flags before it writes anything", async () => {
+      const files = fs.readdirSync(dir);
+      for (const missing of ["keyRelease.keyArn", "keyRelease.publicKey", "keyRelease.publicKeySha256"] as const) {
+        await expect(createBundleFile({[missing]: undefined})).rejects.toThrow(
+          "needs --keyRelease.keyArn, --keyRelease.publicKey and --keyRelease.publicKeySha256"
+        );
+      }
+      await expect(createBundleFile({"keyRelease.keyArn": "alias/signer"})).rejects.toThrow("must be a key ARN");
+      // The file names the key it came from: a bundle for another key could never be opened
+      await expect(createBundleFile({"keyRelease.keyArn": kms.keyArn.replace("1234abcd", "ffffffff")})).rejects.toThrow(
+        "Public key file is of KMS key"
       );
-      expect(kms.requests).toHaveLength(requests);
+      // The fingerprint that was typed in is not the file's: the file is not used
+      await expect(createBundleFile({"keyRelease.publicKeySha256": "00".repeat(32)})).rejects.toThrow(
+        "not the expected one. Do not use this file"
+      );
+      await expect(createBundleFile({"keyRelease.type": "passphrase"})).rejects.toThrow(
+        "needs --keyRelease.type aws-kms"
+      );
+      expect(fs.readdirSync(dir)).toEqual(files);
     });
 
-    it("parses back to the header it wrote", async () => {
-      await createBundleFile({"keyRelease.region": "us-east-1"});
-      const bundle = parseBundleFile(new Uint8Array(fs.readFileSync(args.out)));
-      expect(assertAwsKmsHeader(bundle.keyRelease).keyId).toBe(kms.keyArn);
-      expect(bundle.encryptedDataKey.length).toBeLessThanOrEqual(6144);
+    it("prints the fingerprint to compare, from any form of the public key", async () => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      const der = path.join(dir, "fingerprint.der");
+      fs.writeFileSync(der, kms.publicKeyDer);
+      expect(await bundleFingerprint.handler?.({publicKey: publicKeyFile})).toEqual({sha256: kms.publicKeySha256});
+      expect(await bundleFingerprint.handler?.({publicKey: der})).toEqual({sha256: kms.publicKeySha256});
+      const printed = log.mock.calls.flat().join("\n");
+      expect(printed).toContain(`SHA-256 of the DER public key: ${kms.publicKeySha256}`);
+      expect(printed).toContain(kms.keyArn);
+      fs.rmSync(der);
     });
   });
 
-  /** `Encrypt` of anything under any context: what only a holder of `kms:Encrypt` can do */
-  async function wrapRaw(
-    server: FakeKms,
-    plaintext: Uint8Array,
-    context?: Record<string, string>
-  ): Promise<Uint8Array> {
-    const {EncryptCommand} = await import("@aws-sdk/client-kms");
-    const client = new KMSClient({
-      region: server.region,
-      endpoint: `https://${server.host}`,
-      credentials,
-      requestHandler: new NodeHttpHandler({httpsAgent: createHttpsAgent(platformFor(server), {ca: server.ca})}),
-    });
-    try {
-      const response = await client.send(
-        new EncryptCommand({
-          KeyId: server.keyArn,
-          Plaintext: plaintext,
-          EncryptionContext: context ?? {...AWS_KMS_ENCRYPTION_CONTEXT},
-        })
-      );
-      return response.CiphertextBlob as Uint8Array;
-    } finally {
-      client.destroy();
-    }
-  }
-
-  /** No form of the data key may appear in an error */
-  function expectNoSecret(error: Error): void {
-    const text = `${error.message} ${error.stack ?? ""} ${String((error.cause as Error | undefined)?.message ?? "")}`;
-    expect(text).not.toContain(Buffer.from(DATA_KEY).toString("base64").slice(0, 12));
-    expect(text).not.toContain(Buffer.from(DATA_KEY).toString("hex").slice(0, 12));
+  /** RSA-OAEP of anything to the KMS key's public key: what anyone who has that key can do */
+  async function encryptToKms(server: FakeKms, plaintext: Uint8Array): Promise<Uint8Array> {
+    const {publicEncrypt} = await import("node:crypto");
+    const publicKey = createPublicKey({key: server.publicKeyDer, format: "der", type: "spki"});
+    return publicEncrypt({key: publicKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256"}, plaintext);
   }
 });

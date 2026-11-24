@@ -7,10 +7,11 @@ import {createHttpsAgent} from "../platform/transport.js";
 import {describeEnvelopeStructure, openRecipientEnvelope} from "./cms.js";
 import {DATA_KEY_BYTES} from "./envelope.js";
 import type {KeyRelease} from "./keyRelease.js";
-import {BUNDLE_VERSION, KeyReleaseHeader} from "./types.js";
+import {KeyReleaseHeader} from "./types.js";
 
-// Key release through AWS KMS (04 "Key release"). The bundle's data key is encrypted by a
-// symmetric KMS key; opening a bundle is one `Decrypt` call. Two releases share this file:
+// Key release through AWS KMS (04 "Key release"). The bundle's data key is encrypted to the
+// public key of an RSA key pair whose private half never leaves KMS; opening a bundle is one
+// `Decrypt` call. Two releases share this file:
 //
 //   aws-kms-nitro  inside a Nitro enclave. The call carries the enclave's attestation document
 //                  and KMS answers with the data key encrypted to a key only this enclave holds.
@@ -21,36 +22,36 @@ import {BUNDLE_VERSION, KeyReleaseHeader} from "./types.js";
 // Both reach KMS through the platform and sign with credentials given to them. Nothing here
 // looks for credentials by itself: inside an enclave there is nowhere to look, and a library
 // that tried would open its own connections past the platform.
+//
+// Bundles are made on a machine with no network, from the public key alone (`awsKmsOffline.ts`).
+// A public key is public: KMS will unwrap a data key for anyone's bundle. Neither release
+// therefore says who made a bundle, and `loadBundles` loads only one such bundle per start
+// (04 "One bundle").
 
 export const AWS_KMS_TYPE = "aws-kms";
 
-/** `keyRelease` of a bundle whose data key is wrapped by AWS KMS */
+/** `keyRelease` of a bundle whose data key is wrapped to the public key of an AWS KMS key */
 export interface AwsKmsHeader extends KeyReleaseHeader {
   type: "aws-kms";
-  /** Key ARN of a symmetric encryption KMS key. Not an alias and not a bare key ID. */
-  keyId: string;
-  /** Region of the key: the KMS endpoint the signer calls. Must be the region in `keyId`. */
-  region: string;
+  /** Key ARN of an RSA-4096 KMS key for encryption and decryption. Not an alias, not a bare key ID. */
+  keyArn: string;
+  /** How the data key was encrypted to the public key. One value is accepted. */
+  encryptionAlgorithm: "RSAES_OAEP_SHA_256";
 }
 
 /**
- * Sent with every `Encrypt` and `Decrypt` of a bundle data key. KMS binds it to the
- * ciphertext: a decrypt with any other context fails. It keeps the wrapped data key apart from
- * everything else the same KMS key may encrypt, and gives the key policy something to match
- * (`kms:EncryptionContext:remote-signer-bundle`). It is not secret and appears in CloudTrail.
+ * RSA with OAEP padding, SHA-256 as the hash and inside the mask generation function, empty
+ * label: the name KMS gives it. Also the only algorithm KMS offers for encrypting its answer
+ * to an attested caller.
  */
-export const AWS_KMS_ENCRYPTION_CONTEXT: Readonly<Record<string, string>> = Object.freeze({
-  "remote-signer-bundle": String(BUNDLE_VERSION),
-});
-
-/** The algorithm of a symmetric encryption KMS key. Sent explicitly so no other key type is accepted. */
-export const AWS_KMS_ENCRYPTION_ALGORITHM = "SYMMETRIC_DEFAULT";
-/** The only algorithm KMS offers for encrypting its answer to an attested caller */
-const RECIPIENT_KEY_ENCRYPTION_ALGORITHM = "RSAES_OAEP_SHA_256";
-/** What AWS's own enclave client generates for the same purpose */
+export const AWS_KMS_ENCRYPTION_ALGORITHM = "RSAES_OAEP_SHA_256";
+/** The KMS key spec bundles are wrapped for: `RSA_4096` */
+export const AWS_KMS_KEY_BITS = 4096;
+/** An RSA ciphertext is as long as the modulus */
+export const WRAPPED_DATA_KEY_BYTES = AWS_KMS_KEY_BITS / 8;
+/** What AWS's own enclave client generates for the key KMS encrypts its answer to */
 const RECIPIENT_RSA_BITS = 2048;
-/** Limits of the KMS API: `CiphertextBlob` and `Recipient.AttestationDocument` */
-export const MAX_CIPHERTEXT_BLOB_BYTES = 6144;
+/** Limit of the KMS API: `Recipient.AttestationDocument` */
 const MAX_ATTESTATION_DOCUMENT_BYTES = 262144;
 
 /** A key ARN names region, account and key. An ARN is far shorter than this. */
@@ -61,24 +62,53 @@ const MAX_KEY_ARN_LENGTH = 256;
  */
 const KEY_ARN =
   /^arn:aws:kms:([a-z]{2}(?:-[a-z]{1,16}){1,3}-[0-9]{1,2}):[0-9]{12}:key\/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32})$/;
-const HEADER_FIELDS = ["type", "keyId", "region"];
+const HEADER_FIELDS = ["type", "keyArn", "encryptionAlgorithm"];
 
 /** Boot must not wait forever on a forwarder that accepts a connection and then goes quiet */
 const CONNECTION_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_ATTEMPTS = 3;
 
-/** Header of a new bundle. `region` defaults to the one in the key ARN. */
-export function newAwsKmsHeader(keyId: string, region?: string): AwsKmsHeader {
-  const arnRegion = KEY_ARN.exec(keyId)?.[1];
-  return assertAwsKmsHeader({type: AWS_KMS_TYPE, keyId, region: region ?? arnRegion ?? ""});
+/**
+ * Whether KMS accepts an attestation document on `Decrypt` with an asymmetric key, and applies
+ * the `kms:RecipientAttestation` policy conditions to it, is not stated in AWS's documentation
+ * (05a O15). Added to the errors a first run on hardware would show if it does not, so that the
+ * case is recognised for what it is.
+ */
+export const ASYMMETRIC_ATTESTATION_HINT =
+  "If the key policy and the measurements are right, KMS may not support attestation with an asymmetric key: " +
+  "not verified, see 05a O15";
+/** Errors KMS documents for `Decrypt` that have nothing to do with that question */
+const UNRELATED_TO_ATTESTATION = new Set([
+  "IncorrectKeyException",
+  "NotFoundException",
+  "DisabledException",
+  "KMSInvalidStateException",
+  "InvalidCiphertextException",
+  "KeyUnavailableException",
+  "KMSInternalException",
+  "DependencyTimeoutException",
+  "ExpiredTokenException",
+  "UnrecognizedClientException",
+  "IncompleteSignature",
+  "ThrottlingException",
+]);
+
+/** Header of a new bundle */
+export function newAwsKmsHeader(keyArn: string): AwsKmsHeader {
+  return assertAwsKmsHeader({type: AWS_KMS_TYPE, keyArn, encryptionAlgorithm: AWS_KMS_ENCRYPTION_ALGORITHM});
+}
+
+/** The region inside a key ARN that `assertAwsKmsHeader` accepted: where the signer calls KMS */
+export function awsKmsRegion(header: AwsKmsHeader): string {
+  return (KEY_ARN.exec(header.keyArn) as RegExpExecArray)[1];
 }
 
 /**
  * The header comes from the bundle file, which anyone can edit. It decides which host the
  * signer connects to and which key it asks for, so it is checked field by field and anything
- * unexpected is refused. A header changed to another valid key or region still gets nothing:
- * KMS refuses to decrypt with a key that did not encrypt the data key.
+ * unexpected is refused. A header changed to another valid key still gets nothing: only the
+ * key whose public half wrapped the data key can unwrap it.
  */
 export function assertAwsKmsHeader(header: KeyReleaseHeader): AwsKmsHeader {
   if (header.type !== AWS_KMS_TYPE) throw new Error(`Bundle keyRelease type is not ${AWS_KMS_TYPE}: ${header.type}`);
@@ -86,17 +116,16 @@ export function assertAwsKmsHeader(header: KeyReleaseHeader): AwsKmsHeader {
   if (unknown.length > 0) {
     throw new Error(`Bundle ${AWS_KMS_TYPE} keyRelease has unknown fields: ${unknown.map(printable).join(", ")}`);
   }
-  const {keyId, region} = header;
-  const match = typeof keyId === "string" && keyId.length <= MAX_KEY_ARN_LENGTH ? KEY_ARN.exec(keyId) : null;
-  if (typeof keyId !== "string" || match === null) {
+  const {keyArn, encryptionAlgorithm} = header;
+  if (typeof keyArn !== "string" || keyArn.length > MAX_KEY_ARN_LENGTH || !KEY_ARN.test(keyArn)) {
     throw new Error(
-      `Bundle ${AWS_KMS_TYPE} keyRelease.keyId must be a key ARN: arn:aws:kms:<region>:<account>:key/<key id>`
+      `Bundle ${AWS_KMS_TYPE} keyRelease.keyArn must be a key ARN: arn:aws:kms:<region>:<account>:key/<key id>`
     );
   }
-  if (region !== match[1]) {
-    throw new Error(`Bundle ${AWS_KMS_TYPE} keyRelease.region must be the region of the key ARN, ${match[1]}`);
+  if (encryptionAlgorithm !== AWS_KMS_ENCRYPTION_ALGORITHM) {
+    throw new Error(`Bundle ${AWS_KMS_TYPE} keyRelease.encryptionAlgorithm must be ${AWS_KMS_ENCRYPTION_ALGORITHM}`);
   }
-  return {type: AWS_KMS_TYPE, keyId, region};
+  return {type: AWS_KMS_TYPE, keyArn, encryptionAlgorithm};
 }
 
 /** Credentials for signing KMS requests. Always handed in; never looked up. */
@@ -156,6 +185,9 @@ function createKmsClient(opts: AwsKmsOptions, region: string): KMSClient {
     useFipsEndpoint: false,
     useDualstackEndpoint: false,
     userAgentAppId: async () => undefined,
+    // Looked up later than the others, when the first request is signed, and then in the
+    // AWS configuration files too
+    disableClockSkewCorrection: false,
   });
 }
 
@@ -166,8 +198,8 @@ function createKmsClient(opts: AwsKmsOptions, region: string): KMSClient {
  * 2. Ask the platform for an attestation document that contains the public key. The Nitro
  *    hypervisor signs it together with the measurements of the running image.
  * 3. Call KMS `Decrypt` with that document. KMS verifies the signature, compares the
- *    measurements with the key policy, and if they match encrypts the data key to the public
- *    key from the document.
+ *    measurements with the key policy, and if they match decrypts the data key with its
+ *    private key and encrypts it again to the public key from the document.
  * 4. Decrypt the answer with the private key.
  *
  * The parent instance forwards the request and sees the response, but the response is useless
@@ -177,12 +209,14 @@ function createKmsClient(opts: AwsKmsOptions, region: string): KMSClient {
 export class AwsKmsNitroKeyRelease implements KeyRelease {
   readonly type = "aws-kms-nitro";
   readonly evidenceFormats: string[] = [NITRO_EVIDENCE_FORMAT];
+  /** Anyone with the KMS key's public key can wrap a data key that KMS then releases here */
+  readonly authenticatesMaker = false;
 
   constructor(private readonly opts: AwsKmsOptions) {}
 
   async unwrap(header: KeyReleaseHeader, encryptedDataKey: Uint8Array): Promise<Uint8Array> {
-    const {keyId, region} = assertAwsKmsHeader(header);
-    assertCiphertextBlob(encryptedDataKey);
+    const kmsHeader = assertAwsKmsHeader(header);
+    assertWrappedDataKey(encryptedDataKey);
 
     const {publicKey, privateKey} = await generateRecipientKeyPair();
     // The form AWS's enclave client puts in the document: DER SubjectPublicKeyInfo
@@ -199,31 +233,40 @@ export class AwsKmsNitroKeyRelease implements KeyRelease {
       throw new Error(`Attestation document of ${evidence.data.length} bytes cannot be sent to AWS KMS`);
     }
 
-    const response = await decrypt(this.opts, region, {
-      KeyId: keyId,
-      CiphertextBlob: encryptedDataKey,
-      EncryptionAlgorithm: AWS_KMS_ENCRYPTION_ALGORITHM,
-      EncryptionContext: {...AWS_KMS_ENCRYPTION_CONTEXT},
-      Recipient: {AttestationDocument: evidence.data, KeyEncryptionAlgorithm: RECIPIENT_KEY_ENCRYPTION_ALGORITHM},
-    });
+    let response: DecryptCommandOutput;
+    try {
+      response = await decrypt(
+        this.opts,
+        kmsHeader,
+        {AttestationDocument: evidence.data, KeyEncryptionAlgorithm: AWS_KMS_ENCRYPTION_ALGORITHM},
+        encryptedDataKey
+      );
+    } catch (e) {
+      const cause = (e as Error).cause;
+      const refusedByKms = cause instanceof Error && "$fault" in cause && !UNRELATED_TO_ATTESTATION.has(cause.name);
+      if (!refusedByKms) throw e;
+      throw new Error(`${(e as Error).message}. ${ASYMMETRIC_ATTESTATION_HINT}`, {cause});
+    }
 
     // With an attestation document KMS leaves `Plaintext` empty and encrypts its answer to the
-    // enclave. A plaintext data key means the answer was not bound to this enclave: the key
-    // policy released it to the credentials alone, and the parent instance holds the same
-    // credentials. The bundle is then not protected by the image's measurements. Refuse it.
-    // "Null or empty", says the API reference: both count as absent
+    // enclave. A plaintext data key means the answer was not bound to this enclave: either the
+    // key policy released it to the credentials alone, which the parent instance also holds,
+    // or KMS took no notice of the document. Either way the bundle is not protected by the
+    // image's measurements. Refuse it. "Null or empty", says the API reference: both are absent.
     if ((response.Plaintext?.length ?? 0) > 0) {
       response.Plaintext?.fill(0);
       throw new Error(
-        "AWS KMS returned the data key in plaintext to an attested request. Refusing it: " +
-          "the key policy lets these credentials decrypt without attestation, so the bundle is not protected"
+        "AWS KMS returned the data key in plaintext to an attested request. Refusing it: the key policy lets " +
+          `these credentials decrypt without attestation, so the bundle is not protected. ${ASYMMETRIC_ATTESTATION_HINT}`
       );
     }
     const envelope = response.CiphertextForRecipient;
     if (envelope === undefined || envelope === null || envelope.length === 0) {
-      throw new Error("AWS KMS returned no CiphertextForRecipient: it did not accept the attestation document");
+      throw new Error(
+        `AWS KMS returned no CiphertextForRecipient: it did not act on the attestation document. ${ASYMMETRIC_ATTESTATION_HINT}`
+      );
     }
-    assertSameKey(response, keyId);
+    assertSameKey(response, kmsHeader.keyArn);
 
     let dataKey: Uint8Array;
     try {
@@ -250,21 +293,18 @@ export class AwsKmsNitroKeyRelease implements KeyRelease {
 export class AwsKmsKeyRelease implements KeyRelease {
   readonly type = AWS_KMS_TYPE;
   readonly evidenceFormats: string[] = [];
+  /** Anyone with the KMS key's public key can wrap a data key that KMS then releases here */
+  readonly authenticatesMaker = false;
 
   constructor(private readonly opts: AwsKmsOptions) {}
 
   async unwrap(header: KeyReleaseHeader, encryptedDataKey: Uint8Array): Promise<Uint8Array> {
-    const {keyId, region} = assertAwsKmsHeader(header);
-    assertCiphertextBlob(encryptedDataKey);
-    const response = await decrypt(this.opts, region, {
-      KeyId: keyId,
-      CiphertextBlob: encryptedDataKey,
-      EncryptionAlgorithm: AWS_KMS_ENCRYPTION_ALGORITHM,
-      EncryptionContext: {...AWS_KMS_ENCRYPTION_CONTEXT},
-    });
+    const kmsHeader = assertAwsKmsHeader(header);
+    assertWrappedDataKey(encryptedDataKey);
+    const response = await decrypt(this.opts, kmsHeader, undefined, encryptedDataKey);
     const dataKey = response.Plaintext;
     try {
-      assertSameKey(response, keyId);
+      assertSameKey(response, kmsHeader.keyArn);
       if (dataKey === undefined || dataKey === null || dataKey.length !== DATA_KEY_BYTES) {
         throw new Error("AWS KMS returned a bundle data key of the wrong length");
       }
@@ -276,11 +316,27 @@ export class AwsKmsKeyRelease implements KeyRelease {
   }
 }
 
-/** One `Decrypt` call on a client that is closed afterwards: KMS is used at boot only */
-async function decrypt(opts: AwsKmsOptions, region: string, input: DecryptCommandInput): Promise<DecryptCommandOutput> {
-  const client = createKmsClient(opts, region);
+/**
+ * One `Decrypt` call on a client that is closed afterwards: KMS is used at boot only. The key
+ * and the algorithm are always named: for an asymmetric key KMS requires both, and it then
+ * uses that key and no other. No encryption context: KMS has none for asymmetric keys.
+ */
+async function decrypt(
+  opts: AwsKmsOptions,
+  header: AwsKmsHeader,
+  recipient: DecryptCommandInput["Recipient"],
+  encryptedDataKey: Uint8Array
+): Promise<DecryptCommandOutput> {
+  const client = createKmsClient(opts, awsKmsRegion(header));
   try {
-    return await client.send(new DecryptCommand(input));
+    return await client.send(
+      new DecryptCommand({
+        KeyId: header.keyArn,
+        CiphertextBlob: encryptedDataKey,
+        EncryptionAlgorithm: header.encryptionAlgorithm,
+        ...(recipient === undefined ? {} : {Recipient: recipient}),
+      })
+    );
   } catch (e) {
     throw describeKmsError("Decrypt", e);
   } finally {
@@ -299,15 +355,16 @@ export function describeKmsError(operation: string, error: unknown): Error {
   return new Error(`AWS KMS ${operation} failed: ${printable(name)}: ${printable(message)}`, {cause: error});
 }
 
-function assertCiphertextBlob(encryptedDataKey: Uint8Array): void {
-  if (encryptedDataKey.length === 0 || encryptedDataKey.length > MAX_CIPHERTEXT_BLOB_BYTES) {
-    throw new Error(`Bundle encryptedDataKey must be 1 to ${MAX_CIPHERTEXT_BLOB_BYTES} bytes for AWS KMS`);
+/** RSA-4096 gives a ciphertext of exactly 512 bytes: anything else was not wrapped for this key spec */
+function assertWrappedDataKey(encryptedDataKey: Uint8Array): void {
+  if (encryptedDataKey.length !== WRAPPED_DATA_KEY_BYTES) {
+    throw new Error(`Bundle encryptedDataKey must be ${WRAPPED_DATA_KEY_BYTES} bytes for ${AWS_KMS_TYPE}`);
   }
 }
 
 /** KMS reports the key it used. It must be the one the bundle names. */
-function assertSameKey(response: DecryptCommandOutput, keyId: string): void {
-  if (response.KeyId !== keyId) throw new Error("AWS KMS answered for a different key than the bundle names");
+function assertSameKey(response: DecryptCommandOutput, keyArn: string): void {
+  if (response.KeyId !== keyArn) throw new Error("AWS KMS answered for a different key than the bundle names");
 }
 
 function generateRecipientKeyPair(): Promise<{publicKey: KeyObject; privateKey: KeyObject}> {

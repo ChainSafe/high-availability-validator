@@ -1,6 +1,8 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
+import {encryptBundle} from "../../../src/bundle/envelope.js";
 import {
   BundlePayload,
+  KeyRelease,
   PassphraseKeyRelease,
   createBundle,
   decryptBundle,
@@ -153,6 +155,41 @@ describe("bundle", () => {
       await expect(load({"file:///tmp/bad.json": encode({version: 9})})).rejects.toThrow(
         "Bundle file:///tmp/bad.json: Unsupported bundle version"
       );
+    });
+
+    it("loads several bundles only when each proves who made it", async () => {
+      // Anyone can wrap for this release, as with a public key: its bundles prove nothing about their maker
+      const dataKey = new Uint8Array(32).fill(7);
+      const unwrap = vi.fn(async () => Uint8Array.from(dataKey));
+      const open: KeyRelease = {type: "open", evidenceFormats: [], authenticatesMaker: false, unwrap};
+      // A bundle under the data key that `unwrap` gives back
+      const openBundle = (p: BundlePayload): Uint8Array =>
+        encode(encryptBundle({type: "open"}, new Uint8Array(8), dataKey, encode(p)));
+      const keys = openBundle(payload);
+      const api = openBundle({api: {auth: {signing: ["ab".repeat(32)]}}});
+      const select = (type: string): KeyRelease => (type === "open" ? open : release);
+      const run = (files: Record<string, Uint8Array>) =>
+        loadBundles({
+          uris: Object.keys(files),
+          tee: "nitro",
+          hostTrusted: false,
+          secretSource: () => ({fetch: async (uri) => files[uri]}),
+          keyRelease: select,
+        });
+
+      // One such bundle: fine
+      expect((await run({keys})).keys).toEqual(payload.keys);
+      expect(unwrap).toHaveBeenCalledTimes(1);
+      // Two: refused, and no key is asked for
+      unwrap.mockClear();
+      await expect(run({keys, api})).rejects.toThrow(
+        "Bundle keys: key release open allows one bundle per start, and 2 were given"
+      );
+      // One of them next to a passphrase bundle: still refused, whichever comes first
+      const passphraseBundle = await makeBundle({api: {auth: {signing: ["cd".repeat(32)]}}});
+      await expect(run({passphraseBundle, keys})).rejects.toThrow("Bundle keys: key release open allows one bundle");
+      await expect(run({keys, passphraseBundle})).rejects.toThrow("Put everything in one bundle");
+      expect(unwrap).not.toHaveBeenCalled();
     });
 
     it("refuses a passphrase where the host is not trusted", async () => {
