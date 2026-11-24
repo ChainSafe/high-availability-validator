@@ -132,7 +132,7 @@ Recommendation in **bold**.
 | Q4 | Where does security-critical config live (store endpoint, network)? Launch flags are untrusted. **In the encrypted bundle.** See 04. |
 | Q6 | Keys in bundle as EIP-2335 keystore + password (scrypt ≈ 1 s/key → ~15 min boot for 1000 keys) or raw secret key? **Support both; recommend raw, bundle encryption already protects it.** |
 | Q7 | Nitro: Node has no built-in vsock (listen + connect) or NSM access. **Small N-API addon** vs `socat` shim. See 05. |
-| Q8 | AWS credentials for S3/DynamoDB store must be signer-only → static IAM user keys in bundle. Rotation = new bundle + restart. Acceptable? |
+| Q8 | Answered 2026-11-22: accepted for now. AWS credentials for the S3/DynamoDB store are static IAM keys in the bundle, tied to a store-only service role. Rotation = new bundle + restart. To refine later. |
 | Q11 | Answered: bearer token, hashes in the bundle (06 Authentication). Lodestar's external signer client sends no credentials today, so authentication is optional outside a TEE. |
 
 ## Language: TypeScript vs Zig

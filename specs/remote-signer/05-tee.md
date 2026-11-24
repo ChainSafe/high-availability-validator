@@ -74,7 +74,7 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 | Function | Direction | Detail |
 | --- | --- | --- |
 | Launch | — | Start the enclave, watch it, exit when it exits |
-| Launch config | Signer → forwarder | Signer connects `CONFIG_PORT`, reads one `LaunchConfig` (06) as length-prefixed JSON |
+| Launch config | Signer → forwarder | Signer connects `CONFIG_PORT`, reads one `LaunchConfig` (06) as length-prefixed JSON. On Nitro it carries the instance-role credentials (05a). |
 | Inbound | Client → signer | TCP `--host:--port` → vsock `<cid>:<port>`. Same for the metrics port. Port numbers map 1:1. |
 | Outbound | Signer → world | Signer connects `PROXY_PORT`, sends `CONNECT <host> <port>\n`, forwarder replies `OK\n` or `ERR <msg>\n`, then raw bytes |
 | Logs | Signer → forwarder | Signer connects `LOG_PORT`, writes log lines; forwarder prints them |
@@ -139,5 +139,5 @@ Node lacks `AF_VSOCK` and NSM ioctl. Options:
 
 - Nitro-capable instance type, enclave support enabled.
 - `nitro-cli` + allocator service installed; hugepage memory reserved ≥ enclave memory.
-- Instance role: `kms:Decrypt` on bundle key; read on bundle location.
-- Forwarder allowlist includes the instance metadata service (04, credentials).
+- Instance role: `kms:Decrypt` on bundle key; read on bundle location. Its ARN is PCR3, pinned in the key policy (05a).
+- The forwarder reads the instance-role credentials from the metadata service and passes them in `LaunchConfig`. The metadata service is not on the allowlist: the enclave never reaches it.

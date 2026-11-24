@@ -373,7 +373,7 @@ Fallback if step 2 proves unstable: build the root filesystem with Nix (`monzo/a
 | O10 | Official Node binaries / Docker image: reproducible from source? | Node build docs; otherwise accept as pinned binaries |
 | O11 | End-to-end check on hardware: PCRs from `eif_build` equal PCRs in a real attestation document; `HOST_DATA` equals the `confcom` hash; token `image_digest` equals D | Deploy once per platform |
 | O12 | AKS confidential containers retirement: confirmed via search result only, not the Azure notice itself | Read notice AZ502044 |
-| O13 | AWS kernel blob is Linux 4.14.256. Keep, or build our own kernel (changes PCR0 / PCR1 only)? | Decide; StageX and monzo both show how |
+| O13 | AWS kernel blob is Linux 4.14.256. Keep, or build our own kernel (changes PCR0 / PCR1 only)? | Answered 2026-11-22: own kernel ([05a](../remote-signer/05a-tee-aws.md) Kernel). Step 5 of §7 then takes our kernel, not the nitro-cli blob. |
 | O14 | Bazel `rules_oci`, distroless bases | Research if BuildKit route fails |
 
 ## Local tests

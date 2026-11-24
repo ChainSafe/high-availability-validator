@@ -23,6 +23,11 @@ interface LaunchConfig {
   bundleUris: string[];
   /** Nitro: bundle bytes for file:// URIs, read by the forwarder (05) */
   files: {uri: string; bytes: Uint8Array}[];
+  /**
+   * Nitro: instance-role credentials, read by the forwarder from the metadata service (05a).
+   * For KMS and the bundle source only, at boot only. Never for the store.
+   */
+  credentials?: {accessKeyId: string; secretAccessKey: string; sessionToken: string};
   api: {host: string; port: number};
   metrics: {enabled: boolean; port: number};
   logLevel: string;
@@ -69,7 +74,7 @@ Forwarder only (not passed to the signer):
 | `--nitro.cid` | `16` | Enclave CID |
 | `--nitro.memory` | `2048` | MiB |
 | `--nitro.cpus` | `2` | |
-| `--forward.allow` | bundle URI hosts, KMS endpoint, metadata service | Extra outbound `host:port`, repeatable. Store endpoint must be listed (it is inside the bundle). |
+| `--forward.allow` | bundle URI hosts, KMS endpoint | Extra outbound `host:port`, repeatable. Store endpoint must be listed (it is inside the bundle). NTS servers: TODO 39. |
 
 ## `bundle tls` options
 
