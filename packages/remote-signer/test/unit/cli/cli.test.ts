@@ -26,6 +26,7 @@ const startDefaults = {
   "nitro.cid": 16,
   "nitro.memory": 2048,
   "nitro.cpus": 2,
+  "nitro.credentials": "imds",
 } satisfies StartArgs;
 
 describe("cli", () => {

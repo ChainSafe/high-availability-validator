@@ -35,6 +35,7 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 | `probe/probe.ts`, `cli/cmds/enclaveProbe.ts` | Hardware probe: diagnostics in place of the signer | 05a |
 | `forwarder/channel.ts` | Signer ↔ forwarder transport: `UnixChannel`, `VsockChannel` | 05 |
 | `forwarder/forwarder.ts` | The forwarder: launch config, log, stop request, outbound TCP and UDP, inbound TCP | 05 |
+| `forwarder/imds.ts` | Forwarder reads the instance-role credentials (IMDSv2) for `LaunchConfig` | 05a |
 | `forwarder/launcher.ts` | Starts and watches the signer: `nitro-cli` | 05, 05a |
 | `forwarder/launchConfig.ts` | Signer-side validation of `LaunchConfig`; bundles sent by the forwarder | 06 |
 | `cli/cmds/enclave.ts` | Hidden entry point of a forwarded signer | 05, 06 |

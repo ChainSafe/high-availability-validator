@@ -76,6 +76,7 @@ Forwarder only (not passed to the signer). `--probe` and `--nitro.eif` are refus
 | `--nitro.cid` | `16` | Enclave CID |
 | `--nitro.memory` | `2048` | MiB |
 | `--nitro.cpus` | `2` | |
+| `--nitro.credentials` | `imds` | `imds`: read the instance-role credentials and send them in `LaunchConfig` (05a). `none`: send none. |
 | `--probe` | off | The EIF is the hardware probe (05a), not a signer: no `--bundle`. With `mock`: runs the probe as the child process. |
 
 ## `bundle tls` options

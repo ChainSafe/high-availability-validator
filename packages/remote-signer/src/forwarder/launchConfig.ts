@@ -1,17 +1,19 @@
 import {LogLevels} from "@lodestar/logger";
 import {SecretSource} from "../bundle/secretSource.js";
-import {EnclaveLaunchConfig} from "./protocol.js";
+import {EnclaveLaunchConfig, LaunchCredentials} from "./protocol.js";
 
 // The launch config as the signer receives it (05, 06). It comes from the untrusted forwarder:
 // every field is checked, and nothing in it can weaken the signer. Security-relevant settings
 // are in the bundle.
 
-const FIELDS = ["tee", "bundleUris", "files", "api", "metrics", "logLevel", "history"];
+const FIELDS = ["tee", "bundleUris", "files", "api", "metrics", "logLevel", "history", "credentials"];
 const MAX_BUNDLES = 64;
 const MAX_URI_LENGTH = 2048;
 /** A bundle is at most 64 MiB (04) */
 const MAX_FILE_BASE64_LENGTH = Math.ceil((64 * 1024 * 1024) / 3) * 4;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+/** Access keys and session tokens are printable ASCII without spaces; they go into HTTP headers */
+const CREDENTIAL = /^[\x21-\x7e]{1,8192}$/;
 
 export function parseEnclaveLaunchConfig(value: unknown): EnclaveLaunchConfig {
   const config = object(value, "launch config", FIELDS);
@@ -45,7 +47,7 @@ export function parseEnclaveLaunchConfig(value: unknown): EnclaveLaunchConfig {
   if (typeof retentionDays !== "number" || !Number.isFinite(retentionDays) || retentionDays < 0) {
     throw new Error("Launch config history.retentionDays must be a non-negative number");
   }
-  return {
+  const launch: EnclaveLaunchConfig = {
     tee,
     bundleUris: bundleUris as string[],
     files: parsedFiles,
@@ -53,6 +55,27 @@ export function parseEnclaveLaunchConfig(value: unknown): EnclaveLaunchConfig {
     metrics: {enabled: metrics.enabled, port: port(metrics.port, "metrics.port")},
     logLevel,
     history: {enabled: history.enabled, retentionDays},
+  };
+  if (config.credentials !== undefined) launch.credentials = credentials(config.credentials);
+  return launch;
+}
+
+function credentials(value: unknown): LaunchCredentials {
+  const {accessKeyId, secretAccessKey, sessionToken} = object(value, "launch config credentials", [
+    "accessKeyId",
+    "secretAccessKey",
+    "sessionToken",
+  ]);
+  for (const field of [accessKeyId, secretAccessKey, sessionToken]) {
+    // Never echo a value: these are credentials
+    if (typeof field !== "string" || !CREDENTIAL.test(field)) {
+      throw new Error("Launch config credentials must be three printable strings");
+    }
+  }
+  return {
+    accessKeyId: accessKeyId as string,
+    secretAccessKey: secretAccessKey as string,
+    sessionToken: sessionToken as string,
   };
 }
 

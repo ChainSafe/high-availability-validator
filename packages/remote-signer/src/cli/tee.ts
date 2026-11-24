@@ -1,5 +1,8 @@
+import {Logger} from "@lodestar/utils";
 import {Channel} from "../forwarder/channel.js";
+import {fetchInstanceRoleCredentials} from "../forwarder/imds.js";
 import {Launcher, NitroLauncher} from "../forwarder/launcher.js";
+import {EnclaveLaunchConfig} from "../forwarder/protocol.js";
 import {ForwardedPlatform} from "../platform/forwarded.js";
 import {createNitroForwarderChannel, createNitroPlatform, loadNativeNitro} from "../platform/nitro.js";
 
@@ -14,6 +17,7 @@ export interface TeeLaunchArgs {
   "nitro.cpus": number;
   /** The image to launch is the hardware probe, not a signer */
   probe?: boolean;
+  "nitro.credentials": string;
 }
 
 export interface TeeLaunch {
@@ -21,6 +25,8 @@ export interface TeeLaunch {
   channel: Channel;
   /** Starts the signer and watches it */
   launcher: Launcher;
+  /** Cloud API credentials for the signer, sent in the launch config (05a). Not secret from the operator. */
+  credentials?: EnclaveLaunchConfig["credentials"];
   /** Called once the forwarder is done with the channel */
   cleanup?: () => void;
 }
@@ -32,7 +38,7 @@ export interface TeeLaunch {
 export interface Tee {
   name: string;
   /** In the forwarder: how to reach the signer and how to start it */
-  launch(args: TeeLaunchArgs): Promise<TeeLaunch>;
+  launch(args: TeeLaunchArgs, logger: Logger): Promise<TeeLaunch>;
   /** In the signer: its platform */
   createPlatform(): Promise<ForwardedPlatform>;
 }
@@ -40,14 +46,23 @@ export interface Tee {
 /** AWS Nitro Enclaves (05a) */
 export const nitroTee: Tee = {
   name: "nitro",
-  launch: async (args) => {
+  launch: async (args, logger) => {
     const eifPath = args["nitro.eif"];
     if (eifPath === undefined) throw new Error("--tee nitro requires --nitro.eif");
     // A vsock port is a real port on both sides: there is no "any free port"
     if (args.port === 0 || (args.metrics && args["metrics.port"] === 0)) {
       throw new Error("--tee nitro requires explicit ports");
     }
+    let credentials: TeeLaunch["credentials"];
+    // The probe calls no cloud API: it must also start on an instance that has no role
+    if (args["nitro.credentials"] === "imds" && args.probe !== true) {
+      // KMS and the bundle source are called at boot only, so one read is enough (05a)
+      const {role, expiration, ...fetched} = await fetchInstanceRoleCredentials();
+      credentials = fetched;
+      logger.info("Read the instance role credentials for the signer", {role, expiration});
+    }
     return {
+      credentials,
       channel: createNitroForwarderChannel(await loadNativeNitro(), args["nitro.cid"]),
       launcher: new NitroLauncher({
         eifPath,

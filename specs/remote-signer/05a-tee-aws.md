@@ -326,14 +326,16 @@ Decided (D-a): the forwarder passes them in `LaunchConfig`.
 
 | Step | Where | Detail |
 | --- | --- | --- |
-| 1 | Forwarder (parent) | Reads the instance-role credentials from the metadata service before launch |
+| 1 | Forwarder (parent) | Reads the instance-role credentials from the metadata service before launch: IMDSv2 token from `PUT /latest/api/token`, role name from `GET /latest/meta-data/iam/security-credentials/`, then `…/security-credentials/<role>` → `{Code, AccessKeyId, SecretAccessKey, Token, Expiration}` [A24] |
 | 2 | Forwarder → signer | `LaunchConfig.credentials` (06) over `CONFIG_PORT` |
 | 3 | Signer | Passes them as explicit `credentials` to the KMS and bundle-source clients. No credential provider chain. |
 
 - Precedent: AWS `kmstool`; Lido tee-signer's host agent (`-creds imds`) [A16].
 - Stock AWS credential providers bypass `dial` and are forbidden (network research §2).
 - Safe although untrusted: these credentials are "not secret from the operator; useless without the attestation" (04).
-- No refresh: KMS and the bundle source are used only at boot. Credentials that expire before boot ends → boot fails, the supervisor restarts the forwarder.
+- No refresh: KMS and the bundle source are used only at boot. The metadata service publishes new credentials "at least five minutes before the expiration of the old credentials" [A24], so what the forwarder reads is valid for at least that long. Boot that outlasts them fails; the supervisor restarts the forwarder.
+- `--nitro.credentials none` launches without them, for an enclave that needs no AWS API. `--probe` never reads them: the probe must start on an instance without a role.
+- Built: the read, the launch config field and its validation, and the hand-over to key release and secret source. No AWS client consumes them yet (TODO 16, 17). The role-name listing is not checked on an instance (O12).
 - The enclave has no route to the metadata service and the signer never asks the forwarder for it.
 - Store credentials never come from here: bundle only (D4). Static keys for now (D-c).
 
@@ -443,6 +445,7 @@ Pending edits; listed in [TODO](./TODO.md).
 | O9 | KMS limits on the attestation document's age and on the RSA key size | Not found in AWS documents; test on hardware |
 | O10 | An own 6.12 kernel boots under the Nitro hypervisor with AWS's microvm config carried forward | Hardware |
 | O11 | AWS's vsock patch applies to 6.12; the kernel build is reproducible | Build twice in CI (TODO 38) |
+| O12 | `GET …/iam/security-credentials/` returns the role name on its first line | Run on an instance with a role |
 | O13 | Datagram relay, `STOP`, and the signer ending the enclave when its forwarder dies, on hardware | Run the probe (`enclave/README.md`) |
 | O14 | Node 24 on the stock `nitro-cli` kernel | The probe's `/` reports the kernel; a failed boot is the answer |
 
@@ -474,6 +477,7 @@ Fetched 2026-11-18.
 | A19 | Linux `drivers/misc/nsm.c` and `drivers/misc/Kconfig` at v6.12; `nsm.c` present at v6.8, absent at v6.7. Fetched 2026-11-22. |
 | A20 | aws/aws-nitro-enclaves-sdk-bootstrap @ `f718dea60a9d` `kernel/{kernel.nix,nsm.patch,0001-vsock-virtio-Remove-queued_replies-pushback-logic.patch,microvm-kernel-config-*}` |
 | A21 | Linux `net/vmw_vsock/virtio_transport.c` at v6.6, v6.12, v6.18, v7.3. Fetched 2026-11-22. |
+| A24 | AWS EC2, Retrieve security credentials from instance metadata — https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-security-credentials.html; instance metadata categories (`iam/security-credentials/role-name`) — https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-metadata.html. Fetched 2026-11-22. |
 | A23 | AWS, `nitro-cli describe-enclaves`, `nitro-cli terminate-enclave` — https://docs.aws.amazon.com/enclaves/latest/user/cmd-nitro-describe-enclaves.html. Fetched 2026-11-22. |
 | A25 | aws/aws-nitro-enclaves-cli @ `536dca352e13`: `enclave_build/src/docker.rs` (`extract_image`: `CMD` if set, else `ENTRYPOINT`); aws/aws-nitro-enclaves-sdk-bootstrap @ `f718dea`: `init/init.c` (runs `/cmd` with `/env`, `reboot` when it exits). Fetched 2026-11-23. |
 | A22 | kernel.org, Longterm release kernels — https://www.kernel.org/category/releases.html. Fetched 2026-11-22. |
