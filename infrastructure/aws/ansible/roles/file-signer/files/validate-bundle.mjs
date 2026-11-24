@@ -2,7 +2,7 @@
 import {loadBundles} from "/usr/app/packages/remote-signer/lib/bundle/index.js";
 
 try {
-  const config = await loadBundles({uris: ["/bundle.json"], tee: "none"});
+  const config = await loadBundles({uris: ["/bundle.json"], tee: "none", hostTrusted: true});
   if (
     config.store.type !== "file" || config.store.dir !== "/data" ||
     !config.api.tls || !config.api.auth?.signing?.length
