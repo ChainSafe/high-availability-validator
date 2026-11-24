@@ -50,6 +50,7 @@ but should not be treated as a one-time kernel compilation.
 | Node 26.13.1, Linux x64, musl | Tier 2: kernel ≥6.12, musl ≥1.2.5 | Does not establish arm64 musl support; prefer glibc for both architectures |
 | Node 24.22.3, Linux x64, musl | Experimental | Another reason to avoid Alpine for this signer |
 | Node development `main` | glibc x64 / arm64: kernel ≥5.14, glibc ≥2.34 | 6.12 plus modern glibc meets these current floors; future support is not guaranteed |
+| Debian 12 Bookworm runtime | glibc 2.36; LTS through June 30, 2028, including amd64/arm64 | Qualify a successor runtime base before then; distro libraries have their own lifecycle |
 | Nitro CLI v1.5.3 checked-in blobs | 4.14.256-209.484.amzn2, both architectures | A new CLI version does not imply a new bundled guest kernel |
 | AWS bootstrap source at `f718dea60a9d` | 6.6.79, last commit February 2025 | Different from the CLI blobs; rebuilding it unchanged is not a current security baseline |
 | Upstream 6.12 LTS | 6.12.119; projected EOL December 2028 | Covers Node 24's lifetime, but requires another kernel qualification before Node 26's EOL |
@@ -60,6 +61,7 @@ Sources: [Node releases](https://github.com/nodejs/node/releases),
 [24.22.3 platform table](https://github.com/nodejs/node/blob/v24.22.3/BUILDING.md#platform-list),
 [26.13.1 platform table](https://github.com/nodejs/node/blob/v26.13.1/BUILDING.md#platform-list),
 [development table](https://github.com/nodejs/node/blob/main/BUILDING.md#platform-list),
+[Debian Bookworm lifecycle](https://www.debian.org/releases/bookworm/),
 [CLI x86 config](https://github.com/aws/aws-nitro-enclaves-cli/blob/536dca352e130e23bb39b6227753c91ad702048d/blobs/x86_64/bzImage.config),
 [CLI arm config](https://github.com/aws/aws-nitro-enclaves-cli/blob/536dca352e130e23bb39b6227753c91ad702048d/blobs/aarch64/Image.config),
 [AWS kernel recipe](https://github.com/aws/aws-nitro-enclaves-sdk-bootstrap/blob/f718dea60a9d9bb8b8682fd852ad793912f3c5db/kernel/kernel.nix),
@@ -132,9 +134,10 @@ Vendor backports also mean an old version string alone is not a CVE inventory.
    new keys/bundles or an explicitly designed upgrade authority: resolve that
    before production, not during an emergency patch.
    [AWS measurements](https://docs.aws.amazon.com/enclaves/latest/user/set-up-attestation.html)
-5. **Plan the next LTS qualification in 2028.** Published kernel EOL dates can
-   change. Neither this selection nor Node's current development branch proves
-   compatibility with all future Node releases.
+5. **Plan the next LTS qualification in early 2028.** Replace the Bookworm runtime
+   base before June 30 and the 6.12 kernel before December; check distro package
+   support as well as release-level dates. Published support dates can change.
+   Neither this selection nor Node's development branch proves future compatibility.
 
 Using a distribution-maintained kernel could transfer patch backporting work,
 but only if its image format, built-in drivers, bootstrap and Nitro transport

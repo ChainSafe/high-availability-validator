@@ -98,6 +98,22 @@ Review kernel/Node releases and refreshed runtime image tags weekly, with an
 expedited release for relevant urgent fixes. Updating a pin does not authorize
 an image for production; hardware qualification and measurement rollout follow.
 
+`python3 enclave/kernel/check-updates.py --images` reports new kernel/Node
+releases, refreshed runtime/toolchain image tags, and divergence between the signer
+image and tested Node 26 image. It fails on stale pins or unavailable metadata;
+it never edits pins or publishes an image. The weekly/PR
+[workflow](../../.github/workflows/nitro-kernel.yml) also boots both Node versions
+on both kernels, compares clean rebuilds, and runs signer tests on both Node
+versions and architectures. Native addon and Nitro hardware qualification remain
+separate release gates. Scheduled runs start on the repository's default branch.
+If Docker Hub cannot be reached, `--images --mirror` queries the official AWS
+Public ECR mirror; it may lag Docker Hub, so CI uses Docker Hub directly.
+
+Review compiler-image and package-snapshot updates together. The compiler is not
+shipped inside the EIF, but changes to it require rebuilding and comparing the
+artifacts. Runtime-library updates are shipped and require replacement EIFs even
+when the Node and kernel version numbers stay the same.
+
 | Change                    | Update and review                                                                                                                  |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Kernel point release      | `LINUX_VERSION`, tarball/signature SHA-256, `SOURCE_DATE_EPOCH`; patch still applies without fuzz; config diff                     |

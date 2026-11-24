@@ -1,0 +1,81 @@
+name: Nitro kernel
+
+on:
+  pull_request:
+    paths:
+      - enclave/kernel/**
+      - .github/workflows/nitro-kernel.yml
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - packages/*/package.json
+      - bindings/package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+  workflow_dispatch:
+  schedule:
+    - cron: "23 8 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nitro-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  updates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 enclave/kernel/check-updates.py --images
+
+  signer:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build, type-check and test the signer
+        run: |
+          image=$(sed -n 's/^ARG NODE${{ matrix.node }}_IMAGE=//p' enclave/kernel/Dockerfile)
+          test -n "$image"
+          docker build --target test --build-arg NODE_IMAGE="$image" --progress plain .
+
+  kernel:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build guest kernel and test both Node LTS runtimes
+        id: guest
+        run: docker build --platform linux/${{ matrix.arch }} --target node-test --progress plain -t nitro-node-test enclave/kernel
+      - name: Export and independently rebuild artifacts
+        run: |
+          docker build --platform linux/${{ matrix.arch }} --output type=local,dest=enclave/kernel/out/first enclave/kernel
+          docker build --platform linux/${{ matrix.arch }} --no-cache-filter build --output type=local,dest=enclave/kernel/out/second enclave/kernel
+          diff -ru enclave/kernel/out/first enclave/kernel/out/second
+      - name: Save boot log
+        if: always() && steps.guest.outcome == 'success'
+        run: |
+          mkdir -p enclave/kernel/out
+          docker run --rm --pull=never --entrypoint cat nitro-node-test /tmp/boot-test/log > enclave/kernel/out/boot.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: nitro-kernel-${{ matrix.arch }}
+          path: enclave/kernel/out/
+          retention-days: 30
