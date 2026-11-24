@@ -328,18 +328,22 @@ Decided (D-d): build our own, new enough for Node 26. The AWS blob is not used.
 | The pushback logic (`queued_replies`) is still in mainline `net/vmw_vsock/virtio_transport.c` at v6.12, v6.18 and v7.3 | [A21] |
 | Longterm kernels and projected end of life: 6.6 December 2027; 6.12 and 6.18 December 2028 | [A22] |
 
-Proposed build, to confirm in the image-build spec (TODO 27, 38):
+Implemented kernel foundation (2026-11-24); EIF integration remains TODO 27.
+See [compatibility research](../research/nitro-node-compatibility.md) and
+[build/test evidence](../../enclave/kernel/README.md).
 
 | Choice | Value | Reason |
 | --- | --- | --- |
-| Version | 6.12 longterm, latest point release, source tarball pinned by hash (D-o) | Meets every Node 26 row above and Node 27's; NSM driver needs no patch; supported to December 2028 |
+| Version | 6.12.119 longterm, tarball hash and developer signature verified (D-o) | Meets the current glibc Node 24/26 floors; NSM driver needs no patch; projected EOL December 2028 |
 | Config | Start from AWS's microvm configs [A20]; `CONFIG_NSM=y` (built in), no `nsm.ko` in the ramdisk | Smallest change from a configuration AWS boots; AWS `init` skips a missing `nsm.ko` [A11]; nothing to load at run time |
 | Patches | AWS's vsock pushback patch, rebased | Not upstream [A21]; without it the deadlock above is possible |
-| Build | Reproducible, x86_64 and aarch64, in release CI (TODO 38) | The kernel is in PCR0 and PCR1 |
+| Build | x86_64 and aarch64; two clean local builds per target produced identical artifacts | The kernel is in PCR0 and PCR1; reproducibility qualified on the same build architecture/toolchain |
 
 - A kernel change alters PCR0 and PCR1 only.
-- The image keeps Node 24 (repository `engines`); Node 26 needs no kernel change.
-- Nothing here has booted: O1, O10, O11.
+- Prefer Node 26.13.1 with glibc; retain 24.22.3 as the tested fallback. Include
+  the runtime's shared libraries, including Node 26's `libatomic`.
+- Both Node versions passed crypto, workers, WASM and TLS probes under both
+  built kernels in QEMU. Nitro boot, NSM entropy and real vsock remain O1/O10.
 
 ## Operator flow
 
@@ -400,7 +404,7 @@ Pending edits; listed in [TODO](./TODO.md).
 
 | # | Item | How to close |
 | --- | --- | --- |
-| O1 | Node 24 on the own kernel inside an enclave | Boot the image on hardware |
+| O1 | Node 26 / 24 on the own kernel inside an enclave | QEMU passes; boot the actual EIF on hardware |
 | O2 | Real KMS `CiphertextForRecipient` bytes match the CMS shape of [A14] | First run on hardware; keep the bytes as a test vector |
 | O3 | PCRs predicted by `eif_build` equal the attested ones | Hardware (image research O11) |
 | O4 | vsock and `/dev/nsm` through the addon inside an enclave | Hardware (TODO 21) |
@@ -410,7 +414,7 @@ Pending edits; listed in [TODO](./TODO.md).
 | O8 | Parent influence on the enclave clock | 08 O1 |
 | O9 | KMS limits on the attestation document's age and on the RSA key size | Not found in AWS documents; test on hardware |
 | O10 | An own 6.12 kernel boots under the Nitro hypervisor with AWS's microvm config carried forward | Hardware |
-| O11 | AWS's vsock patch applies to 6.12; the kernel build is reproducible | Build twice in CI (TODO 38) |
+| O11 | Closed locally: AWS's vsock patch port applies to 6.12.119; both target kernels reproduce | Repeat in CI; real transport behavior remains O4/O10 |
 
 ## Sources
 

@@ -1,48 +1,89 @@
-// Boot check for the enclave kernel under QEMU. Runs as /init of a one-file ramdisk:
-// prints one line per fact, then powers the machine off. Not part of any image.
-
+// Test-only PID 1. Runs under the built kernel, never inside a release EIF.
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
+#include <sys/wait.h>
 #include <unistd.h>
-
-#ifndef AF_VSOCK
-#define AF_VSOCK 40
-#endif
 
 static int exists(const char *path) {
   struct stat st;
   return stat(path, &st) == 0;
 }
 
-int main(void) {
-  mkdir("/dev", 0755);
-  mount("devtmpfs", "/dev", "devtmpfs", 0, NULL);
-  int console = open("/dev/console", O_RDWR);
-  if (console >= 0) {
-    dup2(console, 0);
-    dup2(console, 1);
-    dup2(console, 2);
+static void fail(const char *step) {
+  perror(step);
+  puts("BOOT_FAILED");
+  fflush(stdout);
+  reboot(RB_POWER_OFF);
+  _exit(1);
+}
+
+static void mount_fs(const char *name, const char *path) {
+  if (mkdir(path, 0755) != 0 && errno != EEXIST) fail("mkdir");
+  if (mount(name, path, name, 0, NULL) != 0) fail(path);
+}
+
+#ifdef TEST_NODE
+static void run_node(const char *root, const char *major) {
+  fflush(stdout);
+  pid_t pid = fork();
+  if (pid < 0) fail("fork");
+  if (pid == 0) {
+    if (chroot(root) != 0 || chdir("/") != 0) {
+      perror("chroot");
+      _exit(1);
+    }
+    mount_fs("proc", "/proc");
+    mount_fs("devtmpfs", "/dev");
+    execl("/node", "node", "/node.mjs", major, (char *)NULL);
+    perror("exec node");
+    _exit(1);
   }
-  mkdir("/proc", 0555);
-  mount("proc", "/proc", "proc", 0, NULL);
-  mkdir("/sys", 0555);
-  mount("sysfs", "/sys", "sysfs", 0, NULL);
+  int status;
+  while (waitpid(pid, &status, 0) < 0) {
+    if (errno != EINTR) fail("waitpid");
+  }
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) fail("Node test");
+}
+#endif
+
+int main(void) {
+  mount_fs("devtmpfs", "/dev");
+  int console = open("/dev/console", O_RDWR);
+  if (console < 0) fail("console");
+  for (int fd = 0; fd <= 2; fd++) {
+    if (dup2(console, fd) < 0) fail("dup2");
+  }
+  if (console > 2) close(console);
+  mount_fs("proc", "/proc");
+  mount_fs("sysfs", "/sys");
 
   struct utsname name;
-  if (uname(&name) == 0) printf("KERNEL %s %s\n", name.release, name.machine);
+  if (uname(&name) != 0) fail("uname");
+  printf("KERNEL %s %s\n", name.release, name.machine);
 
-  // Built in, so the driver is registered although QEMU has no NSM device
-  printf("NSM_DRIVER %s\n", exists("/sys/bus/virtio/drivers/nsm") ? "ok" : "missing");
-  printf("VSOCK %s\n", socket(AF_VSOCK, SOCK_STREAM, 0) >= 0 ? "ok" : "missing");
-  printf("MODULES %s\n", exists("/proc/modules") ? "enabled" : "disabled");
-  printf("BOOT_OK\n");
+  // QEMU has no NSM device: this checks driver registration, not attestation.
+  if (!exists("/sys/bus/virtio/drivers/nsm")) fail("NSM driver");
+  puts("NSM_DRIVER ok");
+  int vsock = socket(AF_VSOCK, SOCK_STREAM, 0);
+  if (vsock < 0) fail("AF_VSOCK");
+  close(vsock);
+  puts("VSOCK ok");
+  if (exists("/proc/modules")) fail("modules enabled");
+  puts("MODULES disabled");
+
+#ifdef TEST_NODE
+  run_node("/node26", "26");
+  run_node("/node24", "24");
+#endif
+  puts("BOOT_OK");
   fflush(stdout);
-
   sync();
   reboot(RB_POWER_OFF);
   return 1;

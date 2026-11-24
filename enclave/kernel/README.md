@@ -1,69 +1,136 @@
 # Enclave kernel
 
-The Linux kernel of the Nitro enclave image. Decision and sources: [05a, Kernel](../../specs/remote-signer/05a-tee-aws.md#kernel).
+Linux **6.12.119** for x86_64 and aarch64 Nitro guests, with Node **26.13.1**
+preferred and **24.22.3** retained as the fallback. See the
+[compatibility and maintenance research](../../specs/research/nitro-node-compatibility.md)
+for the support matrix and ownership tradeoffs.
 
-The kernel is measured into PCR0 and PCR1, so its build is reproducible: every input is pinned by hash.
+Local validation and artifact hashes are recorded below. **Nitro hardware is not
+qualified yet**; follow [the hardware procedure](HARDWARE-VALIDATION.md) before
+promoting an EIF. These outputs are kernel components, not a complete signer EIF.
 
-**Status 2026-11-23: does not build.** The toolchain installs and every pinned download verifies. The build stops at the first step after that: AWS's vsock patch, written for 6.6, does not apply to 6.12.118 (hunks 3 and 8 of 8 rejected in `net/vmw_vsock/virtio_transport.c`). It has to be ported to 6.12, or the kernel version reconsidered (TODO D-o). Still unverified behind that: the configuration resolves with every line of `required.config`, two builds give the same hashes, the boot check passes.
+## Inputs and changes from AWS
 
-## Inputs
+| Input                                 | Pin / validation                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Debian compiler image                 | Multiarchitecture manifest digest                                                                                  |
+| Compiler and tools                    | Dated Debian and Debian Security snapshots                                                                         |
+| Linux source                          | Tarball SHA-256 plus developer signature, verified before extraction                                               |
+| Release-signing key                   | Reviewed [Greg Kroah-Hartman key](trusted-keys/README.md)                                                          |
+| AWS configurations and command lines  | Bootstrap commit `f718dea60a9d` and individual SHA-256 hashes                                                      |
+| vsock patch                           | Local [6.12 port](patches/0001-vsock-virtio-remove-reply-pushback.patch), with original source/hash and port notes |
+| Node test runtimes                    | Official glibc images pinned by version and manifest digest                                                        |
+| Local configuration and build scripts | Versioned in this directory; input hashes in `build-info.txt`                                                      |
 
-| Input | Pin (`Dockerfile`) |
-| --- | --- |
-| Build image `debian:trixie-slim` | Image digest |
-| Compiler and tools | One dated `snapshot.debian.org` archive |
-| Linux 6.12 longterm source | Tarball SHA-256, from kernel.org's signed `sha256sums.asc` |
-| AWS's enclave kernel configuration, per architecture | Commit of `aws/aws-nitro-enclaves-sdk-bootstrap` + SHA-256 |
-| AWS's vsock patch | Same |
-| AWS's kernel command line, per architecture | Same |
-| Our configuration changes | `nitro.config` |
-| Build timestamp, user, host | Fixed |
+The AWS CLI blobs are 4.14.256; its separate bootstrap source targets 6.6.79.
+Our configuration starts with that bootstrap's microvm configs, then applies:
 
-## What differs from AWS's kernel
+- Upstream NSM built in (`CONFIG_NSM=y`); modules disabled. **Omit `nsm.ko` from
+  bootstrap ramdisk 0** when assembling the EIF. AWS init skips an absent module.
+- AWS's vsock RX pushback fix, ported without removing newer fast-path, locking
+  or packet-length checks. Patch application fails on rejected or fuzzy hunks.
+- Kernel address randomization, hardened user copies and allocation initialization;
+  restricted kernel logs; no kexec, `/dev/mem`, runtime BPF, user namespaces,
+  debugfs or core dumps. `EXPERT` exposes the core-dump switch.
+- The AWS arm64 2 MiB `text_offset` adjustment, with header checks.
 
-| | AWS (`nitro-cli` blobs / bootstrap repository) | Here |
-| --- | --- | --- |
-| Version | 4.14.256 / 6.6.79 | 6.12 longterm |
-| NSM driver | Patch, built as `nsm.ko`, loaded by `init` | Mainline, built in (`CONFIG_NSM=y`) |
-| Loadable modules | Enabled | Disabled |
-| vsock pushback patch | Applied | Applied, unchanged |
-| aarch64 `text_offset` fix | Applied | Applied |
+`required.config` checks the resolved configuration, including bootstrap/Node
+interfaces and hardening. Kernel timestamps, user, host and build number are fixed.
+The build records its compiler and build architecture: reproducibility is qualified
+**on the same build architecture/toolchain**, not asserted across different hosts.
 
-`required.config` lists the options the build refuses to lose.
+## Build and test locally
 
-## Build
-
-From the repository root, one architecture per run:
+Run from the repository root. Docker Desktop suffices; no AWS credentials or
+privileged containers are needed. Runtime extraction copies files without executing target binaries. CI uses native
+runners for each target.
 
 ```bash
 docker build --platform linux/amd64 --output type=local,dest=enclave/kernel/out/x86_64 enclave/kernel
 docker build --platform linux/arm64 --output type=local,dest=enclave/kernel/out/aarch64 enclave/kernel
+
+docker build --platform linux/amd64 --target node-test -t nitro-node-test:amd64 enclave/kernel
+docker build --platform linux/arm64 --target node-test -t nitro-node-test:arm64 enclave/kernel
 ```
 
-| Output | Content |
-| --- | --- |
-| `bzImage` (x86_64) / `Image` (aarch64) | Kernel |
-| `<image>.config` | Final configuration |
-| `cmdline` | Kernel command line for `eif_build` |
-| `sha256sums` | Hashes of the three files |
+The `node-test` target boots **the built guest kernel** in QEMU and runs both
+Node runtimes with their own shared libraries, including Node 26's `libatomic`.
+It checks NSM driver registration, AF_VSOCK, disabled modules, random bytes,
+OpenSSL signatures, asynchronous crypto, workers/64-bit atomics, WebAssembly,
+file I/O, timers, and authenticated TLS over a Unix socket. Test-only certificates,
+PID 1 and Node files never enter the kernel artifacts. A timeout or child-process
+failure fails the build. `--target boot-test` runs the smaller kernel-only check.
 
-## Boot check
+QEMU supplies a virtio RNG for these tests. It has no Nitro NSM device; this does
+**not** test NSM entropy, attestation, real vsock traffic, AWS init, or the signer EIF.
+
+If Docker Hub is unavailable, the official image mirror can be used with
+`--build-arg NODE26_IMAGE=public.ecr.aws/docker/library/node:26.13.1-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1`
+and the corresponding `NODE24_IMAGE` argument. Keep the same verified digest.
+
+| Artifact            | Content                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `bzImage` / `Image` | Target kernel, including arm64 header adjustment                                     |
+| `<image>.config`    | Final resolved configuration                                                         |
+| `cmdline`           | AWS command line for the EIF builder                                                 |
+| `build-info.txt`    | Source/config/patch/script hashes, compiler, package versions and build architecture |
+| `sha256sums`        | Hashes of the four files above                                                       |
+
+Read a successful test's full guest log with:
 
 ```bash
-docker build --platform linux/amd64 --target boot-test enclave/kernel
-docker build --platform linux/arm64 --target boot-test enclave/kernel
+docker run --rm --entrypoint cat nitro-node-test:arm64 /tmp/boot-test/log
 ```
 
-Boots the kernel under QEMU with `test/init.c` as its ramdisk. The build fails unless the kernel reports: NSM driver registered, `AF_VSOCK` available, modules disabled.
+## Reproducibility
 
-QEMU is not the Nitro hypervisor. This does not show that the kernel boots in an enclave (05a O10).
+Use a clean build stage, not a second cache hit. Repeat for both targets:
 
-## Updating
+```bash
+docker build --platform linux/arm64 --output type=local,dest=enclave/kernel/out/first enclave/kernel
+docker build --platform linux/arm64 --no-cache-filter build --output type=local,dest=enclave/kernel/out/second enclave/kernel
+diff -ru enclave/kernel/out/first enclave/kernel/out/second
+```
 
-| Change | Edit |
-| --- | --- |
-| Kernel point release | `LINUX_VERSION`, `LINUX_SHA256`, `SOURCE_DATE_EPOCH` |
-| Compiler | `DEBIAN_IMAGE`, `DEBIAN_SNAPSHOT` |
-| Configuration | `nitro.config`, and `required.config` if the option must never be lost |
+## Updating and releasing
 
-Any of these changes PCR0 and PCR1.
+Review kernel/Node releases and refreshed runtime image tags weekly, with an
+expedited release for relevant urgent fixes. Updating a pin does not authorize
+an image for production; hardware qualification and measurement rollout follow.
+
+| Change                    | Update and review                                                                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Kernel point release      | `LINUX_VERSION`, tarball/signature SHA-256, `SOURCE_DATE_EPOCH`; patch still applies without fuzz; config diff                     |
+| Kernel release signer/key | Verify identity/fingerprint and key status; review `trusted-keys/`                                                                 |
+| Compiler snapshot         | `DEBIAN_IMAGE`, `DEBIAN_SNAPSHOT`; paired distro/security archives; repeat reproducibility                                         |
+| Node or runtime libraries | `NODE26_IMAGE` / `NODE24_IMAGE` tags and digests; root signer `Dockerfile` and engines where applicable; rerun signer/native tests |
+| Configuration             | `nitro.config`, corresponding invariants in `required.config`, boot and Nitro tests                                                |
+
+Take whole stable patch releases. Rebuild immutable EIFs, qualify on Nitro, admit
+new PCR sets, roll/restart enclaves, and revoke old measurements. A kernel change
+changes PCR0/PCR1; a Node or userspace-library change changes PCR0/PCR2. Pinning
+builds makes releases auditable; it does not keep them updated automatically.
+Publish the exact corresponding kernel source, patch, config and build recipe
+with distributed kernel artifacts (upstream Linux is GPL-2.0).
+
+## Validation record
+
+2026-11-24, Docker Desktop on Apple Silicon; Linux arm64 build platform:
+
+| Target guest | Node 26.13.1            | Node 24.22.3            | Independent rebuild             |
+| ------------ | ----------------------- | ----------------------- | ------------------------------- |
+| x86_64       | All guest probes passed | All guest probes passed | All five output files identical |
+| aarch64      | All guest probes passed | All guest probes passed | All five output files identical |
+
+Both report kernel `6.12.119` and glibc `2.36`. Source signature verification,
+strict patch application and all configuration invariants passed.
+
+Kernel SHA-256:
+
+```text
+1463b0899a6b462d1349d68d9f035ad09916011551eca3f1b554213ad358b41d  x86_64/bzImage
+f6b8610c4de476e87f1729068d49e858b3fa6a96f5125bf44a9244bf62b9ca73  aarch64/Image
+```
+
+These are local evidence, not Nitro qualification or a promise of identical
+output from a different build-host architecture.

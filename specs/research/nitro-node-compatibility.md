@@ -18,6 +18,28 @@ responsibility**. AWS hypervisor maintenance and parent-instance patching do not
 update the kernel embedded in an EIF. The enclave is a separate VM. [AWS's image
 description](https://github.com/aws/aws-nitro-enclaves-sdk-bootstrap/blob/f718dea60a9d9bb8b8682fd852ad793912f3c5db/README.md)
 
+## What staying current involves
+
+**`libatomic` is a packaging dependency, not a reason to avoid Node 26.** It is
+a small standard runtime library used for atomic memory operations. The official
+Debian Node image supplies it; when extracting a minimal filesystem, include it
+with Node's other shared libraries. Our guest runtime test checks that packaging.
+Its updates come from the distribution, alongside glibc and the C++ runtime.
+
+**Use the newest patch of a supported LTS line.** For Node, adopt 26 now and test
+the next LTS major before migrating. For Linux, consume all 6.12.y fixes and move
+to a newer LTS line before 6.12 support ends. A maintained older LTS receives
+backported fixes; staying secure does not require adopting each new kernel major.
+Runtime libraries and native dependencies need updates too. Node and Linux fixes
+are maintained upstream; we own integrating, testing and deploying them.
+
+**Each update is an image release.** Build and test a replacement EIF, authorize
+its measurements, and restart enclaves onto it. Running enclaves do not receive
+updates automatically. Automation can detect new releases and run the local
+tests; a release owner still reviews the patch/configuration differences, runs
+Nitro validation, and promotes the image. This is manageable if it is routine,
+but should not be treated as a one-time kernel compilation.
+
 ## Version matrix
 
 | Component | Verified version / requirement | Consequence |
