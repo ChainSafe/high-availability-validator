@@ -14,20 +14,20 @@ import {
 } from "./enclave.js";
 
 /**
- * Entry point of the probe image (05a "Hardware probe"): where a signer image runs `enclave`,
- * this one answers diagnostic requests on the API port. It reads no bundle, holds no key and
- * signs nothing. Which of the two an image runs is part of its measurement.
+ * `remote-signer enclave-probe`: what the probe image runs in the enclave, where the signer
+ * image runs `enclave`. It starts the diagnostic server of `probe/probe.ts` on the API port.
+ * No bundle, no keys, no signing. For testing a new enclave setup (enclave/README.md).
  */
 export const enclaveProbe: CliCommand<EnclaveArgs, Record<never, never>, Served> = {
   command: "enclave-probe",
-  // Hidden, as `enclave` is
+  // Not listed in --help: operators start it through `start --probe`
   describe: false as unknown as string,
   options: enclaveOptions,
   handler: async (args) => {
     const platform = await createForwardedPlatform(args);
     const log = await connectLog(platform);
     redirectOutput(log);
-    // As the signer: stop when asked, and without its forwarder nobody can reach it
+    // Same as the signer: exit when the forwarder asks, or when the forwarder is gone
     onStopRequest(log, () => process.exit(0));
     log.once("end", () => process.exit(1));
     log.once("close", () => process.exit(1));

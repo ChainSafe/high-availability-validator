@@ -10,25 +10,33 @@ import {DatagramSocket, TeePlatform} from "../platform/interface.js";
 import {withTimeout} from "../util/timeout.js";
 import {getVersion} from "../util/version.js";
 
-// What the probe image serves instead of a signer (05a "Hardware probe"). It exists to answer,
-// on real hardware, the questions a test on another machine cannot: does the channel work, what
-// does the attestation document say, what can the enclave reach, what clock does it have.
-// It holds no secret and signs nothing. Plain HTTP: there is nothing to protect.
+// A diagnostic server for testing a new enclave setup. It is not part of the signer.
+//
+// The probe image runs this instead of the signer. It has no keys and signs nothing, so it can
+// be started in an enclave before bundles, key release and the store are set up. An operator
+// then uses curl against it to check four things that only real hardware can show:
+//
+//   GET /        the enclave booted: kernel, CPUs, memory, clock source, /dev/nsm present
+//   GET /attest  the enclave can get an attestation document
+//   GET /tcp     the enclave can reach a host over TCP through the forwarder, with TLS
+//   GET /udp     the enclave can exchange a UDP packet with a time server
+//
+// The procedure is in enclave/README.md. Plain HTTP, because the probe has no secrets.
 
 const DIAL_TIMEOUT_MS = 10_000;
 const NTP_REPLY_TIMEOUT_MS = 5_000;
-/** NSM takes at most 1024 bytes of each (05a) */
+/** The attestation device accepts at most 1024 bytes for the nonce and for the public key (05a) */
 const MAX_HEX_LENGTH = 2048;
 const HEX = /^([0-9a-fA-F]{2})*$/;
 
-/** RFC 5905 Figure 8: the header is 48 bytes; origin timestamp at 24, transmit timestamp at 40 */
+/** NTP packet layout (RFC 5905 Figure 8): 48-byte header, origin timestamp at byte 24, transmit timestamp at byte 40 */
 const NTP_HEADER_BYTES = 48;
 const NTP_ORIGIN_OFFSET = 24;
 const NTP_TRANSMIT_OFFSET = 40;
-/** LI 0, version 4, mode 3 (client) */
+/** First byte of a client request: no leap warning, NTP version 4, mode 3 (client) */
 const NTP_CLIENT_FIRST_BYTE = 0x23;
 const NTP_MODE_SERVER = 4;
-/** Seconds from the NTP prime epoch, 1 January 1900, to the Unix epoch: 25,567 days */
+/** NTP counts seconds from 1900, Unix from 1970: 25,567 days apart */
 const NTP_UNIX_OFFSET_S = 25_567 * 86_400;
 
 export interface ProbeOptions {
@@ -36,7 +44,7 @@ export interface ProbeOptions {
   logger: Logger;
 }
 
-/** An HTTP server that never listens: feed it connections with `serve` */
+/** The probe's HTTP server. It does not listen itself: the caller passes it connections (`serve`). */
 export function createProbeServer(opts: ProbeOptions): http.Server {
   return http.createServer((req, res) => {
     void handle(opts, req).then(
@@ -98,7 +106,7 @@ function hexParam(params: URLSearchParams, name: string): Uint8Array | undefined
   return Buffer.from(value, "hex");
 }
 
-/** What the enclave is: kernel, clock source, entropy source, runtime */
+/** `GET /`: facts about the machine the probe is running on */
 function info(platform: TeePlatform): unknown {
   return {
     probe: true,
@@ -111,7 +119,7 @@ function info(platform: TeePlatform): unknown {
     cpus: os.availableParallelism(),
     memoryMib: Math.round(os.totalmem() / (1024 * 1024)),
     uptimeS: os.uptime(),
-    // Unqualified: this is the clock 08 does not trust. Compare it with the parent's.
+    // The enclave's own clock. Compare it with the parent's to see how far off it is.
     timeMs: Date.now(),
     clocksource: {
       current: readText("/sys/devices/system/clocksource/clocksource0/current_clocksource"),
@@ -134,7 +142,7 @@ function readText(file: string): string | null {
   }
 }
 
-/** The attestation document, unverified and unparsed: the caller checks it outside */
+/** `GET /attest`: asks for an attestation document and returns it as base64, without checking it */
 async function attest(platform: TeePlatform, params: URLSearchParams): Promise<unknown> {
   const nonce = hexParam(params, "nonce");
   const publicKey = hexParam(params, "publicKey");
@@ -153,7 +161,7 @@ async function attest(platform: TeePlatform, params: URLSearchParams): Promise<u
   }
 }
 
-/** Dial through the platform and, unless `tls=0`, do a TLS handshake that ends here */
+/** `GET /tcp`: connects to `host:port` through the forwarder and, unless `tls=0`, does a TLS handshake */
 async function probeTcp(
   platform: TeePlatform,
   {host, port}: {host: string; port: number},
@@ -172,10 +180,11 @@ async function probeTcp(
     return {ok: true, dialMs};
   }
   try {
-    // Reports a failed verification instead of hiding it: nothing is sent on this connection
-    // Node: "Setting the TLS ServerName to an IP address is not permitted by RFC 6066"
+    // `rejectUnauthorized: false` so that a certificate problem is reported in the reply instead
+    // of failing the request. Safe here: no data is sent over this connection.
+    // The server name extension must not carry an IP address (RFC 6066), so it is left out for
+    // one. `host` is still passed: it is what the certificate is checked against.
     const servername = net.isIP(host) === 0 ? host : undefined;
-    // `host` also selects the certificate identity when SNI is omitted for an IP literal.
     const socket = tls.connect({socket: stream, host, servername, rejectUnauthorized: false});
     await withTimeout(
       new Promise<void>((resolve, reject) => {
@@ -191,7 +200,7 @@ async function probeTcp(
       dialMs,
       handshakeMs: Math.round(performance.now() - started) - dialMs,
       protocol: socket.getProtocol(),
-      // "CERT_NOT_YET_VALID" or "CERT_HAS_EXPIRED" here means the enclave's clock is wrong
+      // "CERT_NOT_YET_VALID" or "CERT_HAS_EXPIRED" usually means the enclave's clock is wrong
       verified: socket.authorized,
       verificationError: socket.authorized ? null : String(socket.authorizationError),
       certificate: {
@@ -209,8 +218,9 @@ async function probeTcp(
 }
 
 /**
- * One plain NTP exchange (RFC 5905). Unauthenticated: it shows that datagrams get out and back
- * and roughly what the enclave's clock says. It is not a time source (08).
+ * `GET /udp`: sends one NTP request (RFC 5905) to `host:port` and reports the reply. This shows
+ * that UDP works through the forwarder and roughly how far the enclave's clock is from the
+ * server's. The reply is not authenticated, so the signer never takes its time this way (08).
  */
 async function probeNtp(platform: TeePlatform, {host, port}: {host: string; port: number}): Promise<unknown> {
   let socket: DatagramSocket;
@@ -222,7 +232,7 @@ async function probeNtp(platform: TeePlatform, {host, port}: {host: string; port
   try {
     const request = Buffer.alloc(NTP_HEADER_BYTES);
     request[0] = NTP_CLIENT_FIRST_BYTE;
-    // Random, not the time: the reply must repeat it, which ties the reply to this request
+    // A server copies this field into its reply. A random value shows the reply answers this request.
     const nonce = crypto.randomBytes(8);
     nonce.copy(request, NTP_TRANSMIT_OFFSET);
 
@@ -241,7 +251,7 @@ async function probeNtp(platform: TeePlatform, {host, port}: {host: string; port
     if (reply.length < NTP_HEADER_BYTES) return {ok: false, stage: "reply", error: `${reply.length} bytes`};
     const seconds = reply.readUInt32BE(NTP_TRANSMIT_OFFSET);
     const fraction = reply.readUInt32BE(NTP_TRANSMIT_OFFSET + 4);
-    // Era 0 only (until 2036): enough for a diagnostic
+    // NTP's 32-bit seconds wrap in 2036. Not handled: this is a diagnostic.
     const serverTimeMs = Math.round((seconds - NTP_UNIX_OFFSET_S) * 1000 + (fraction / 2 ** 32) * 1000);
     return {
       ok: true,
@@ -254,7 +264,7 @@ async function probeNtp(platform: TeePlatform, {host, port}: {host: string; port
       originMatches: reply.subarray(NTP_ORIGIN_OFFSET, NTP_ORIGIN_OFFSET + 8).equals(nonce),
       serverTimeMs,
       enclaveTimeMs,
-      // Positive: the enclave's clock is behind the server's. Uncertain by the round trip.
+      // Positive: the enclave's clock is behind the server's. Accurate to about the round trip time.
       serverMinusEnclaveMs: serverTimeMs - enclaveTimeMs,
     };
   } catch (e) {
