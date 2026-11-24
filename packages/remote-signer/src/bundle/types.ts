@@ -30,6 +30,28 @@ export interface NetworkPayload {
 
 export type StorePayload = {type: "memory"} | {type: "file"; dir: string};
 
+/** One operator's authenticated time service: NTS, RFC 8915 (08) */
+export interface TimeSourcePayload {
+  /** Who runs it. Servers of one organisation are one operator: they fail and lie together. */
+  operator: string;
+  /** NTS key exchange server. Its certificate must carry this name. */
+  host: string;
+  /** Default 4460 */
+  port?: number;
+  /**
+   * NTP servers the key exchange may hand the signer to: `host:port`, or `*:port` for any
+   * server the operator names on that port. Default: `host` on port 123.
+   */
+  ntpServers?: string[];
+  /** PEM. Default: the public root certificates. For an operator's own time servers. */
+  ca?: string;
+}
+
+/** Present: the signer takes time from these and not from its host (08) */
+export interface ClockPayload {
+  sources: TimeSourcePayload[];
+}
+
 export interface TlsPayload {
   /** PEM, leaf first, then intermediates */
   cert: string;
@@ -57,6 +79,7 @@ export interface BundlePayload {
   network?: NetworkPayload;
   store?: StorePayload;
   api?: ApiPayload;
+  clock?: ClockPayload;
   keys?: KeyPayload[];
   interchange?: unknown;
 }
@@ -66,5 +89,7 @@ export interface SignerConfig {
   network: NetworkPayload;
   store: StorePayload;
   api: ApiPayload;
+  /** Absent: the platform's default (08 "Clock per platform") */
+  clock?: ClockPayload;
   keys: KeyPayload[];
 }

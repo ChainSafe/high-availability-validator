@@ -6,7 +6,7 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 
 | Package | Role |
 | --- | --- |
-| `@lodestar/clock` | `Clock`, `SystemClock`, `QuorumClock` (08) |
+| `@lodestar/clock` | `Clock`, `SystemClock`, `QuorumClock`, `NtsTimeSource` (08) |
 | `@lodestar/signer` | `Signer`: keys, slashing protection, signing, stores, history (02, 03). No network server, no secrets handling. |
 | `@chainsafe/remote-signer` | The application: CLI, bundle, platform, API server, metrics, lifecycle (04, 05, 06) |
 
@@ -46,6 +46,7 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 | `api/signMessage.ts` | Web3Signer sign message → one `Signer` method call | 02, 06 |
 | `metrics/` | prom-client registry, store instrumentation, metrics server | 06 |
 | `node/stores.ts` | Config `store` → `ISlashingStore` + `IHistoryStore` | 03 |
+| `node/clock.ts` | Platform and bundle `clock` → `SystemClock` or `QuorumClock` on NTS sources; default time sources | 08 |
 | `node/signerNode.ts` | Boot sequence and lifecycle | 06 |
 
 ## Two inputs, one config
@@ -113,11 +114,11 @@ sequenceDiagram
 
 | Seam | Today | With a TEE |
 | --- | --- | --- |
-| `TeePlatform.listen` / `dial` / `dialDatagram` | TCP and UDP sockets (`NonePlatform`) | Streams and framed datagrams through the forwarder (05, 05a). Built; run end to end with `mock`. Nothing in the signer uses `dialDatagram` yet (TODO 39). |
+| `TeePlatform.listen` / `dial` / `dialDatagram` | TCP and UDP sockets (`NonePlatform`) | Streams and framed datagrams through the forwarder (05, 05a). Built; run end to end with `mock`. The clock's time sources use both. |
 | `TeePlatform.attest` | Throws | Attestation document |
 | `KeyRelease` | `passphrase` | `aws-kms-nitro`, `gcp-kms`, `azure-skr` (04) |
 | `SecretSource` | `file://` | `s3://`, `awssm://`; on Nitro, bytes passed in `LaunchConfig.files` |
-| `Clock` | `SystemClock` | `QuorumClock` (08) |
+| `Clock` | `SystemClock`; `QuorumClock` when the bundle has `clock` | `QuorumClock` on the bundle's or the default time sources (08). Built; tested with stand-in sources, and against the public operators only as far as one network allowed (08). |
 | `createStores` | `memory`, `file` (no network) | Networked backends on `platform.dial` (N-doc §9) |
 | `assertExposureAllowed` | Loopback or `--dangerously-insecure` | TLS and tokens mandatory |
 
@@ -128,7 +129,7 @@ Everything above the seams (CLI, config, API, `Signer`) is the code that will ru
 | Item | Effect today |
 | --- | --- |
 | Leak-detector test | Nothing proves that no code opens a socket outside `TeePlatform`. Known direct users in the signer: none besides `platform/none.ts`. The forwarder uses `net` by design. |
-| `--tee nitro` end to end | Forwarder, platform and entry point are built and tested over vsock loopback. A Nitro signer still refuses to start: no networked store (TODO 11), no TEE clock (TODO 39), no `aws-kms-nitro` release (TODO 17). Never run in an enclave: the probe image (05a "Hardware probe") is the first thing to run there. |
+| `--tee nitro` end to end | Forwarder, platform and entry point are built and tested over vsock loopback. A Nitro signer still cannot start: no `aws-kms-nitro` release to open a bundle (TODO 17), and no networked store (TODO 11). The clock is wired (08). Never run in an enclave: the probe image (05a "Hardware probe") is the first thing to run there. |
 | Enclave and parent images | `Dockerfile` targets `enclave`, `enclave-probe`, `parent` build on linux/arm64; the parent files and addon run on Amazon Linux 2023 in Docker. No EIF has been built from them (`nitro-cli` needs a Nitro host). Not reproducible (TODO 9). |
 | EIP-3076 import / export | A bundle with `interchange` refuses to start. Only fresh keys are safe. |
 | Networked stores in the application (`postgres`, `s3`, `dynamodb`) | `store.type` other than `memory` / `file` refuses to start. One signer per store directory, so no HA yet. |
@@ -146,6 +147,7 @@ Everything above the seams (CLI, config, API, `Signer`) is the code that will ru
 - Forwarder and forwarded platform over real `AF_VSOCK` (loopback, Linux 6.10 in Docker): launch config, inbound, outbound proxy, 8 MiB through one stream.
 - Hardening end-to-end tests: hostile clients, damaged store, crashes under load, one signer per directory.
 - Load: 8,000 keys in one process (`specs/performance-optimization.md`).
+- `NtsTimeSource` (08 "NTS adapter"): unit tests against an in-process NTS server; authenticated exchanges with one public operator. Not wired into the application.
 
 Audit findings and their status: [10-audit.md](./10-audit.md).
 

@@ -17,8 +17,9 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 | D-k | GCP hardware | TDX only (recommended), or also SEV | 05b |
 | D-l | GCP: pin project number and service account in the provider condition | Both (recommended) | 05b |
 | Z-a … Z-i | Azure: build at all, vault key type, immutable release policy, SNP report access, addon naming, stdio, network, bundle source, vault tier | See 05c "Decisions needed". Z-a waits on a live-vault test (05c O5). | 05c |
-| D-n | NTS inside the enclave (follows D-g) | A mature implementation as a second process in the image exporting per-operator observations (08 recommends; chrony, ntpd-rs), or an own client in the signer. Either needs the forwarder datagram relay. | 08 |
+| D-n | NTS inside the enclave (follows D-g) | To confirm: an own client in the signer was built (`NtsTimeSource`, 2026-11-23) on the instruction to build the network time adapters. Alternative: a mature implementation as a second process in the image exporting per-operator observations (08 recommends; chrony, ntpd-rs). Either needs the forwarder datagram relay. | 08 "NTS adapter" |
 | D-o | Version of the own Nitro kernel (follows D-d) | 6.12 longterm (recommended) or 6.18 longterm; both projected EOL December 2028. | 05a Kernel |
+| D-p | Default time sources (follows D-g) | Built in: PTB, Netnod, Cloudflare, BEV, System76, NIC.br. To confirm the set, and whether to ask the operators before a fleet depends on them. Only Netnod is verified end to end. | 08 "Time sources" |
 
 ## Decided
 
@@ -62,7 +63,7 @@ Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `nitro` pla
 | 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | Until then nothing proves the seam is complete. `mock` exists now. |
 | 16 | AWS: `aws-kms` release, `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Credentials come from `LaunchConfig.credentials` (D-a) and reach `selectKeyRelease` / `selectSecretSource` as `BundleContext`, with the platform to dial through. Trusted-host `aws-kms`, `awssm://` and `ssm://` exist on `feat/aws-infrastructure`, not on `dial`. |
 | 17 | Nitro: `aws-kms-nitro` release (RSA keypair, CMS decryption of `CiphertextForRecipient`) | 04, 05, 06 | CMS decryption is not written or researched. Platform, forwarder, launch and the instance-role credentials in `LaunchConfig` (D-a) are built. |
-| 39 | Clock in a TEE (D-g): NTS `TimeSource` adapters (NTS-KE over `dial`, NTP through a datagram relay), the relay in the forwarder, `QuorumClock` in `SignerNode` in place of the `--tee` refusal, coarse time for certificate validity before the quorum | 08 | Implementation choice is D-n. Counter qualification on Nitro is unverified (08). |
+| 39 | Clock in a TEE (D-g), remainder: qualify the elapsed counter per platform (500 ppm is assumed, not measured); coarse time for certificate validity before the quorum; clock state in metrics and `/healthcheck`; a run against the default operators from EC2 | 08 | Built: `NtsTimeSource`, `QuorumClock` in `SignerNode` with default and bundle time sources. One public operator verified on the wire. |
 | 18 | Root CA set per destination, passed as explicit `ca` | N6 | AWS services, RDS; later GCP, Azure |
 | 19 | Latency of TLS over a non-socket stream on the signing path | N4 | Benchmark `mock` against `none` |
 | 33 | `bundle tls`, `history export` | 04, 03c | |

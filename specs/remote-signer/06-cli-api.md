@@ -8,7 +8,7 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 | --- | --- |
 | `remote-signer start` | Run the signer. With `--tee nitro`: run the forwarder, which launches the signer (05). |
 | `remote-signer enclave` | Hidden. Entrypoint inside a forwarder-launched TEE (05). `--tee nitro`. Takes nothing else: everything arrives as `LaunchConfig`. |
-| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--api.generateTokens`, `--out`, `--force`. A bundle holds only the fields its flags describe. |
+| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--clock.sources <file>` (JSON array of time sources, 04), `--api.generateTokens`, `--out`, `--force`. A bundle holds only the fields its flags describe. |
 | `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
 | `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
@@ -102,7 +102,7 @@ The remote signer is the application around `Signer` (02). `start` handler:
 1. Create the `TeePlatform` from `--tee` (05).
 2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04). Plaintext mode: build the payload from flags and files instead.
 3. Build `ISlashingStore` and `IHistoryStore` from bundle `store`, on `platform.dial`. Connect.
-4. Create the `Clock` (08): `--tee none` → `SystemClock` (trusted host, no time I/O). Any TEE → `QuorumClock`; `await clock.start()`.
+4. Create the `Clock` (08). Trusted host and no bundle `clock` → `SystemClock` (no time I/O). Any TEE, or a bundle `clock` → `QuorumClock` on one `NtsTimeSource` per operator, through `platform.dial` and `platform.dialDatagram`: key exchange with every source, then up to 5 rounds 2 s apart. No quorum → exit 1, with the reason per operator.
 5. `await Signer.init({network, store, history, clock, ...})` with values from the bundle. Verifies the store and the clock.
 6. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
 7. If the bundle has `interchange`: `new SlashingInterchange({store, genesisValidatorsRoot}).import(...)` (03, Q3).

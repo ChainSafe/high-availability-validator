@@ -4,10 +4,12 @@ import {
   ApiPayload,
   AuthPayload,
   BundlePayload,
+  ClockPayload,
   KeyPayload,
   NetworkPayload,
   SignerConfig,
   StorePayload,
+  TimeSourcePayload,
   TlsPayload,
 } from "./types.js";
 
@@ -17,7 +19,15 @@ import {
 const ROOT_HEX = /^0x[0-9a-f]{64}$/;
 const SECRET_KEY_HEX = /^0x[0-9a-fA-F]{64}$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
-const PAYLOAD_FIELDS = ["network", "store", "api", "keys", "interchange"];
+const PAYLOAD_FIELDS = ["network", "store", "api", "clock", "keys", "interchange"];
+const OPERATOR = /^[A-Za-z0-9._-]{1,64}$/;
+const HOST = /^[A-Za-z0-9._:-]{1,253}$/;
+/** `host:port`, or `*:port` for any host */
+const NTP_SERVER = /^(\*|[A-Za-z0-9._:-]{1,253}):[1-9][0-9]{0,4}$/;
+/** `QuorumClock`: one faulty operator needs four that answer; it takes at most 16 */
+const MIN_TIME_SOURCES = 4;
+const MAX_TIME_SOURCES = 16;
+const MAX_NTP_SERVERS = 16;
 
 /** Decode and validate one decrypted payload. Error messages never include values. */
 export function parsePayload(plaintext: Uint8Array): BundlePayload {
@@ -37,6 +47,7 @@ export function validatePayload(json: unknown): BundlePayload {
   if (json.network !== undefined) payload.network = validateNetwork(json.network);
   if (json.store !== undefined) payload.store = validateStore(json.store);
   if (json.api !== undefined) payload.api = validateApi(json.api);
+  if (json.clock !== undefined) payload.clock = validateClock(json.clock);
   if (json.keys !== undefined) payload.keys = validateKeys(json.keys);
   if (json.interchange !== undefined && json.interchange !== null) {
     // Refuse rather than ignore: the operator expects these records to be imported
@@ -121,6 +132,59 @@ function validateAuth(value: unknown): AuthPayload {
   return auth;
 }
 
+export function validateClock(value: unknown): ClockPayload {
+  if (!isObject(value)) throw new Error("Bundle payload clock must be an object");
+  assertKnownFields(value, ["sources"], "clock");
+  const {sources} = value;
+  if (!Array.isArray(sources) || sources.length < MIN_TIME_SOURCES || sources.length > MAX_TIME_SOURCES) {
+    throw new Error(`Bundle payload clock.sources must be ${MIN_TIME_SOURCES} to ${MAX_TIME_SOURCES} time sources`);
+  }
+  const operators = new Set<string>();
+  return {
+    sources: sources.map((source: unknown, i): TimeSourcePayload => {
+      const where = `clock.sources[${i}]`;
+      if (!isObject(source)) throw new Error(`Bundle payload ${where} must be an object`);
+      assertKnownFields(source, ["operator", "host", "port", "ntpServers", "ca"], where);
+      const {operator, host, port, ntpServers, ca} = source;
+      if (typeof operator !== "string" || !OPERATOR.test(operator)) {
+        throw new Error(`Bundle payload ${where}.operator must be 1 to 64 of A-Z a-z 0-9 . _ -`);
+      }
+      // Two servers of one operator are one voice: the quorum counts operators
+      if (operators.has(operator.toLowerCase())) {
+        throw new Error(`Bundle payload ${where}.operator appears more than once: ${operator}`);
+      }
+      operators.add(operator.toLowerCase());
+      if (typeof host !== "string" || !HOST.test(host))
+        throw new Error(`Bundle payload ${where}.host is not a host name`);
+      const out: TimeSourcePayload = {operator, host};
+      if (port !== undefined) {
+        if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
+          throw new Error(`Bundle payload ${where}.port must be 1 to 65535`);
+        }
+        out.port = port;
+      }
+      if (ntpServers !== undefined) {
+        if (
+          !Array.isArray(ntpServers) ||
+          ntpServers.length === 0 ||
+          ntpServers.length > MAX_NTP_SERVERS ||
+          !ntpServers.every((server) => typeof server === "string" && NTP_SERVER.test(server))
+        ) {
+          throw new Error(`Bundle payload ${where}.ntpServers must be host:port or *:port entries`);
+        }
+        out.ntpServers = ntpServers as string[];
+      }
+      if (ca !== undefined) {
+        if (typeof ca !== "string" || !ca.includes("-----BEGIN CERTIFICATE-----")) {
+          throw new Error(`Bundle payload ${where}.ca must be PEM certificates`);
+        }
+        out.ca = ca;
+      }
+      return out;
+    }),
+  };
+}
+
 function validateKeys(value: unknown): KeyPayload[] {
   if (!Array.isArray(value)) throw new Error("Bundle payload keys must be an array");
   return value.map((key: unknown, i): KeyPayload => {
@@ -142,20 +206,21 @@ function validateKeys(value: unknown): KeyPayload[] {
 
 /**
  * Merge the payloads of all bundles (04): `keys` are concatenated; every other field must
- * appear at least once (`api` may be absent) and be identical wherever it appears.
+ * appear at least once (`api` and `clock` may be absent) and be identical wherever it appears.
  */
 export function mergePayloads(payloads: BundlePayload[]): SignerConfig {
   const network = mergeIdentical(payloads, "network");
   const store = mergeIdentical(payloads, "store");
   const api = mergeIdentical(payloads, "api");
+  const clock = mergeIdentical(payloads, "clock");
   const keys = payloads.flatMap((p) => p.keys ?? []);
   if (network === undefined) throw new Error("No bundle has a network field");
   if (store === undefined) throw new Error("No bundle has a store field");
   if (keys.length === 0) throw new Error("No bundle has keys");
-  return {network, store, api: api ?? {}, keys};
+  return {network, store, api: api ?? {}, ...(clock !== undefined && {clock}), keys};
 }
 
-function mergeIdentical<K extends "network" | "store" | "api">(
+function mergeIdentical<K extends "network" | "store" | "api" | "clock">(
   payloads: BundlePayload[],
   field: K
 ): BundlePayload[K] | undefined {

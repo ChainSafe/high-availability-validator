@@ -2,8 +2,10 @@ import fs from "node:fs";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
 import {hashToken} from "../../../src/api/auth.js";
 import {SignerConfig} from "../../../src/bundle/types.js";
+import {DEFAULT_TIME_SOURCES} from "../../../src/node/clock.js";
 import {SignerNode, assertExposureAllowed} from "../../../src/node/signerNode.js";
 import {NonePlatform} from "../../../src/platform/none.js";
+import {fakeTimeSources} from "../../utils/clock.js";
 import {
   CURRENT_EPOCH,
   CURRENT_SLOT,
@@ -370,8 +372,11 @@ describe("SignerNode", () => {
       ).rejects.toThrow("--tee nitro runs behind a forwarder");
     });
 
-    it("refuses what a real TEE cannot trust: a local file store and the host clock", async () => {
+    it("refuses what a real TEE cannot trust: a local file store, and starting without time", async () => {
       const api = {tls: {cert: "c", key: "k"}, auth: {}};
+      const unreachable = fakeTimeSources(
+        Object.fromEntries(DEFAULT_TIME_SOURCES.map((source) => [source.operator, {unreachable: true}]))
+      );
       const init = (store: SignerConfig["store"]): Promise<SignerNode> =>
         SignerNode.init({
           launch: testLaunchConfig({tee: "nitro"}),
@@ -379,11 +384,48 @@ describe("SignerNode", () => {
           logger: testLogger,
           // What a TEE's platform says of itself
           platform: Object.assign(new NonePlatform(), {name: "nitro", hostTrusted: false}),
+          clock: {createTimeSource: unreachable.create, startRetryMs: 1},
         });
       await expect(init({type: "file", dir: "/tmp/never-created"})).rejects.toThrow(
         "Store type file is not available with --tee nitro"
       );
-      await expect(init({type: "memory"})).rejects.toThrow("No clock is available for --tee nitro");
+      // Never the host clock: no quorum, no signer
+      await expect(init({type: "memory"})).rejects.toThrow("No time from a quorum");
+      expect(unreachable.closed).toHaveLength(DEFAULT_TIME_SOURCES.length);
+    });
+
+    it("signs in a TEE on time from a quorum of operators, and closes them at shutdown", async () => {
+      const tls = makeTlsFixture();
+      const sources = fakeTimeSources({[DEFAULT_TIME_SOURCES[0].operator]: {silent: true}});
+      try {
+        node = await SignerNode.init({
+          launch: testLaunchConfig({tee: "nitro"}),
+          config: testSignerConfig({
+            api: {tls: {cert: tls.cert, key: tls.key}, auth: {signing: [hashToken(SIGNING_TOKEN)]}},
+          }),
+          logger: testLogger,
+          platform: Object.assign(new NonePlatform(), {name: "nitro", hostTrusted: false}),
+          clock: {createTimeSource: sources.create},
+        });
+        const message = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
+        const sign = (m: TestMessage) =>
+          request(`https://127.0.0.1:${node?.apiPort}/api/v1/eth2/sign/${pubkeys[0]}`, {
+            body: m.body,
+            ca: tls.cert,
+            headers: {authorization: `Bearer ${SIGNING_TOKEN}`},
+          });
+        const res = await sign(message);
+        expect(res.status, res.text).toBe(200);
+        expect(verifySignature(pubkeys[0], message, res.json.signature)).toBe(true);
+        // The quorum's time, not the host's, bounds what may be signed
+        expect((await sign(attestationMessage(CURRENT_EPOCH, CURRENT_EPOCH + 2))).status).toBe(412);
+
+        await node.close();
+        node = undefined;
+        expect(sources.closed).toHaveLength(DEFAULT_TIME_SOURCES.length);
+      } finally {
+        fs.rmSync(tls.dir, {recursive: true, force: true});
+      }
     });
 
     it("keeps slashing protection across a restart on the file store", async () => {
