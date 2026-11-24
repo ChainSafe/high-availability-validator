@@ -27,6 +27,7 @@ export type StartArgs = PayloadArgs & {
   "nitro.cid": number;
   "nitro.memory": number;
   "nitro.cpus": number;
+  probe?: boolean;
 };
 
 const startOptions: CliCommandOptions<StartArgs> = {
@@ -74,6 +75,13 @@ const startOptions: CliCommandOptions<StartArgs> = {
     group: "forwarder",
   },
   "nitro.cpus": {description: "--tee nitro: enclave vCPUs", type: "number", default: 2, group: "forwarder"},
+  probe: {
+    // Not listed in --help: a diagnostic for a first enclave run, not a way to run a signer
+    hidden: true,
+    description: "--tee nitro: the image is the hardware probe, not a signer. Diagnostics only",
+    type: "boolean",
+    group: "forwarder",
+  },
 };
 
 /** `tees`: the platforms `--tee` accepts besides `none`. A test adds its own. */
@@ -98,8 +106,11 @@ export const createStartCommand = (
     const logger = createLogger({level: args.logLevel as LogLevel});
     if (args.tee !== "none") return runForwarder(args, findTee(tees, args.tee), logger);
 
-    // A flag of the forwarder: without one there is nothing it could apply to
-    if (args["nitro.eif"] !== undefined) throw new Error("--nitro.eif requires --tee nitro");
+    // Flags of the forwarder: without one there is nothing they could apply to
+    const forwarderArgs = (["probe", "nitro.eif"] as const).filter((name) => args[name] !== undefined);
+    if (forwarderArgs.length > 0) {
+      throw new Error(`${forwarderArgs.map((n) => `--${n}`).join(", ")} requires --tee nitro`);
+    }
 
     const launch = launchConfigFromArgs(args);
     const config = await signerConfigFromArgs(args);

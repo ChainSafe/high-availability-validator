@@ -2,7 +2,7 @@
 
 Ports the remote signer listens on and destinations it connects to. For operators; to be transcribed into the documentation. Started 2026-11-23.
 
-Status column: **built** on the branch named, **planned** where only specified. Nothing here has been measured on EC2 yet; the first run on hardware checks the outbound rows.
+Status column: **built** on the branch named, **planned** where only specified. Nothing here has been measured on EC2 yet; the hardware probe (`enclave/README.md`) checks the outbound rows.
 
 ## Where the rules apply
 
@@ -32,7 +32,7 @@ Nothing else listens on an IP address. The vsock ports between forwarder and enc
 | DynamoDB, S3 as store | TCP 443 | `store.type` `dynamodb`, `s3` | Planned (TODO 11) |
 | DNS resolver | UDP and TCP 53 | Any destination given by name. On Nitro the forwarder resolves. | — |
 | Instance metadata, `169.254.169.254` | TCP 80 | Nitro: the forwarder reads the instance-role credentials (05a, D-a) | Built, `feat/launch-credentials` |
-| Amazon Time Sync, `169.254.169.123` | NTP | Not used by the signer. The parent's own clock. | — |
+| Amazon Time Sync, `169.254.169.123` | NTP | Not used by the signer. The parent's own clock; probe check 4. | — |
 
 A signer on a trusted host with a `file` store and a local bundle connects to nothing.
 
@@ -67,7 +67,7 @@ With a custom network ACL, add inbound UDP from source ports 123 and 4123, and i
 
 | # | Question | How |
 | --- | --- | --- |
-| 1 | Does the path from an EC2 instance to the internet carry UDP 123? One test network dropped it while UDP 4123 passed (08). | First run on EC2 |
+| 1 | Does the path from an EC2 instance to the internet carry UDP 123? One test network dropped it while UDP 4123 passed (08). | Probe check 4b |
 | 2 | NAT gateway or public address for the parent: either works for outbound; which one the deployment uses | Infrastructure |
 | 3 | Ports of the GCP and Azure deployments | 05b, 05c when built |
 

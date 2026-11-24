@@ -12,6 +12,8 @@ export interface TeeLaunchArgs {
   "nitro.cid": number;
   "nitro.memory": number;
   "nitro.cpus": number;
+  /** The image to launch is the hardware probe, not a signer */
+  probe?: boolean;
 }
 
 export interface TeeLaunch {
