@@ -45,6 +45,41 @@ def companions(resource):
                 yield field, values[field]
 
 
+def ebs_keys(state_resources):
+    keys = set()
+    for resource in state_resources:
+        values = resource["values"]
+        disks = [values] if resource["type"] == "aws_ebs_volume" else (
+            values.get("root_block_device", []) if resource["type"] == "aws_instance" else [])
+        for disk in disks:
+            if disk.get("kms_key_id"):
+                keys.add(disk["kms_key_id"])
+    return keys
+
+
+def record_implicit_keys(deployment, before, after, started):
+    # First use of encrypted EBS can create alias/aws/ebs outside Terraform state.
+    # These keys persist after their disks are deleted; never report a companion deletion.
+    for key in sorted(ebs_keys(after) - ebs_keys(before)):
+        region = key.split(":")[3]
+        def query(*arguments):
+            return json.loads(subprocess.check_output([
+                "aws", "kms", *arguments, "--profile", os.environ["AWS_PROFILE"],
+                "--region", region, "--output", "json"
+            ], text=True, timeout=60))
+        metadata = query("describe-key", "--key-id", key)["KeyMetadata"]
+        created = datetime.datetime.fromisoformat(metadata["CreationDate"].replace("Z", "+00:00"))
+        if metadata["KeyManager"] != "AWS" or created < started:
+            continue
+        append(deployment, "create implicitly by AWS", "AWS-managed EBS KMS key",
+               f"{metadata['Arn']}; created={metadata['CreationDate']}; retained, not customer-deletable")
+        # Only aliases of this one key; unrelated account aliases are never logged.
+        aliases = query("list-aliases", "--key-id", key)["Aliases"]
+        for alias in aliases:
+            append(deployment, "create implicitly by AWS", "AWS-managed EBS KMS alias",
+                   f"{alias['AliasArn']}; retained with AWS-managed key")
+
+
 def main():
     assert len(sys.argv) == 2, "Usage: log-terraform.py saved.tfplan (from the deployment admin directory)"
     assert Path.cwd().is_relative_to(ROOT / "deployments"), "Run inside this repository's deployment directory"
@@ -57,6 +92,7 @@ def main():
     ], text=True))
     before = resources(json.loads(subprocess.check_output([terraform, "show", "-json"], text=True)))
     previous = {resource["address"]: resource for resource in before}
+    started = datetime.datetime.now(datetime.timezone.utc)
     append(deployment, "begin", "Terraform saved plan", f"account={identity['Account']}; profile={os.environ['AWS_PROFILE']}; plan={Path(sys.argv[1]).name}")
     # Do not write full state, Terraform outputs, or diagnostic details into the committed log.
     completed = set()
@@ -93,6 +129,7 @@ def main():
                 append(deployment, "create observed in partial state", resource["address"], resource["values"].get("id"))
             for name, child_id in companions(resource):
                 append(deployment, "create with parent", f"{resource['address']}: {name}", child_id)
+    record_implicit_keys(deployment, before, after, started)
     append(deployment, "end", "Terraform saved plan", f"exit={result}; managed resources remaining={len(after)}")
     print(f"Commit {LOG} before the next provisioning or cleanup operation.", flush=True)
     return result

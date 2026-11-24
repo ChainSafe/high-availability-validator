@@ -1,5 +1,6 @@
 """Exercise the append-only journal with fake Terraform events, never AWS."""
 import contextlib
+import datetime
 import importlib.util
 import io
 import json
@@ -15,6 +16,33 @@ spec.loader.exec_module(journal)
 
 
 class ResourceLog(unittest.TestCase):
+    def test_new_aws_managed_key_is_logged_once_and_retained_on_destroy(self):
+        arn = "arn:aws:kms:us-east-2:123456789012:key/test"
+        disk = {"type": "aws_ebs_volume", "values": {"kms_key_id": arn}}
+        host = {"type": "aws_instance", "values": {"root_block_device": [{"kms_key_id": arn}]}}
+        created = datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc)
+        with patch.dict(os.environ, AWS_PROFILE="test-only"), patch.object(journal, "append") as append, \
+             patch.object(journal.subprocess, "check_output", side_effect=[
+                 json.dumps({"KeyMetadata": {"Arn": arn, "KeyManager": "AWS", "CreationDate": created.isoformat()}}),
+                 json.dumps({"Aliases": [{"AliasArn": "arn:aws:kms:us-east-2:123456789012:alias/aws/ebs"}]})
+             ]) as query:
+            journal.record_implicit_keys("test", [], [disk, host], created)
+            self.assertEqual(append.call_count, 2)
+            self.assertEqual(query.call_count, 2)
+            journal.record_implicit_keys("test", [disk, host], [], created)
+            self.assertEqual(append.call_count, 2)
+            self.assertEqual(query.call_count, 2)
+
+    def test_preexisting_key_is_not_reported_as_created(self):
+        created = datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc)
+        resource = {"type": "aws_ebs_volume", "values": {"kms_key_id": "arn:aws:kms:us-east-2:123456789012:key/test"}}
+        with patch.dict(os.environ, AWS_PROFILE="test-only"), patch.object(journal, "append") as append, \
+             patch.object(journal.subprocess, "check_output", return_value=json.dumps({
+                 "KeyMetadata": {"KeyManager": "AWS", "CreationDate": created.isoformat()}
+             })):
+            journal.record_implicit_keys("test", [], [resource], created + datetime.timedelta(seconds=1))
+            append.assert_not_called()
+
     def test_creation_failure_and_deletion_preserve_history_without_secrets(self):
         resource = {"address": "aws_instance.host", "type": "aws_instance", "mode": "managed", "values": {
             "id": "i-test", "root_block_device": [{"volume_id": "vol-test"}],

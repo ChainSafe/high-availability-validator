@@ -23,6 +23,9 @@ All cloud creations and deletions must be recorded in the committed
 [resource log](../../../RESOURCE-LOG.md). The wrapper appends completions as they occur, including
 partial failures, and records implicit EC2/VPC resources. Review and commit its log after each
 apply or cleanup, before continuing. Never remove old entries. Record manual image publication too.
+First use of encrypted EBS can also create the regional AWS-managed `alias/aws/ebs` KMS key;
+the wrapper records that key and alias when newly created. They remain after teardown because
+[AWS-managed keys cannot be deleted](https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html).
 
 ```sh
 terraform init
