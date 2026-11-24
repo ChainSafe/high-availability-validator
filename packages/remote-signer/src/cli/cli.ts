@@ -3,13 +3,13 @@ import yargs, {Argv} from "yargs";
 import {hideBin} from "yargs/helpers";
 import {registerCommandToYargs} from "@lodestar/utils";
 import {bundle} from "./cmds/bundle.js";
-import {enclave} from "./cmds/enclave.js";
-import {start} from "./cmds/start.js";
+import {createEnclaveCommand} from "./cmds/enclave.js";
+import {createStartCommand} from "./cmds/start.js";
+import {TEES, Tee} from "./tee.js";
 
-export const cmds = [start, bundle, enclave];
-
-/** Factory shared by the executable and the tests */
-export function getRemoteSignerCli(argv: string[] = hideBin(process.argv)): Argv {
+/** Factory shared by the executable and the tests. `tees`: the platforms `--tee` accepts besides `none`. */
+export function getRemoteSignerCli(argv: string[] = hideBin(process.argv), tees: readonly Tee[] = TEES): Argv {
+  const cmds = [createStartCommand(tees), bundle, createEnclaveCommand(tees)];
   const cli = yargs(argv)
     .parserConfiguration({
       // As of yargs v16.1.0 dot-notation breaks strictOptions()
@@ -25,4 +25,15 @@ export function getRemoteSignerCli(argv: string[] = hideBin(process.argv)): Argv
 
   for (const cmd of cmds) registerCommandToYargs(cli, cmd);
   return cli.recommendCommands().strict();
+}
+
+/** Parse the process's arguments and run the command. Errors print one line and exit 1. */
+export function runRemoteSignerCli(tees: readonly Tee[] = TEES): void {
+  void getRemoteSignerCli(hideBin(process.argv), tees)
+    .fail((msg, err) => {
+      // No stack traces for the operator; errors here never carry secrets
+      console.error(` ✖ ${err !== undefined ? err.message : msg || "Unknown error"}\n`);
+      process.exit(1);
+    })
+    .parse();
 }

@@ -61,8 +61,12 @@ Expected log: the signer's own lines, from inside the enclave, then `Forwarder r
 
 ## Without hardware
 
-`--tee mock` runs the same forwarder and the same enclave entry point as a child process over unix sockets:
+The executable has no stand-in for the enclave. The tests have one: `--tee mock` on the test executable runs the same forwarder with the signer as a child process over unix sockets.
 
 ```bash
-REMOTE_SIGNER_PASSPHRASE=<passphrase> remote-signer start --tee mock --bundle ./bundle.json --port 9000
+pnpm vitest run --project e2e-mainnet packages/remote-signer/test/e2e-mainnet/mockPlatform.test.ts
+
+# or by hand
+REMOTE_SIGNER_PASSPHRASE=<passphrase> node --import tsx packages/remote-signer/test/utils/mock/cli.ts \
+  start --tee mock --bundle ./bundle.json --port 9000
 ```

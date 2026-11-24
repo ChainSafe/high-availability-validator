@@ -21,16 +21,17 @@ import {
   assertBuildIsFresh,
   createFixture,
   runCli,
-  startSigner,
+  runMockCli,
+  startMockSigner,
 } from "../utils/process.js";
 
-// End to end: `start --tee mock`. The executable is the forwarder and launches the signer as a
-// child process behind it, over unix sockets: the same path as on Nitro, minus the enclave.
-// Requires `pnpm build`.
+// End to end: `start --tee mock` on the test executable (`test/utils/mock`). It is the forwarder
+// and launches the signer as a child process behind it, over unix sockets: the same path as on
+// Nitro, minus the enclave. Requires `pnpm build`.
 
 const ENV = {REMOTE_SIGNER_PASSPHRASE: "e2e mock passphrase"};
 
-describe("remote-signer executable, --tee mock", () => {
+describe("remote-signer behind a forwarder, --tee mock", () => {
   let fixture: Fixture;
   let tls: ReturnType<typeof makeTlsFixture>;
   let bundle: string;
@@ -61,7 +62,7 @@ describe("remote-signer executable, --tee mock", () => {
   };
 
   const startMock = (args: string[] = [], bundleFile = bundle): Promise<SignerProcess> =>
-    startSigner(["--tee", "mock", "--bundle", bundleFile, "--port", "0", ...args], {
+    startMockSigner(["--bundle", bundleFile, "--port", "0", ...args], {
       env: ENV,
       ready: FORWARDER_READY,
       metrics: FORWARDER_METRICS,
@@ -194,7 +195,7 @@ describe("remote-signer executable, --tee mock", () => {
   }, 40_000);
 
   it("exits 1 with the signer's error when a bundle cannot be opened", async () => {
-    const result = await runCli(["start", "--tee", "mock", "--bundle", bundle, "--port", "0"], {
+    const result = await runMockCli(["start", "--tee", "mock", "--bundle", bundle, "--port", "0"], {
       REMOTE_SIGNER_PASSPHRASE: "wrong",
     });
     expect(result.code, result.output).toBe(1);
@@ -205,28 +206,28 @@ describe("remote-signer executable, --tee mock", () => {
   it("refuses a bundle without TLS and tokens, as any TEE does", async () => {
     const plain = path.join(fixture.dir, "mock-plain.json");
     await createBundle(plain, ["--store.type", "memory"]);
-    const result = await runCli(["start", "--tee", "mock", "--bundle", plain, "--port", "0"], ENV);
+    const result = await runMockCli(["start", "--tee", "mock", "--bundle", plain, "--port", "0"], ENV);
     expect(result.code, result.output).toBe(1);
     expect(result.output).toContain("The API needs TLS and bearer tokens with --tee mock");
   });
 
   it("takes no plaintext-mode flags and no --dangerously-insecure", async () => {
-    const plaintext = await runCli(
+    const plaintext = await runMockCli(
       ["start", "--tee", "mock", "--importKeystores", fixture.keystores, "--dataDir", fixture.dataDir("x")],
       ENV
     );
     expect(plaintext.code).toBe(1);
     expect(plaintext.output).toContain("--tee mock takes its settings from --bundle");
 
-    const insecure = await runCli(["start", "--tee", "mock", "--bundle", bundle, "--dangerously-insecure"], ENV);
+    const insecure = await runMockCli(["start", "--tee", "mock", "--bundle", bundle, "--dangerously-insecure"], ENV);
     expect(insecure.code).toBe(1);
     expect(insecure.output).toContain("--dangerously-insecure requires --tee none");
 
-    const noBundle = await runCli(["start", "--tee", "mock"], ENV);
+    const noBundle = await runMockCli(["start", "--tee", "mock"], ENV);
     expect(noBundle.code).toBe(1);
     expect(noBundle.output).toContain("--tee mock requires --bundle");
 
-    const eif = await runCli(["start", "--tee", "mock", "--bundle", bundle, "--nitro.eif", "signer.eif"], ENV);
+    const eif = await runMockCli(["start", "--tee", "mock", "--bundle", bundle, "--nitro.eif", "signer.eif"], ENV);
     expect(eif.code).toBe(1);
     expect(eif.output).toContain("--nitro.eif requires --tee nitro");
   });
@@ -236,6 +237,15 @@ describe("remote-signer executable, --tee mock", () => {
     const result = await runCli(["start", "--bundle", bundle, "--nitro.eif", "signer.eif"], ENV);
     expect(result.code, result.output).toBe(1);
     expect(result.output).toContain("--nitro.eif requires --tee nitro");
+  });
+
+  it("is not a platform of the shipped executable", async () => {
+    const result = await runCli(["start", "--tee", "mock", "--bundle", bundle], ENV);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("Invalid values");
+    const enclave = await runCli(["enclave", "--tee", "mock"], ENV);
+    expect(enclave.code).toBe(1);
+    expect(enclave.output).toContain("Invalid values");
   });
 
   it("does not list the enclave entry points in the help", async () => {

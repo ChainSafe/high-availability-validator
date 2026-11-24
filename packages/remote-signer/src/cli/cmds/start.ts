@@ -8,6 +8,7 @@ import {LaunchConfig, SignerNode} from "../../node/signerNode.js";
 import {PAYLOAD_ARG_NAMES, PayloadArgs, payloadFromArgs, payloadOptions} from "../payloadArgs.js";
 import {runNode} from "../runNode.js";
 import {startForwarder} from "../startForwarder.js";
+import {TEES, Tee, findTee} from "../tee.js";
 
 export type StartArgs = PayloadArgs & {
   tee: string;
@@ -33,7 +34,7 @@ const startOptions: CliCommandOptions<StartArgs> = {
   tee: {
     description: "Trusted execution environment the signer runs in",
     type: "string",
-    choices: ["none", "mock", "nitro"],
+    choices: ["none", ...TEES.map((tee) => tee.name)],
     default: "none",
   },
   bundle: {
@@ -75,7 +76,10 @@ const startOptions: CliCommandOptions<StartArgs> = {
   "nitro.cpus": {description: "--tee nitro: enclave vCPUs", type: "number", default: 2, group: "forwarder"},
 };
 
-export const start: CliCommand<StartArgs, Record<never, never>, SignerNode | Forwarder> = {
+/** `tees`: the platforms `--tee` accepts besides `none`. A test adds its own. */
+export const createStartCommand = (
+  tees: readonly Tee[] = TEES
+): CliCommand<StartArgs, Record<never, never>, SignerNode | Forwarder> => ({
   command: "start",
   describe: "Run the remote signer",
   examples: [
@@ -89,10 +93,10 @@ export const start: CliCommand<StartArgs, Record<never, never>, SignerNode | For
       description: "On a Nitro parent instance: launch the enclave and forward its connections",
     },
   ],
-  options: startOptions,
+  options: {...startOptions, tee: {...startOptions.tee, choices: ["none", ...tees.map((tee) => tee.name)]}},
   handler: async (args) => {
     const logger = createLogger({level: args.logLevel as LogLevel});
-    if (args.tee !== "none") return runForwarder(args, logger);
+    if (args.tee !== "none") return runForwarder(args, findTee(tees, args.tee), logger);
 
     // A flag of the forwarder: without one there is nothing it could apply to
     if (args["nitro.eif"] !== undefined) throw new Error("--nitro.eif requires --tee nitro");
@@ -111,13 +115,15 @@ export const start: CliCommand<StartArgs, Record<never, never>, SignerNode | For
     }
     return runNode({launch, config, logger});
   },
-};
+});
+
+export const start = createStartCommand();
 
 /**
- * `--tee mock | nitro`: this process is the forwarder (05). It exits when the signer does, with
- * the same success or failure (06 Lifecycle).
+ * `--tee <name>` other than `none`: this process is the forwarder (05). It exits when the signer
+ * does, with the same success or failure (06 Lifecycle).
  */
-async function runForwarder(args: StartArgs, logger: Logger): Promise<Forwarder> {
+async function runForwarder(args: StartArgs, tee: Tee, logger: Logger): Promise<Forwarder> {
   const plaintextArgs = [...PAYLOAD_ARG_NAMES, "dataDir" as const].filter((name) => args[name] !== undefined);
   if (plaintextArgs.length > 0) {
     throw new Error(
@@ -149,8 +155,8 @@ async function runForwarder(args: StartArgs, logger: Logger): Promise<Forwarder>
   process.on("SIGINT", () => onSignal("SIGINT"));
   process.on("SIGTERM", () => onSignal("SIGTERM"));
 
-  forwarder = await startForwarder(args, logger, launching.signal);
-  // The signer has its copy (mock); the forwarder never needs it
+  forwarder = await startForwarder(args, tee, logger, launching.signal);
+  // The forwarder never needs it
   delete process.env[PASSPHRASE_ENV];
   void forwarder.exited.then((code) => process.exit(code));
   // The signal came after the launch could still be abandoned
@@ -176,7 +182,7 @@ export async function signerConfigFromArgs(args: StartArgs): Promise<SignerConfi
     if (plaintextArgs.length > 0) {
       throw new Error(`--bundle cannot be combined with ${plaintextArgs.map((name) => `--${name}`).join(", ")}`);
     }
-    return loadBundles({uris: args.bundle, tee: args.tee});
+    return loadBundles({uris: args.bundle, tee: args.tee, hostTrusted: true});
   }
 
   // Plaintext mode trusts the host and its disk

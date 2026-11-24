@@ -6,8 +6,8 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 
 | Command | Purpose |
 | --- | --- |
-| `remote-signer start` | Run the signer. With `--tee nitro` / `mock`: run the forwarder, which launches the signer (05). |
-| `remote-signer enclave` | Hidden. Entrypoint inside a forwarder-launched TEE (05). `--tee nitro` (default) \| `mock` with `--mock.dir`. Takes nothing else: everything arrives as `LaunchConfig`. |
+| `remote-signer start` | Run the signer. With `--tee nitro`: run the forwarder, which launches the signer (05). |
+| `remote-signer enclave` | Hidden. Entrypoint inside a forwarder-launched TEE (05). `--tee nitro`. Takes nothing else: everything arrives as `LaunchConfig`. |
 | `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--api.generateTokens`, `--out`, `--force`. A bundle holds only the fields its flags describe. |
 | `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
@@ -37,7 +37,7 @@ interface LaunchConfig {
 
 | Flag | Default | Notes |
 | --- | --- | --- |
-| `--tee` | `none` | `none` \| `mock` \| `nitro` |
+| `--tee` | `none` | `none` \| `nitro` |
 | `--bundle` | required unless plaintext mode | URI, repeatable |
 | `--host` | `127.0.0.1` | API bind address |
 | `--port` | `9000` | API port. With `--tee nitro`: explicit, not `0`, and different from the metrics port. |

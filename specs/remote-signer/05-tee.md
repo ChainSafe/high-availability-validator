@@ -41,6 +41,8 @@ interface DatagramSocket {
 
 interface TeePlatform {
   name: string;
+  /** The operator trusts host and disk: local stores, host clock, passphrase allowed. False in every TEE. */
+  hostTrusted: boolean;
   listen(port: number, host: string): Promise<Listener>;
   /** Raw outbound TCP. Caller layers TLS on top and verifies the server itself. */
   dial(host: string, port: number): Promise<Duplex>;
@@ -61,7 +63,7 @@ Rules:
 
 ## Platforms
 
-| | `none` | `mock` | `nitro` |
+| | `none` | `mock` (tests only) | `nitro` |
 | --- | --- | --- | --- |
 | Signer location | Plain process | Child process | Nitro enclave |
 | `listen` | `net.createServer` | Unix socket, via forwarder | vsock, via forwarder |
@@ -80,7 +82,7 @@ Later, all without a forwarder (native network; `listen` / `dial` as `none`):
 
 Each = one `TeePlatform` + one `KeyRelease`. Researched in [05b](./05b-tee-gcp.md) (GCP: the release rule cannot be locked against the operator's cloud administrators) and [05c](./05c-tee-azure.md) (Azure: the key is exported into the TEE, not used by an attested decrypt). Bare metal: not verified. Corrections these imply for this document are listed in [TODO](./TODO.md).
 
-## Forwarder (Nitro, mock)
+## Forwarder
 
 Untrusted process outside the TEE. `remote-signer start --tee nitro` on the parent instance runs it. No signer logic, no secrets, no parsing of forwarded bytes.
 
@@ -103,8 +105,9 @@ Untrusted process outside the TEE. `remote-signer start --tee nitro` on the pare
 
 - Inbound TCP listeners open only after the signer accepts on its API port. Timeout 120 s → terminate, exit 1. The forwarder then logs `Forwarder ready host=… port=…`.
 - API and metrics ports must differ: both map 1:1 onto the signer's side of the channel.
-- Channel: vsock on Nitro; for `mock`, unix sockets `<dir>/<forwarder|signer>-<port>.sock` in a directory the forwarder creates.
-- `mock` signer: `remote-signer enclave --tee mock --mock.dir <dir>` as a child process. The host is trusted there: `file` and `memory` stores and the host clock are allowed. TLS and tokens stay mandatory.
+- Channel: vsock on Nitro.
+- `mock` is not in the executable. Its unix-socket channel, child-process launcher and platform are in `test/utils/mock`; the tests start them through `test/utils/mock/cli.ts`, which is the executable with that platform added. Channel there: unix sockets `<dir>/<forwarder|signer>-<port>.sock`. Its host is trusted (`hostTrusted`): `file` and `memory` stores, the host clock and a passphrase are allowed. TLS and tokens stay mandatory.
+- A platform behind a forwarder is one `Tee` (`cli/tee.ts`): `launch` gives the forwarder its channel and launcher, `createPlatform` gives the signer its platform. The executable has `nitro`.
 - `STOP` comes from the untrusted side and is harmless: whoever can send it can also end the enclave.
 - Outbound: every destination the signer asks for. There is no allowlist: where the signer connects is decided inside the TEE by the measured image and the bundle, and the forwarder is the untrusted side (decided 2026-11-23). Egress is restricted in the network ([firewall-settings](./firewall-settings.md)).
 - A UDP destination that refuses or cannot be sent to closes the association.

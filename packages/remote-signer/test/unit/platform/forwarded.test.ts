@@ -1,10 +1,8 @@
 import fs from "node:fs";
 import {afterEach, beforeEach, describe, expect, it} from "vitest";
-import {UnixChannel} from "../../../src/forwarder/channel.js";
 import {Forwarder} from "../../../src/forwarder/forwarder.js";
 import {ForwardedPlatform} from "../../../src/platform/forwarded.js";
-import {isHostTrusted} from "../../../src/platform/interface.js";
-import {MOCK_EVIDENCE_FORMAT, createMockPlatform} from "../../../src/platform/mock.js";
+import {NonePlatform} from "../../../src/platform/none.js";
 import {
   FakeSigner,
   datagramRoundTrip,
@@ -14,6 +12,8 @@ import {
   startTestForwarder,
   startUdpEchoServer,
 } from "../../utils/forwarder.js";
+import {MOCK_EVIDENCE_FORMAT, createMockPlatform} from "../../utils/mock/platform.js";
+import {UnixChannel} from "../../utils/mock/unixChannel.js";
 
 describe("ForwardedPlatform (mock)", () => {
   let dir: string;
@@ -127,10 +127,10 @@ describe("ForwardedPlatform (mock)", () => {
     });
   });
 
-  it("is a platform whose host is trusted, unlike nitro", () => {
-    expect(isHostTrusted("none")).toBe(true);
-    expect(isHostTrusted("mock")).toBe(true);
-    expect(isHostTrusted("nitro")).toBe(false);
-    expect(isHostTrusted("")).toBe(false);
+  it("does not trust its host unless it is told to, as only the test platform is", () => {
+    const behindForwarder = new ForwardedPlatform("nitro", new UnixChannel(dir, "signer"), platform.attest);
+    expect(behindForwarder.hostTrusted).toBe(false);
+    expect(platform.hostTrusted).toBe(true);
+    expect(new NonePlatform().hostTrusted).toBe(true);
   });
 });

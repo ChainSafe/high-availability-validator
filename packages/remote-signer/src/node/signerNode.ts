@@ -8,7 +8,7 @@ import {resolveKeys} from "../keys.js";
 import {Metrics, createMetrics, instrumentHistoryStore, instrumentSlashingStore} from "../metrics/metrics.js";
 import {createMetricsServer} from "../metrics/server.js";
 import {resolveNetwork} from "../network.js";
-import {TeePlatform, isHostTrusted} from "../platform/interface.js";
+import {TeePlatform} from "../platform/interface.js";
 import {NonePlatform} from "../platform/none.js";
 import {Served, isLoopback, serve} from "../platform/serve.js";
 import {getVersion} from "../util/version.js";
@@ -95,7 +95,7 @@ export class SignerNode {
       history: launch.history.enabled,
     });
 
-    const stores = createStores(config.store, launch.tee);
+    const stores = createStores(config.store, platform);
     // Set once the node exists: a takeover can only be acted on by a running node
     let onStoreLost: (reason: string) => void = () => {};
     // One signer per store: refuses to start while another live signer holds it
@@ -109,7 +109,7 @@ export class SignerNode {
       slashingStore = instrumentSlashingStore(stores.slashing, metrics);
 
       // 08: a trusted host's clock is trusted. A TEE needs a QuorumClock, which is not built yet.
-      if (!isHostTrusted(launch.tee)) throw new Error(`No clock is available for --tee ${launch.tee}`);
+      if (!platform.hostTrusted) throw new Error(`No clock is available for --tee ${platform.name}`);
       const clock = new SystemClock();
 
       signer = await Signer.init({

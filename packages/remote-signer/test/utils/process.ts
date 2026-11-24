@@ -55,6 +55,24 @@ export function runCli(args: string[], env: Record<string, string> = {}): Promis
   return run(process.execPath, [BIN, ...args], env);
 }
 
+/**
+ * The executable with `--tee mock` added: `test/utils/mock/cli.ts`, through a TypeScript loader.
+ * The shipped executable has no mock platform.
+ */
+const MOCK_CLI = ["--import", "tsx", path.join(PACKAGE_DIR, "test/utils/mock/cli.ts")];
+
+export function runMockCli(args: string[], env: Record<string, string> = {}): Promise<RunResult> {
+  return run(process.execPath, [...MOCK_CLI, ...args], env);
+}
+
+/** `start --tee mock ...` on the mock executable: a forwarder with the signer as its child process */
+export function startMockSigner(
+  args: string[],
+  opts: {env?: Record<string, string>; ready?: RegExp; metrics?: RegExp} = {}
+): Promise<SignerProcess> {
+  return startSigner([...MOCK_CLI, "start", "--tee", "mock", ...args], {...opts, command: process.execPath});
+}
+
 export interface SignerProcess {
   /** Bound API port, read from the "ready" log line */
   port: number;

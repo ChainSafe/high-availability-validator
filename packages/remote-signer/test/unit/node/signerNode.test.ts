@@ -377,7 +377,8 @@ describe("SignerNode", () => {
           launch: testLaunchConfig({tee: "nitro"}),
           config: testSignerConfig({api, store}),
           logger: testLogger,
-          platform: new NonePlatform(),
+          // What a TEE's platform says of itself
+          platform: Object.assign(new NonePlatform(), {name: "nitro", hostTrusted: false}),
         });
       await expect(init({type: "file", dir: "/tmp/never-created"})).rejects.toThrow(
         "Store type file is not available with --tee nitro"

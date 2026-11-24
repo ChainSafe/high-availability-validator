@@ -6,6 +6,7 @@ import {AttestOptions, DatagramSocket, Evidence, Listener, TeePlatform} from "./
 /** `--tee none`: a plain process on a trusted host. Streams are TCP sockets. */
 export class NonePlatform implements TeePlatform {
   readonly name = "none";
+  readonly hostTrusted = true;
 
   async listen(port: number, host: string): Promise<Listener> {
     const queue = new ConnectionQueue();

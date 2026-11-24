@@ -1,16 +1,16 @@
-import {UnixChannel} from "../forwarder/channel.js";
-import {ForwardedPlatform} from "./forwarded.js";
-import {AttestOptions, Evidence} from "./interface.js";
+import {ForwardedPlatform} from "../../../src/platform/forwarded.js";
+import {AttestOptions, Evidence} from "../../../src/platform/interface.js";
+import {UnixChannel} from "./unixChannel.js";
 
 export const MOCK_EVIDENCE_FORMAT = "mock";
 
 /**
- * `--tee mock`: the signer as a child process behind the same forwarder as on Nitro, over unix
- * sockets in `dir`. No isolation and no real attestation: it exists so tests cover the
- * forwarder path without Nitro hardware (05).
+ * The signer's platform in tests: behind the same forwarder as on Nitro, over unix sockets in
+ * `dir`. No isolation and no real attestation, and the host is trusted: local stores, the
+ * host clock and a passphrase are allowed, so a test needs no network.
  */
 export function createMockPlatform(dir: string): ForwardedPlatform {
-  return new ForwardedPlatform("mock", new UnixChannel(dir, "signer"), mockAttest);
+  return new ForwardedPlatform("mock", new UnixChannel(dir, "signer"), mockAttest, true);
 }
 
 /** An unsigned document with the fields a real one binds. Proves nothing. */

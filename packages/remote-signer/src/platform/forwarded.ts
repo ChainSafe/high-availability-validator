@@ -9,7 +9,7 @@ import {ConnectionQueue} from "./none.js";
 const CONNECT_TIMEOUT_MS = 30_000;
 
 /**
- * A platform whose network is a forwarder outside the TEE (05): `nitro` and `mock`.
+ * A platform whose network is a forwarder outside the TEE (05): `nitro`.
  * Every stream is untrusted transport; TLS ends in the signer.
  */
 export class ForwardedPlatform implements TeePlatform {
@@ -17,7 +17,9 @@ export class ForwardedPlatform implements TeePlatform {
     readonly name: string,
     /** Also carries the launch config and the log stream */
     readonly channel: Channel,
-    private readonly attestation: (opts: AttestOptions) => Promise<Evidence>
+    private readonly attestation: (opts: AttestOptions) => Promise<Evidence>,
+    /** Only a test platform, which isolates nothing, sets this */
+    readonly hostTrusted = false
   ) {}
 
   /** `host` is ignored: the forwarder owns the address clients connect to */

@@ -1,13 +1,8 @@
 import childProcess from "node:child_process";
 import {syncBuiltinESMExports} from "node:module";
 import {describe, expect, it, vi} from "vitest";
-import {
-  ChildProcessLauncher,
-  NitroCli,
-  NitroLauncher,
-  isRunning,
-  parseEnclaveId,
-} from "../../../src/forwarder/launcher.js";
+import {NitroCli, NitroLauncher, isRunning, parseEnclaveId} from "../../../src/forwarder/launcher.js";
+import {ChildProcessLauncher} from "../../utils/mock/childProcessLauncher.js";
 
 const ENCLAVE_ID = "i-abc12345def67890a-enc9876abcd543210ef12";
 // As printed by nitro-cli (AWS Nitro Enclaves user guide, `nitro-cli run-enclave`)

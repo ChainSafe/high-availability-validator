@@ -4,11 +4,12 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type {Duplex} from "node:stream";
-import {ChannelServer, UnixChannel} from "../../src/forwarder/channel.js";
+import {ChannelServer} from "../../src/forwarder/channel.js";
 import {Forwarder, ForwarderOptions} from "../../src/forwarder/forwarder.js";
 import {Launched, Launcher} from "../../src/forwarder/launcher.js";
 import {EnclaveLaunchConfig} from "../../src/forwarder/protocol.js";
 import {DatagramSocket} from "../../src/platform/interface.js";
+import {UnixChannel} from "./mock/unixChannel.js";
 import {testLogger} from "./node.js";
 
 /** Short: macOS limits a unix socket path to 104 bytes */

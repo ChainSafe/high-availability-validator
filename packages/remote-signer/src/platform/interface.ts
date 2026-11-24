@@ -3,14 +3,6 @@ import type {Duplex} from "node:stream";
 // The seam every byte of signer network I/O crosses (05). Outside a TEE it is plain TCP;
 // inside one the streams are tunnelled through the host and are untrusted transport.
 
-/**
- * Platforms on which the host and its disk are trusted: `none` by the operator's decision, and
- * `mock`, which has no isolation at all and exists for tests. Everything else is a real TEE.
- */
-export function isHostTrusted(tee: string): boolean {
-  return tee === "none" || tee === "mock";
-}
-
 export interface Listener {
   /** Raw inbound byte streams. The API server layers TLS on top. Ends when the listener closes. */
   connections: AsyncIterable<Duplex>;
@@ -21,7 +13,7 @@ export interface Listener {
 }
 
 export interface Evidence {
-  /** "nitro-cose" | "mock" | ... */
+  /** "nitro-cose" | ... */
   format: string;
   data: Uint8Array;
 }
@@ -48,6 +40,11 @@ export interface DatagramSocket {
 
 export interface TeePlatform {
   name: string;
+  /**
+   * The operator trusts the host and its disk: local stores, the host clock and a passphrase
+   * from the environment are allowed. False in every TEE.
+   */
+  hostTrusted: boolean;
   listen(port: number, host: string): Promise<Listener>;
   /** Raw outbound TCP. The caller layers TLS on top and verifies the server itself. */
   dial(host: string, port: number): Promise<Duplex>;

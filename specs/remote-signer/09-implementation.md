@@ -27,15 +27,17 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 | `platform/interface.ts` | `TeePlatform`, `Listener` | 05 |
 | `platform/none.ts` | TCP `listen` / `dial` | 05 |
 | `platform/forwarded.ts` | `listen` / `dial` / `dialDatagram` through a forwarder: channel listeners, `CONNECT` and `UDP` handshakes | 05 |
-| `platform/mock.ts`, `platform/nitro.ts` | `mock`: unix channel, fake attestation. `nitro`: vsock channel and NSM attestation from `@lodestar/native-nitro` | 05, 05a |
+| `platform/nitro.ts` | vsock channel and NSM attestation from `@lodestar/native-nitro` | 05, 05a |
+| `cli/tee.ts` | `Tee`: what `start` and `enclave` do for one platform behind a forwarder; `nitro` | 05 |
+| `test/utils/mock/` | Test only: unix-socket channel, child-process launcher, `mock` platform, and the executable with `--tee mock` added | 05 |
 | `forwarder/protocol.ts` | Ports, frame and request line encoding, `STOP`, bounded reads | 05 |
 | `forwarder/datagram.ts` | Datagrams framed on a stream; connected UDP socket | 05 |
 | `forwarder/channel.ts` | Signer ↔ forwarder transport: `UnixChannel`, `VsockChannel` | 05 |
 | `forwarder/forwarder.ts` | The forwarder: launch config, log, stop request, outbound TCP and UDP, inbound TCP | 05 |
-| `forwarder/launcher.ts` | Starts and watches the signer: child process (`mock`), `nitro-cli` (`nitro`) | 05, 05a |
+| `forwarder/launcher.ts` | Starts and watches the signer: `nitro-cli` | 05, 05a |
 | `forwarder/launchConfig.ts` | Signer-side validation of `LaunchConfig`; bundles sent by the forwarder | 06 |
 | `cli/cmds/enclave.ts` | Hidden entry point of a forwarded signer | 05, 06 |
-| `cli/startForwarder.ts`, `cli/runNode.ts` | `start --tee mock \| nitro`; signals and exit codes of a node | 06 |
+| `cli/startForwarder.ts`, `cli/runNode.ts` | `start --tee nitro`; signals and exit codes of a node | 06 |
 | `platform/serve.ts` | Feeds listener connections into an HTTP(S) server; drain on close | 05, 06 |
 | `api/server.ts` | fastify routes, error mapping, TLS | 06 |
 | `api/auth.ts` | Bearer tokens → roles | 06 |
@@ -138,7 +140,7 @@ Everything above the seams (CLI, config, API, `Signer`) is the code that will ru
 - The built executable in plaintext mode on Hoodi's config: keys listed, health, metrics, clean exit on `SIGTERM`.
 
 - A kurtosis devnet (2026-11-21): two signers, 256 keys, lodestar v1.51.0 beacon nodes and validator clients. Every duty signed through the signers, finality reached, and the adversarial and failure-injection runs in `docs/pages/remote-signer/testing.md`.
-- `--tee mock` end to end (`test/e2e-mainnet/mockPlatform.test.ts`): the executable as forwarder with the signer as its child; TLS ends in the signer; restart keeps slashing protection; a killed forwarder or signer ends the other.
+- `--tee mock` end to end (`test/e2e-mainnet/mockPlatform.test.ts`): the test executable (`test/utils/mock/cli.ts`) as forwarder with the signer as its child; TLS ends in the signer; restart keeps slashing protection; a killed forwarder or signer ends the other.
 - Forwarder and forwarded platform over real `AF_VSOCK` (loopback, Linux 6.10 in Docker): launch config, inbound, outbound proxy, 8 MiB through one stream.
 - Hardening end-to-end tests: hostile clients, damaged store, crashes under load, one signer per directory.
 - Load: 8,000 keys in one process (`specs/performance-optimization.md`).

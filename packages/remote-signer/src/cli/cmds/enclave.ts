@@ -15,25 +15,19 @@ import {
 import {createLogger} from "../../logger.js";
 import {SignerNode} from "../../node/signerNode.js";
 import {ForwardedPlatform} from "../../platform/forwarded.js";
-import {createMockPlatform} from "../../platform/mock.js";
-import {createNitroPlatform, loadNativeNitro} from "../../platform/nitro.js";
 import {runNode} from "../runNode.js";
+import {TEES, Tee, findTee} from "../tee.js";
 
 export type EnclaveArgs = {
   tee: string;
-  "mock.dir"?: string;
 };
 
 const enclaveOptions: CliCommandOptions<EnclaveArgs> = {
   tee: {
     description: "Platform this process runs on",
     type: "string",
-    choices: ["nitro", "mock"],
+    choices: TEES.map((tee) => tee.name),
     default: "nitro",
-  },
-  "mock.dir": {
-    description: "--tee mock: directory of the forwarder's unix sockets",
-    type: "string",
   },
 };
 
@@ -42,18 +36,22 @@ const LAUNCH_CONFIG_TIMEOUT_MS = 30_000;
 const LOG_FLUSH_TIMEOUT_MS = 2_000;
 
 /**
- * Entry point of a signer started by a forwarder (05): the command of the enclave image, and
- * the child process of `--tee mock`. It takes no settings from its command line or environment
- * on Nitro: both are part of the measured image. Everything per deployment arrives as the
- * launch config (untrusted) or inside a bundle (authenticated).
+ * Entry point of a signer started by a forwarder (05): the command of the enclave image. It
+ * takes no settings from its command line or environment: both are part of the measured image.
+ * Everything per deployment arrives as the launch config (untrusted) or inside a bundle
+ * (authenticated).
+ *
+ * `tees`: the platforms `--tee` accepts. A test adds its own.
  */
-export const enclave: CliCommand<EnclaveArgs, Record<never, never>, SignerNode> = {
+export const createEnclaveCommand = (
+  tees: readonly Tee[] = TEES
+): CliCommand<EnclaveArgs, Record<never, never>, SignerNode> => ({
   command: "enclave",
   // Hidden: `registerCommandToYargs` passes this on, and yargs hides a command described as false
   describe: false as unknown as string,
-  options: enclaveOptions,
+  options: {...enclaveOptions, tee: {...enclaveOptions.tee, choices: tees.map((tee) => tee.name)}},
   handler: async (args) => {
-    const platform = await createForwardedPlatform(args);
+    const platform = await findTee(tees, args.tee).createPlatform();
     const log = await connectLog(platform);
     const restoreOutput = redirectOutput(log);
     let node: SignerNode | undefined;
@@ -102,12 +100,13 @@ export const enclave: CliCommand<EnclaveArgs, Record<never, never>, SignerNode> 
       const signerConfig = await loadBundles({
         uris: launch.bundleUris,
         tee: args.tee,
+        hostTrusted: platform.hostTrusted,
         // No disk of the signer's own: a local bundle is one the forwarder sent along
         secretSource: (uri) => (files.has(uri) ? files : selectRemoteSource(uri)),
       });
-      // The bundles are open: nothing later needs the passphrase (mock only)
+      // The bundles are open: nothing later needs a passphrase, where one was allowed
       delete process.env[PASSPHRASE_ENV];
-      if (signerConfig.store.type === "memory" && args.tee !== "mock") {
+      if (signerConfig.store.type === "memory" && !platform.hostTrusted) {
         throw new Error("Store type memory loses slashing protection at every restart. Tests only");
       }
 
@@ -134,7 +133,9 @@ export const enclave: CliCommand<EnclaveArgs, Record<never, never>, SignerNode> 
       throw e;
     }
   },
-};
+});
+
+export const enclave = createEnclaveCommand();
 
 /** The first connection to the forwarder. Its failure is the one error with nowhere to be logged but the console. */
 async function connectLog(platform: ForwardedPlatform): Promise<Duplex> {
@@ -176,15 +177,6 @@ async function readLaunchConfig(platform: ForwardedPlatform, tee: string): Promi
   // The platform is what this process was built or started as, never what the forwarder says
   if (launch.tee !== tee) throw new Error(`Launch config is for --tee ${launch.tee}, this is ${tee}`);
   return launch;
-}
-
-async function createForwardedPlatform(args: EnclaveArgs): Promise<ForwardedPlatform> {
-  if (args.tee === "mock") {
-    if (args["mock.dir"] === undefined) throw new Error("--tee mock requires --mock.dir");
-    return createMockPlatform(args["mock.dir"]);
-  }
-  if (args["mock.dir"] !== undefined) throw new Error("--mock.dir requires --tee mock");
-  return createNitroPlatform(await loadNativeNitro());
 }
 
 function selectRemoteSource(uri: string): ReturnType<typeof selectSecretSource> {

@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import {Duplex, PassThrough} from "node:stream";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {UnixChannel} from "../../../src/forwarder/channel.js";
 import {Forwarder} from "../../../src/forwarder/forwarder.js";
 import {CONFIG_PORT, LOG_PORT, PROXY_PORT, encodeFrame, readFrame, readLine} from "../../../src/forwarder/protocol.js";
 import {
@@ -14,6 +13,7 @@ import {
   startUdpEchoServer,
   testEnclaveLaunchConfig,
 } from "../../utils/forwarder.js";
+import {UnixChannel} from "../../utils/mock/unixChannel.js";
 
 const API_PORT = 9000;
 
