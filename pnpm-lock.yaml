@@ -115,6 +115,10 @@ importers:
       '@types/yargs':
         specifier: ^17.0.35
         version: 17.0.35
+    optionalDependencies:
+      '@lodestar/native-nitro':
+        specifier: workspace:^
+        version: link:../../bindings
 
   packages/signer:
     dependencies:

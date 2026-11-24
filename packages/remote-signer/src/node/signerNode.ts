@@ -40,9 +40,10 @@ export interface SignerNodeOptions {
   onFatal?: (reason: string) => void;
 }
 
+/** Platforms behind a forwarder are created by the `enclave` entry point and passed in */
 export function createPlatform(tee: string): TeePlatform {
   if (tee === "none") return new NonePlatform();
-  throw new Error(`--tee ${tee} is not available yet`);
+  throw new Error(`--tee ${tee} runs behind a forwarder: start it with the enclave entry point`);
 }
 
 /**
@@ -94,7 +95,7 @@ export class SignerNode {
       history: launch.history.enabled,
     });
 
-    const stores = createStores(config.store, launch.tee);
+    const stores = createStores(config.store, platform);
     // Set once the node exists: a takeover can only be acted on by a running node
     let onStoreLost: (reason: string) => void = () => {};
     // One signer per store: refuses to start while another live signer holds it
@@ -107,8 +108,8 @@ export class SignerNode {
       await initSlashingStore(stores.slashing, network.genesisValidatorsRoot);
       slashingStore = instrumentSlashingStore(stores.slashing, metrics);
 
-      // 08: the host is trusted without a TEE. Any TEE needs a QuorumClock, which is not built yet.
-      if (launch.tee !== "none") throw new Error(`No clock is available for --tee ${launch.tee}`);
+      // 08: a trusted host's clock is trusted. A TEE needs a QuorumClock, which is not built yet.
+      if (!platform.hostTrusted) throw new Error(`No clock is available for --tee ${platform.name}`);
       const clock = new SystemClock();
 
       signer = await Signer.init({

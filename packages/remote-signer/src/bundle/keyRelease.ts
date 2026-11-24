@@ -121,7 +121,8 @@ function assertPassphraseHeader(header: KeyReleaseHeader): {salt: Uint8Array; lo
  * Pick the release for a bundle header type on a platform (04, "Key release" table).
  * Any combination not listed there refuses to start.
  */
-export function selectKeyRelease(headerType: string, tee: string): KeyRelease {
-  if (headerType === "passphrase" && (tee === "none" || tee === "mock")) return new PassphraseKeyRelease();
+export function selectKeyRelease(headerType: string, tee: string, hostTrusted: boolean): KeyRelease {
+  // The passphrase comes from the environment, which in a TEE is the launcher's to set
+  if (headerType === "passphrase" && hostTrusted) return new PassphraseKeyRelease();
   throw new Error(`Bundle key release ${headerType} is not available with --tee ${tee}`);
 }

@@ -98,6 +98,7 @@ describe("bundle", () => {
       return loadBundles({
         uris: Object.keys(files),
         tee,
+        hostTrusted: tee === "none",
         secretSource: () => ({fetch: async (uri) => files[uri]}),
         keyRelease: () => release,
       });
@@ -133,10 +134,15 @@ describe("bundle", () => {
       );
     });
 
-    it("refuses a key release that the platform does not allow", async () => {
+    it("refuses a passphrase where the host is not trusted", async () => {
       const files = {a: await makeBundle(payload)};
       await expect(
-        loadBundles({uris: ["a"], tee: "nitro", secretSource: () => ({fetch: async () => files.a})})
+        loadBundles({
+          uris: ["a"],
+          tee: "nitro",
+          hostTrusted: false,
+          secretSource: () => ({fetch: async () => files.a}),
+        })
       ).rejects.toThrow("not available with --tee nitro");
     });
   });

@@ -94,7 +94,7 @@ Selected by bundle header `keyRelease.type` + platform:
 
 | Header type | `--tee` | Release used | Mechanism |
 | --- | --- | --- | --- |
-| `passphrase` | `none`, `mock` | `passphrase` | scrypt(passphrase from env) → unwraps data key. Dev, test. |
+| `passphrase` | `none`: any platform whose host is trusted (05 `hostTrusted`) | `passphrase` | scrypt(passphrase from env) → unwraps data key. Dev, test. |
 | `aws-kms` | `none` | `aws-kms` | `kms:Decrypt`, IAM only. No TEE guarantee. |
 | `aws-kms` | `nitro` | `aws-kms-nitro` | `kms:Decrypt` with attestation, below |
 | later | | | GCP Cloud KMS via Confidential Space, Azure Secure Key Release, key broker (05) |

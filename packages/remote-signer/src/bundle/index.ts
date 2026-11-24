@@ -14,7 +14,9 @@ export * from "./types.js";
 export interface LoadBundlesOptions {
   uris: string[];
   tee: string;
-  /** Test seams. Default: by URI scheme, and by header type + `tee` (04). */
+  /** `TeePlatform.hostTrusted` of the platform the bundles are opened on */
+  hostTrusted: boolean;
+  /** Test seams. Default: by URI scheme, and by header type + platform (04). */
   secretSource?: (uri: string) => SecretSource;
   keyRelease?: (headerType: string, tee: string) => KeyRelease;
 }
@@ -26,7 +28,8 @@ export async function loadBundles(opts: LoadBundlesOptions): Promise<SignerConfi
   for (const uri of opts.uris) {
     try {
       const bytes = await (opts.secretSource ?? selectSecretSource)(uri).fetch(uri);
-      payloads.push(await decryptBundle(bytes, (type) => (opts.keyRelease ?? selectKeyRelease)(type, opts.tee)));
+      const keyRelease = opts.keyRelease ?? ((type, tee) => selectKeyRelease(type, tee, opts.hostTrusted));
+      payloads.push(await decryptBundle(bytes, (type) => keyRelease(type, opts.tee)));
     } catch (e) {
       throw new Error(`Bundle ${uri}: ${(e as Error).message}`, {cause: e});
     }
