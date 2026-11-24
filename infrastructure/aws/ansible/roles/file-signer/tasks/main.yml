@@ -80,10 +80,42 @@
   changed_when: false
   failed_when: false
 
-- name: Pull the pinned image when absent
-  ansible.builtin.command:
-    argv: [docker, pull, "{{ signer_image }}"]
+- name: Pull the pinned image using the instance role
   when: existing_image.rc != 0
+  block:
+    - name: Require the repository provisioned for this test
+      ansible.builtin.assert:
+        that: signer_image.split('@')[0] == signer_image_repository
+    - name: Create temporary Docker credentials
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: signer-image-pull-
+      register: docker_credentials
+    - name: Obtain a registry token with the instance role
+      ansible.builtin.command:
+        argv: [aws, ecr, get-login-password, --region, us-east-2]
+      register: registry_token
+      changed_when: false
+      no_log: true
+    - name: Authenticate Docker without putting the token in arguments
+      ansible.builtin.command:
+        argv: [docker, --config, "{{ docker_credentials.path }}", login, --username, AWS, --password-stdin,
+          "{{ signer_image_repository.split('/')[0] }}"]
+        stdin: "{{ registry_token.stdout }}"
+      no_log: true
+    - name: Pull the approved digest
+      ansible.builtin.command:
+        argv: [docker, --config, "{{ docker_credentials.path }}", pull, "{{ signer_image }}"]
+  always:
+    - name: Remove the temporary registry credentials
+      ansible.builtin.file:
+        path: "{{ docker_credentials.path }}"
+        state: absent
+      when: docker_credentials.path is defined
+    - name: Clear the token fact
+      ansible.builtin.set_fact:
+        registry_token: {}
+      no_log: true
 
 - name: Install the bundle contract check
   ansible.builtin.copy:

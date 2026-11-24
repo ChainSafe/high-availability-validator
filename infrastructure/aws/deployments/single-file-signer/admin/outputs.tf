@@ -1,5 +1,6 @@
 output "instance_ids" { value = { for az, host in module.host : az => host.instance_id } }
 output "endpoint" { value = "https://${aws_eip.host["us-east-2a"].public_ip}:9000" }
+output "image_repository_url" { value = aws_ecr_repository.signer.repository_url }
 output "application_config" {
   description = "Non-secret handoff to the separate application branch; never contains key material."
   value = {
@@ -23,6 +24,7 @@ output "ansible_inventory" {
         ansible_aws_ssm_bucket_name     = module.network.transfer_bucket
         ansible_aws_ssm_bucket_sse_mode = "AES256"
         runtime_directory               = abspath("${path.module}/runtime")
+        signer_image_repository         = aws_ecr_repository.signer.repository_url
       }
       children = {
         managed_hosts = {

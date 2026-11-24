@@ -1,12 +1,15 @@
 # Admin: single-file-signer
 
-Run commands from this directory. Use Terraform >=1.9, AWS provider 6.73.x, and the
-[shared Ansible dependencies](../../../ansible/README.md). Use a reviewed standard Amazon-owned
-AL2023 Arm64 AMI in Ohio. Keep each installation's state and runtime files separate.
-Unlike the colocated PostgreSQL recipe, these recipes create no administrator password/secret:
-Terraform can use the infrastructure admin role; account root is not required.
+Run infrastructure commands from this directory with Terraform >=1.9, AWS provider 6.73.x and
+[Ansible dependencies](../../../ansible/README.md). This disposable non-TEE test uses one
+`t4g.micro` Arm64 instance in Ohio, an 8 GiB root disk and a 1 GiB encrypted data disk. CPU credits
+use standard mode, which throttles instead of billing surplus credits. Basic EC2 monitoring is
+sufficient for this sanity check. The host administrator is trusted with keys and slashing history.
 
-Create an ignored `terraform.tfvars` containing only:
+Use `export AWS_PROFILE=lodestar-stage` for this run. Refresh the existing session with
+`aws sso login --profile lodestar-stage`. Supply a reviewed standard Amazon-owned AL2023 Arm64 AMI
+and the full IAM role ARN (including the SSO role path, not the STS assumed-role ARN) in ignored
+`terraform.tfvars`:
 
 ```hcl
 ami_id = "ami-REPLACE_WITH_REVIEWED_ARM64_AMI"
@@ -14,94 +17,98 @@ bootstrap_admin_role_arn = "arn:aws:iam::ACCOUNT_ID:role/InfrastructureAdmin"
 # Optional unique test- prefixed name, maximum 28 characters.
 ```
 
+## Provision and configure
+
+All cloud creations and deletions must be recorded in the committed
+[resource log](../../../RESOURCE-LOG.md). The wrapper appends completions as they occur, including
+partial failures, and records implicit EC2/VPC resources. Review and commit its log after each
+apply or cleanup, before continuing. Never remove old entries. Record manual image publication too.
+
 ```sh
 terraform init
 terraform plan -out=test.tfplan
-terraform apply test.tfplan
+python3 ../../../log-terraform.py test.tfplan
+# Review and commit infrastructure/aws/RESOURCE-LOG.md before continuing.
 terraform output -json ansible_inventory > inventory.json
 terraform output -json application_config > application-config.json
 terraform output -raw endpoint
 ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json bootstrap.yml
 ```
 
-Run bootstrap as the configured admin role or same-account root. It waits for SSM, checks the
-inventory and host operating system, and installs prerequisites. Reruns do not restart services
-or erase data. Terraform does not invoke Ansible. The private SSM transfer bucket permits root
-and that admin role, with one-day expiry and no versioning. Its contents may include sensitive
-transfers even for tasks marked `no_log`.
+Set `TERRAFORM=/absolute/path/to/terraform` if it is not on PATH. Bootstrap uses the configured
+administrator role over SSM, checks the host identity, mounts the exact EBS disk and installs
+Docker. Standard AL2023 ships with [AWS CLI v2](https://docs.aws.amazon.com/linux/al2023/ug/awscli2.html).
+No inbound SSH or metrics port is open. Reruns preserve data and active services. Terraform does
+not invoke Ansible. The private SSM transfer bucket is restricted to the bootstrap administrator
+and account root; temporary transfers expire after one day and can contain sensitive task data.
 
-Bootstrap mounts the encrypted EBS data volume and installs Docker. Next follow
-[Launch the file signer](#launch-the-file-signer) below.
+## Prepare and publish the application
 
-## Launch the file signer
+Build the TypeScript packages at the repository root (`pnpm install --frozen-lockfile`, then
+`pnpm --filter './packages/*' build`). Prepare the fresh test runtime using the committed
+[simulation workflow](../../../../../packages/remote-signer/test/sim/README.md), before creating
+`runtime/application.yml`. It generates an unregistered Hoodi key, encrypted bundle, TLS certificate
+covering the endpoint, and signing token. Never use a funded validator key or put runtime files
+in Terraform or Git. Docker excludes the infrastructure directory from the image context.
 
-Supply a Linux Arm64 image built from the repository's `remote-signer` Docker target, published to
-an operator-controlled registry, and pinned as `registry/repository@sha256:...`. The host must be
-able to pull it (anonymous pull, or a prior admin registry login); this recipe grants no ECR access
-and never publishes an image. Keep the image's `/usr/app` layout and default signer entrypoint.
-
-Prepare `runtime/` locally with mode 0700. Using the existing signer CLI, create a bundle with
-`--store.type file --store.dir /data`, fresh disposable validator keystores, a TLS certificate/key,
-and a signing token supplied with `--api.token.signing`. Use the test network matching those keys,
-for example `--network hoodi`. The certificate SAN must contain the public IP printed by Terraform;
-a self-signed test certificate works when the client explicitly trusts it. Example bundle command,
-using the built CLI from this admin directory:
+Terraform owns a private ECR Docker/OCI image repository. Publish the Linux Arm64 image from the
+same source revision as the simulation tests. Keep its `/usr/app` layout and signer entrypoint:
 
 ```sh
-node ../../../../../packages/remote-signer/bin/remote-signer.js bundle create \
-  --out runtime/bundle.json --network hoodi --store.type file --store.dir /data \
-  --importKeystores /absolute/path/to/fresh-test-keystores \
-  --importKeystoresPassword /absolute/path/to/test-keystore-password.txt \
-  --api.tls.cert runtime/server.crt --api.tls.key runtime/server.key \
-  --api.token.signing runtime/signing-token.txt
+SIGNER_REPOSITORY=$(terraform output -raw image_repository_url)
+SIGNER_SOURCE=$(git rev-parse HEAD)
+aws ecr get-login-password --region us-east-2 | \
+  docker login --username AWS --password-stdin "${SIGNER_REPOSITORY%%/*}"
+docker build --platform linux/arm64 --target remote-signer \
+  --label "org.opencontainers.image.revision=$SIGNER_SOURCE" \
+  --tag "$SIGNER_REPOSITORY:$SIGNER_SOURCE" ../../../../../
+docker push "$SIGNER_REPOSITORY:$SIGNER_SOURCE"
+SIGNER_DIGEST=$(aws ecr describe-images --region us-east-2 \
+  --repository-name "${SIGNER_REPOSITORY#*/}" --image-ids "imageTag=$SIGNER_SOURCE" \
+  --query 'imageDetails[0].imageDigest' --output text)
+printf 'signer_image: "%s@%s"\n' "$SIGNER_REPOSITORY" "$SIGNER_DIGEST" > runtime/application.yml
+# Append the published image digest to RESOURCE-LOG.md and commit the entry.
 ```
 
-Set `REMOTE_SIGNER_PASSPHRASE` privately in the CLI environment before that command. Create
-`runtime/runtime.env` with the same value as one unquoted line:
-`REMOTE_SIGNER_PASSPHRASE=your-random-test-passphrase`. Make both `bundle.json` and `runtime.env`
-0600. Do not put passphrases in shell arguments, Terraform, inventory, or Git. Admin and host root
-can decrypt this non-TEE test's bundle; that is an explicit test-only trust assumption.
-
-Put only the pinned image reference in ignored `runtime/application.yml`:
-
-```yaml
-signer_image: registry.example/repository@sha256:REPLACE_WITH_64_HEX_DIGEST
-```
+If Docker Hub is unreachable, add
+`--build-arg NODE_IMAGE=public.ecr.aws/docker/library/node:24-slim` to use its official-image mirror.
+The explicit `remote-signer` target needs no native Nitro addon or EIF. Terraform does not build
+or publish images. Tags are immutable; application deployment uses the image digest.
 
 ```sh
 ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook \
   -i inventory.json deploy.yml -e @runtime/application.yml
 ```
 
-The playbook checks the deployment marker and exact data volume, rejects changes to previously
-installed image/bundle/passphrase, and validates the decrypted bundle inside a network-disabled
-container. Only the approved file store at `/data`, TLS and a nonempty signing-token configuration
-are accepted. It starts the signer as UID 1000 with a read-only container filesystem, no Linux
-capabilities, metrics disabled, and persistent EBS storage. Reruns do not restart an active signer.
-The local readiness/auth probes require HTTPS 200 on `/upcheck` and 401 for publicKeys without a
-token. External clients must verify their trusted CA and certificate SAN; bearer tokens must never
-be sent over plaintext HTTP. Token-enabled clients are needed for authenticated signing tests.
+Ansible pulls using the instance role, which has pull-only access to this repository. It obtains
+an [ECR token](https://docs.aws.amazon.com/AmazonECR/latest/userguide/docker-pull-ecr-image.html), uses
+a temporary Docker configuration and removes it afterwards. It verifies the encrypted bundle
+inside a container without networking, requires file storage at `/data`, TLS and signing tokens,
+and runs as UID 1000 with a read-only root filesystem and dropped capabilities. Metrics stay off.
+Readiness probes check HTTPS 200 and unauthorized public-key listing. External clients must verify
+the CA and certificate hostname; do not disable TLS verification or send tokens over plaintext.
 
-Do not use `deploy.yml` to update software or rotate runtime material; those operations belong to
-a separate reviewed DevOps path. The file service stops gracefully on SIGTERM through Docker,
-with a 60-second deadline before Docker's forced termination. State is kept on EBS across restarts.
+Run the simulation API, host lifecycle and opt-in performance suites in the linked workflow.
+Deployment reruns reject changes to the approved image, bundle or passphrase; software upgrades
+and credential rotation need a separate procedure. Graceful stop has a 60-second deadline before
+Docker forces termination. Slashing history persists on the separate EBS disk.
 
-## Clean up
+## Clean up promptly
 
-First gracefully stop the application and its supervisor. For the file recipe, shutdown below
-stops its systemd service and unmounts its disk. For Nitro, use the application's stop procedure
-first; this infrastructure playbook refuses active enclaves rather than terminating them forcibly.
+After tests, stop the application and unmount its disk before removing cloud resources:
 
 ```sh
 ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json shutdown.yml
-terraform destroy
+terraform plan -destroy -out=destroy.tfplan
+python3 ../../../log-terraform.py destroy.tfplan
+# Record image removal with its repository, verify cleanup, and commit the log.
 ```
 
-Destroy removes this recipe's test disks/tables, instances, NLB if present, transfer bucket,
-public IPs and network. Keep state until cleanup succeeds. No automatic timer cleans these up;
-run destroy when the test ends. If bootstrap failed before writing its marker, inspect the host
-before removing a potentially mounted disk. After successful destruction remove local runtime
-secrets, saved plans and inventory. Never reuse these validator keys against a fresh empty store.
+Destroy removes the instance, both disks, ECR repository and images, transfer bucket, public IP and
+network. There is no automatic cleanup timer. Retain Terraform state until cleanup succeeds.
+For a failed bootstrap, inspect whether the disk is mounted before teardown. Append deletion
+entries; never delete creation history. Delete local runtime secrets after successful cleanup and
+never reuse the validator key with an empty store.
 
 ## Local checks
 
@@ -109,8 +116,8 @@ secrets, saved plans and inventory. Never reuse these validator keys against a f
 terraform fmt -check
 terraform validate
 terraform test
-ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json bootstrap.yml --syntax-check
+ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json deploy.yml --syntax-check
 ```
 
-Terraform tests use a mock provider and create no AWS resources. Live apply/bootstrap/destroy,
-Nitro attestation, and HA failure tests still require the application artifacts and an AWS run.
+Terraform tests use a mock provider and create no cloud resources. An application-container test
+alone does not validate real SSM, AL2023, EBS mounting or systemd; the host simulation suite does.

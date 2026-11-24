@@ -19,6 +19,12 @@ mock_provider "aws" {
   mock_resource "aws_security_group" { defaults = { id = "sg-12345678" } }
   mock_resource "aws_instance" { defaults = { id = "i-0123456789abcdef0" } }
   mock_resource "aws_ebs_volume" { defaults = { id = "vol-0123456789abcdef0" } }
+  mock_resource "aws_ecr_repository" {
+    defaults = {
+      arn            = "arn:aws:ecr:us-east-2:123456789012:repository/test-file-signer"
+      repository_url = "123456789012.dkr.ecr.us-east-2.amazonaws.com/test-file-signer"
+    }
+  }
   mock_resource "aws_secretsmanager_secret" {
     defaults = { arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:test-signer/postgres/admin-abcdef" }
   }
@@ -33,6 +39,16 @@ variables {
 }
 run "isolated_test_deployment" {
   command = apply
+  assert {
+    condition = (
+      aws_ecr_repository.signer.image_tag_mutability == "IMMUTABLE" &&
+      aws_ecr_repository.signer.force_delete &&
+      output.ansible_inventory.all.vars.signer_image_repository == output.image_repository_url &&
+      jsondecode(aws_iam_role_policy.image_pull["us-east-2a"].policy).Statement[1].Resource == aws_ecr_repository.signer.arn &&
+      jsondecode(aws_iam_role_policy.image_pull["us-east-2a"].policy).Statement[1].Action == ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
+    )
+    error_message = "Own a disposable immutable image repository and grant the instance pull-only access to it."
+  }
   assert {
     condition     = length(output.instance_ids) == 1 && length(output.ansible_inventory.all.children.managed_hosts.children.signers.hosts) == 1
     error_message = "Export exactly the recipe's fixed host count."

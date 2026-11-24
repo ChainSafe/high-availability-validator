@@ -1,7 +1,7 @@
 # single-file-signer
 
 One non-TEE file signer, with an encrypted persistent EBS disk.
-All hosts are On-Demand `m7g.xlarge` (Arm64/Graviton3, four vCPUs), in `us-east-2`.
+This non-TEE test uses On-Demand `t4g.micro` (Arm64/Graviton2, two vCPUs, 1 GiB RAM), in `us-east-2`.
 Each recipe owns its own VPC, public routes, Elastic IPs, SSM transfer bucket and Terraform state.
 Use only disposable test keys/data: destroy removes all storage owned by the recipe.
 
@@ -16,5 +16,6 @@ TLS/bearer authentication must be enforced by the signer, not by the public secu
 Signing, public-key listing and attestation routes are protected when auth is configured;
 `/upcheck` and `/healthcheck` are public health endpoints.
 
-The application launch path is included for an operator-supplied image pinned by digest and an
-encrypted file-backend bundle. No Nitro capability or allocator is enabled on this host.
+The application launch path includes a private ECR image repository and a digest-pinned image
+with an encrypted file-backend bundle. Committed simulation suites exercise the API and host
+lifecycle. No Nitro capability or allocator is enabled on this host.
