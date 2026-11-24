@@ -14,10 +14,8 @@ import {
   PROXY_PORT,
   ProxyRequest,
   STOP_REQUEST,
-  allowKey,
   encodeFrame,
   formatConnectError,
-  isAllowed,
   parseProxyRequest,
   readLine,
 } from "./protocol.js";
@@ -43,12 +41,6 @@ export interface ForwarderOptions {
   /** Address clients connect to. The port maps 1:1 to the signer's port. */
   api: {host: string; port: number};
   metrics: {enabled: boolean; host: string; port: number};
-  /**
-   * Outbound destinations the signer may reach: `host:port` for TCP, `host:port/udp` for UDP; host
-   * `*` is any. `null`: every destination. The signer decides where it connects; a list here is
-   * the operator's own restriction (05).
-   */
-  allow: ReadonlySet<string> | null;
   logger: Logger;
   /** Aborting it during `start` ends the launch: the signer is stopped and `start` rejects */
   signal?: AbortSignal;
@@ -122,7 +114,7 @@ export class Forwarder {
       servers.push(proxy);
       proxy.onConnection = (connection) => {
         track(connection);
-        void proxyOutbound(connection, opts.allow, track, logger);
+        void proxyOutbound(connection, track);
       };
 
       opts.signal?.throwIfAborted();
@@ -272,22 +264,11 @@ async function listenInbound(
  * One request line, then that destination's bytes: a TCP connection's stream for `CONNECT`,
  * framed datagrams for `UDP`
  */
-async function proxyOutbound(
-  signer: Duplex,
-  allow: ReadonlySet<string> | null,
-  track: (stream: Duplex) => void,
-  logger: Logger
-): Promise<void> {
+async function proxyOutbound(signer: Duplex, track: (stream: Duplex) => void): Promise<void> {
   let request: ProxyRequest;
   let remote: net.Socket | DatagramSocket;
   try {
     request = parseProxyRequest(await readLine(signer, CONNECT_LINE_TIMEOUT_MS));
-    // The operator's restriction, when there is one: the signer does not rely on it (05)
-    if (allow !== null && !isAllowed(allow, request)) {
-      logger.warn("Refused an outbound destination that is not on the allowlist", {destination: allowKey(request)});
-      signer.end(formatConnectError("destination is not allowed"));
-      return;
-    }
     remote =
       request.kind === "tcp"
         ? await connectTcp(request.host, request.port)

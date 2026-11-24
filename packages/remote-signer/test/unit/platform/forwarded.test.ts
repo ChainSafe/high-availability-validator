@@ -33,27 +33,25 @@ describe("ForwardedPlatform (mock)", () => {
 
   it("dials through the forwarder", async () => {
     const echo = await startEchoServer();
-    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000), {
-      allow: new Set([`127.0.0.1:${echo.port}`]),
-    });
+    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000));
     const stream = await platform.dial("127.0.0.1", echo.port);
     expect(await roundTrip(stream, "hello")).toBe("hello");
     stream.destroy();
     await echo.close();
   });
 
-  it("rejects a dial the forwarder refuses", async () => {
+  it("rejects a dial the forwarder cannot complete", async () => {
+    const echo = await startEchoServer();
+    await echo.close();
     forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000));
-    await expect(platform.dial("example.com", 443)).rejects.toThrow(
-      "Forwarder refused example.com:443: ERR destination is not allowed"
+    await expect(platform.dial("127.0.0.1", echo.port)).rejects.toThrow(
+      `Forwarder refused 127.0.0.1:${echo.port}: ERR connect ECONNREFUSED`
     );
   });
 
   it("exchanges datagrams through the forwarder", async () => {
     const echo = await startUdpEchoServer();
-    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000), {
-      allow: new Set([`127.0.0.1:${echo.port}/udp`]),
-    });
+    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000));
     const socket = await platform.dialDatagram("127.0.0.1", echo.port);
     expect(await datagramRoundTrip(socket, "one")).toBe("one");
     // Boundaries survive the stream: two datagrams stay two
@@ -72,21 +70,17 @@ describe("ForwardedPlatform (mock)", () => {
     await echo.close();
   });
 
-  it("rejects a datagram association the forwarder refuses", async () => {
-    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000), {
-      // Allowed for TCP only
-      allow: new Set(["127.0.0.1:123"]),
-    });
-    await expect(platform.dialDatagram("127.0.0.1", 123)).rejects.toThrow(
-      "Forwarder refused 127.0.0.1:123: ERR destination is not allowed"
+  it("rejects a datagram association the forwarder cannot open", async () => {
+    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000));
+    // RFC 6761: names under .invalid never resolve
+    await expect(platform.dialDatagram("no-such-host.invalid", 123)).rejects.toThrow(
+      "Forwarder refused no-such-host.invalid:123: ERR getaddrinfo ENOTFOUND"
     );
   });
 
   it("tells the caller when the forwarder ends a datagram association", async () => {
     const echo = await startUdpEchoServer();
-    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000), {
-      allow: new Set([`127.0.0.1:${echo.port}/udp`]),
-    });
+    forwarder = await startTestForwarder(dir, new FakeSigner(dir, 9000));
     const socket = await platform.dialDatagram("127.0.0.1", echo.port);
     const closed = new Promise<void>((resolve) => {
       socket.onClose = () => resolve();

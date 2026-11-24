@@ -111,20 +111,6 @@ export function parseProxyRequest(line: string): ProxyRequest {
   return request;
 }
 
-/** How a destination is written in `--forward.allow`: `host:port` for TCP, `host:port/udp` for UDP */
-export function allowKey(request: ProxyRequest): string {
-  const destination = `${request.host}:${request.port}`;
-  return request.kind === "udp" ? `${destination}/udp` : destination;
-}
-
-/**
- * `*:port` and `*:port/udp` allow every host on that port: some NTS operators name a different
- * NTP server address at each key exchange (08).
- */
-export function isAllowed(allow: ReadonlySet<string>, request: ProxyRequest): boolean {
-  return allow.has(allowKey(request)) || allow.has(allowKey({...request, host: "*"}));
-}
-
 function assertTarget(target: ConnectTarget): void {
   if (!HOST.test(target.host)) throw new Error("Invalid proxy request host");
   if (!Number.isInteger(target.port) || target.port < 1 || target.port > 65535) {

@@ -207,11 +207,9 @@ describe("Forwarder", () => {
   });
 
   describe("outbound proxy", () => {
-    it("connects to an allowed destination and copies bytes both ways", async () => {
+    it("connects to the destination and copies bytes both ways", async () => {
       const echo = await startEchoServer();
-      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT), {
-        allow: new Set([`127.0.0.1:${echo.port}`]),
-      });
+      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT));
       const stream = await signerSide.connect(PROXY_PORT);
       stream.write(`CONNECT 127.0.0.1 ${echo.port}\n`);
       expect(await readLine(stream, 1000)).toBe("OK");
@@ -220,31 +218,9 @@ describe("Forwarder", () => {
       await echo.close();
     });
 
-    it("refuses a destination that is not on the allowlist without connecting to it", async () => {
-      const echo = await startEchoServer();
-      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT), {
-        allow: new Set(["127.0.0.1:1"]),
-      });
-      const stream = await signerSide.connect(PROXY_PORT);
-      stream.write(`CONNECT 127.0.0.1 ${echo.port}\n`);
-      expect(await readLine(stream, 1000)).toBe("ERR destination is not allowed");
-      await echo.close();
-    });
-
-    it("connects to any destination when there is no allowlist", async () => {
-      const echo = await startEchoServer();
-      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT), {allow: null});
-      const stream = await signerSide.connect(PROXY_PORT);
-      stream.write(`CONNECT 127.0.0.1 ${echo.port}\n`);
-      expect(await readLine(stream, 1000)).toBe("OK");
-      expect(await roundTrip(stream, "any destination")).toBe("any destination");
-      stream.destroy();
-      await echo.close();
-    });
-
     it("ends a UDP association whose signer had already ended its side", async () => {
       const echo = await startUdpEchoServer();
-      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT), {allow: null});
+      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT));
       const stream = await signerSide.connect(PROXY_PORT);
       let closed = false;
       stream.on("close", () => {
@@ -261,7 +237,7 @@ describe("Forwarder", () => {
 
     it("still answers a TCP request whose signer had already ended its side", async () => {
       const echo = await startEchoServer();
-      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT), {allow: null});
+      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT));
       const stream = await signerSide.connect(PROXY_PORT);
       const chunks: Buffer[] = [];
       stream.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -275,9 +251,7 @@ describe("Forwarder", () => {
     it("reports a destination that refuses the connection", async () => {
       const echo = await startEchoServer();
       await echo.close();
-      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT), {
-        allow: new Set([`127.0.0.1:${echo.port}`]),
-      });
+      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT));
       const stream = await signerSide.connect(PROXY_PORT);
       stream.write(`CONNECT 127.0.0.1 ${echo.port}\n`);
       expect(await readLine(stream, 1000)).toMatch(/^ERR .*ECONNREFUSED/);
@@ -295,9 +269,7 @@ describe("Forwarder", () => {
 
     it("does not parse what follows the CONNECT line", async () => {
       const echo = await startEchoServer();
-      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT), {
-        allow: new Set([`127.0.0.1:${echo.port}`]),
-      });
+      forwarder = await startTestForwarder(dir, new FakeSigner(dir, API_PORT));
       const stream = await signerSide.connect(PROXY_PORT);
       // A frame header and a second CONNECT line are just bytes of the tunnel
       const payload = Buffer.concat([encodeFrame({a: 1}), Buffer.from("CONNECT evil 1\n")]);

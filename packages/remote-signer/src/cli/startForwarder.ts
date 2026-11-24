@@ -24,14 +24,11 @@ export interface ForwarderArgs {
   "nitro.cid": number;
   "nitro.memory": number;
   "nitro.cpus": number;
-  "forward.allow"?: string[];
   probe?: boolean;
 }
 
 /** The executable, to start `remote-signer enclave` as a child process (`--tee mock`) */
 const BIN = path.resolve(import.meta.dirname, "../../bin/remote-signer.js");
-/** `host:port` (TCP) or `host:port/udp`. Host `*`: every host on that port. */
-const ALLOWED_DESTINATION = /^(\*|[A-Za-z0-9._:-]{1,253}):[1-9][0-9]{0,4}(\/udp)?$/;
 
 /**
  * `start --tee mock | nitro` (05, 06): this process is the forwarder; the signer runs in the
@@ -44,18 +41,6 @@ export async function startForwarder(args: ForwarderArgs, logger: Logger, signal
   if (args.probe !== true && bundles.length === 0) throw new Error(`--tee ${args.tee} requires --bundle`);
   // Ports map 1:1 onto the signer's side of the channel, where both listeners share one namespace
   if (args.metrics && args["metrics.port"] === args.port) throw new Error("--port and --metrics.port must differ");
-  // Without the flag the signer reaches what it asks for: its destinations are part of the
-  // attested image and the bundle, and this process is the side that is not trusted (05)
-  const destinations = args["forward.allow"];
-  const allow = destinations === undefined ? null : new Set<string>();
-  for (const destination of destinations ?? []) {
-    // The pattern admits five digits: the port itself is checked too
-    const port = Number(/:([0-9]+)(\/udp)?$/.exec(destination)?.[1]);
-    if (!ALLOWED_DESTINATION.test(destination) || port > 65535)
-      throw new Error(`--forward.allow must be host:port or host:port/udp, port 1 to 65535: ${destination}`);
-    allow?.add(destination);
-  }
-  if (allow !== null) logger.info("Outbound destinations are restricted", {allow: [...allow].join(" ")});
 
   // The signer has no disk: local bundles travel in the launch config. They are ciphertext.
   const files: EnclaveLaunchConfig["files"] = [];
@@ -107,7 +92,6 @@ export async function startForwarder(args: ForwarderArgs, logger: Logger, signal
       launch,
       api: {host: args.host, port: args.port},
       metrics: {enabled: args.metrics, host: args["metrics.address"], port: args["metrics.port"]},
-      allow,
       logger,
       signal,
     });

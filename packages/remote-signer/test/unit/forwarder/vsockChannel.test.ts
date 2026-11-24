@@ -86,7 +86,6 @@ describe.runIf(native !== null)("VsockChannel over vsock loopback", () => {
       launch,
       api: {host: "127.0.0.1", port: 0},
       metrics: {enabled: false, host: "127.0.0.1", port: 0},
-      allow: new Set([`127.0.0.1:${echo.port}`]),
       logger: testLogger,
       onSignerLog: () => {},
     });
@@ -104,7 +103,8 @@ describe.runIf(native !== null)("VsockChannel over vsock loopback", () => {
     const stream = await platform.dial("127.0.0.1", echo.port);
     expect(await roundTrip(stream, "outbound")).toBe("outbound");
     stream.destroy();
-    await expect(platform.dial("127.0.0.1", 1)).rejects.toThrow("destination is not allowed");
+    // Nothing listens there: the forwarder passes the refusal on
+    await expect(platform.dial("127.0.0.1", 1)).rejects.toThrow("ECONNREFUSED");
 
     await echo.close();
   });
@@ -118,7 +118,6 @@ describe.runIf(native !== null)("VsockChannel over vsock loopback", () => {
       launch: testEnclaveLaunchConfig({tee: "nitro", api: {port: API_PORT}}),
       api: {host: "127.0.0.1", port: 0},
       metrics: {enabled: false, host: "127.0.0.1", port: 0},
-      allow: new Set([`127.0.0.1:${udp.port}/udp`]),
       logger: testLogger,
       onSignerLog: (chunk) => logged.push(chunk.toString()),
     });
@@ -134,8 +133,6 @@ describe.runIf(native !== null)("VsockChannel over vsock loopback", () => {
     socket.send(large);
     expect((await reply).equals(large)).toBe(true);
     socket.close();
-    // Allowed for UDP only
-    await expect(platform.dial("127.0.0.1", udp.port)).rejects.toThrow("destination is not allowed");
 
     const log = await signerSide.connect(LOG_PORT);
     const stopRequest = new Promise<string>((resolve) => log.once("data", (data: Buffer) => resolve(data.toString())));
@@ -158,7 +155,6 @@ describe.runIf(native !== null)("VsockChannel over vsock loopback", () => {
       launch: testEnclaveLaunchConfig({tee: "nitro", api: {port: API_PORT}}),
       api: {host: "127.0.0.1", port: 0},
       metrics: {enabled: false, host: "127.0.0.1", port: 0},
-      allow: new Set([`127.0.0.1:${echo.port}`]),
       logger: testLogger,
       onSignerLog: () => {},
     });

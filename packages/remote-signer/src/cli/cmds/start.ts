@@ -26,7 +26,6 @@ export type StartArgs = PayloadArgs & {
   "nitro.cid": number;
   "nitro.memory": number;
   "nitro.cpus": number;
-  "forward.allow"?: string[];
   probe?: boolean;
 };
 
@@ -75,13 +74,6 @@ const startOptions: CliCommandOptions<StartArgs> = {
     group: "forwarder",
   },
   "nitro.cpus": {description: "--tee nitro: enclave vCPUs", type: "number", default: 2, group: "forwarder"},
-  "forward.allow": {
-    description:
-      "--tee mock | nitro: restrict the signer to these destinations, host:port (TCP) or host:port/udp, repeatable. Host *: any. Default: no restriction",
-    type: "array",
-    string: true,
-    group: "forwarder",
-  },
   probe: {
     description: "--tee mock | nitro: the image is the hardware probe, not a signer. Diagnostics only",
     type: "boolean",
@@ -109,7 +101,7 @@ export const start: CliCommand<StartArgs, Record<never, never>, SignerNode | For
     if (args.tee !== "none") return runForwarder(args, logger);
 
     // Flags of the forwarder: without one there is nothing they could apply to
-    const forwarderArgs = (["probe", "nitro.eif", "forward.allow"] as const).filter((name) => args[name] !== undefined);
+    const forwarderArgs = (["probe", "nitro.eif"] as const).filter((name) => args[name] !== undefined);
     if (forwarderArgs.length > 0) {
       throw new Error(`${forwarderArgs.map((n) => `--${n}`).join(", ")} requires --tee mock or --tee nitro`);
     }

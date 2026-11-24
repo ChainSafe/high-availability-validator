@@ -96,7 +96,6 @@ export function startTestForwarder(
     launch: testEnclaveLaunchConfig(),
     api: {host: "127.0.0.1", port: 0},
     metrics: {enabled: false, host: "127.0.0.1", port: 0},
-    allow: new Set(),
     logger: testLogger,
     onSignerLog: () => {},
     ...overrides,

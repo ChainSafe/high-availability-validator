@@ -232,22 +232,13 @@ describe("remote-signer executable, --tee mock", () => {
     expect(eif.output).toContain("--nitro.eif requires --tee nitro");
   });
 
-  it("refuses the forwarder's flags without a forwarder, and a port that cannot exist", async () => {
+  it("refuses the forwarder's flags without a forwarder", async () => {
     // Without --tee these would be ignored, and `--probe` would start a signer
-    for (const flags of [["--probe"], ["--nitro.eif", "signer.eif"], ["--forward.allow", "example.com:443"]]) {
+    for (const flags of [["--probe"], ["--nitro.eif", "signer.eif"]]) {
       const result = await runCli(["start", "--bundle", bundle, ...flags], ENV);
       expect(result.code, result.output).toBe(1);
       expect(result.output).toContain(`${flags[0]} requires --tee mock or --tee nitro`);
     }
-
-    const port = await runCli(
-      ["start", "--tee", "mock", "--bundle", bundle, "--forward.allow", "example.com:80000"],
-      ENV
-    );
-    expect(port.code).toBe(1);
-    expect(port.output).toContain(
-      "--forward.allow must be host:port or host:port/udp, port 1 to 65535: example.com:80000"
-    );
   });
 
   it("does not list the enclave entry points in the help", async () => {
@@ -286,21 +277,12 @@ describe("remote-signer executable, --tee mock", () => {
       expect(result.code, result.output).toBe(0);
     });
 
-    it("reaches any destination without --forward.allow", async () => {
-      const tcp = net.createServer((socket) => socket.end());
-      await new Promise<void>((resolve) => tcp.listen(0, "127.0.0.1", resolve));
-      const tcpPort = (tcp.address() as net.AddressInfo).port;
-      signer = await startProbe();
-      expect((await get(`/tcp?host=127.0.0.1&port=${tcpPort}&tls=0`)).body).toMatchObject({ok: true});
-      await new Promise((resolve) => tcp.close(resolve));
-    });
-
-    it("reaches only what --forward.allow lists, over TCP and UDP", async () => {
+    it("reaches what it asks for through the forwarder, over TCP and UDP", async () => {
       const tcp = net.createServer((socket) => socket.end());
       await new Promise<void>((resolve) => tcp.listen(0, "127.0.0.1", resolve));
       const tcpPort = (tcp.address() as net.AddressInfo).port;
       const ntp = await startFakeNtpServer();
-      signer = await startProbe(["--forward.allow", `127.0.0.1:${tcpPort}`, `127.0.0.1:${ntp.port}/udp`]);
+      signer = await startProbe();
 
       expect((await get(`/tcp?host=127.0.0.1&port=${tcpPort}&tls=0`)).body).toMatchObject({ok: true});
       const time = (await get(`/udp?host=127.0.0.1&port=${ntp.port}`)).body;
@@ -313,15 +295,10 @@ describe("remote-signer executable, --tee mock", () => {
       });
       expect(Math.abs(time.serverMinusEnclaveMs as number)).toBeLessThan(2000);
 
-      // The same destinations with the other protocol are not on the list
-      expect((await get(`/tcp?host=127.0.0.1&port=${ntp.port}&tls=0`)).body).toMatchObject({
-        ok: false,
-        stage: "dial",
-        error: expect.stringContaining("destination is not allowed"),
-      });
-      expect((await get(`/udp?host=127.0.0.1&port=${tcpPort}`)).body).toMatchObject({ok: false, stage: "dial"});
       await ntp.close();
       await new Promise((resolve) => tcp.close(resolve));
+      // Nothing listens there any more: the forwarder's refusal reaches the probe
+      expect((await get(`/tcp?host=127.0.0.1&port=${tcpPort}&tls=0`)).body).toMatchObject({ok: false, stage: "dial"});
     });
 
     it("takes no bundle", async () => {
