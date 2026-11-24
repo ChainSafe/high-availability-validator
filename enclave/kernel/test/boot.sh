@@ -29,7 +29,8 @@ case "$arch" in
     triple=x86_64-linux-gnu
     image=bzImage
     console=""
-    set -- qemu-system-x86_64 -M microvm -cpu max -serial stdio
+    # TCG has no kvmclock. Keep legacy timers explicit for TSC calibration.
+    set -- qemu-system-x86_64 -M microvm,pit=on,pic=on,rtc=on -cpu max -serial stdio
     ;;
   arm64)
     triple=aarch64-linux-gnu

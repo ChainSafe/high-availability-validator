@@ -2,7 +2,7 @@
 # Upstream inputs are pinned; local changes are versioned here. Usage: README.md.
 
 # debian:trixie-slim
-ARG DEBIAN_IMAGE=debian@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+ARG DEBIAN_IMAGE=debian@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 ARG NODE26_IMAGE=node:26.13.1-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1
 ARG NODE24_IMAGE=node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
 
@@ -11,7 +11,7 @@ FROM --platform=$BUILDPLATFORM ${DEBIAN_IMAGE} AS toolchain
 # Every package comes from one dated archive snapshot, so a later build installs the same compiler.
 # The security archive too: the base image already has packages from it, and their -dev
 # packages must match them exactly.
-ARG DEBIAN_SNAPSHOT=20261120T000000Z
+ARG DEBIAN_SNAPSHOT=20261124T000000Z
 RUN rm -f /etc/apt/sources.list.d/* && \
   printf '%s\n' \
     "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT} trixie main" \
@@ -20,7 +20,7 @@ RUN rm -f /etc/apt/sources.list.d/* && \
     > /etc/apt/sources.list && \
   apt-get update && \
   apt-get install -y --no-install-recommends \
-    bc bison flex make patch perl xz-utils \
+    bc bison flex make patch perl sqv xz-utils \
     gcc libc6-dev libelf-dev libssl-dev \
     gcc-x86-64-linux-gnu gcc-aarch64-linux-gnu && \
   rm -rf /var/lib/apt/lists/*
@@ -57,12 +57,9 @@ RUN /build/build.sh "${TARGETARCH}"
 
 # Test utilities run on the build platform; QEMU emulates the target CPU.
 FROM toolchain AS boot-tools
-ARG TARGETARCH
 RUN apt-get update && \
   apt-get install -y --no-install-recommends \
-    cpio qemu-system-x86 qemu-system-arm libc6-dev-amd64-cross libc6-dev-arm64-cross && \
-  rm -rf /var/lib/apt/lists/*
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && \
+    cpio openssl qemu-system-x86 qemu-system-arm libc6-dev-amd64-cross libc6-dev-arm64-cross && \
   rm -rf /var/lib/apt/lists/*
 
 # Optional: `--target boot-test` boots the result under QEMU. Not the Nitro hypervisor.
