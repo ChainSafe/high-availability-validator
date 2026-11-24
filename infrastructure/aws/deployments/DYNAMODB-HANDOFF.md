@@ -67,3 +67,25 @@ Storage encryption must authenticate records and fail closed for malformed, stal
 state. Do not claim that encryption alone prevents rollback by an operator with database access.
 That threat and the complete two-person update model need alignment before production. These
 recipes deliberately defer backup/restore and production private networking.
+
+## Application integration findings, 2026-11-24
+
+Read-only review of `feat/dynamodb-store` at `b19c03e` found the following differences. These
+changes are not yet part of the rebased infrastructure branch's application build:
+
+- The bundle uses `region`, `slashingTable`, `historyTable` and explicit `credentials` inside
+  `store`. Translate Terraform's non-secret `slashing_table`/`history_table` outputs when preparing
+  the bundle; never put its credential values into Terraform output or state.
+- Startup calls `DescribeTable` for both tables. The existing infrastructure grants omit this
+  action. Align the store principal's policy with `remote-signer dynamodb policy-json` when the
+  application changes are integrated. This does not justify granting database access to the parent.
+- The signer refuses an empty/unprepared slashing table. Use `remote-signer dynamodb meta-json`
+  to prepare the network-binding item once, with its conditional write. Do not make signer startup
+  or a routine Ansible rerun recreate missing metadata; that could hide lost signing history.
+- Both tables must be regional, distinct and use string `pk`/`sk` keys. The existing Terraform
+  schema matches this. Deletion protection is recommended by the application; these disposable
+  recipes still need an explicit, documented cleanup path.
+
+The separate KMS branch and an approved Arm64 EIF/parent artifact still need integration and real
+Nitro validation. The passing file-signer run does not validate attested key release, DynamoDB
+permissions/conditional writes, NLB routing, concurrent replicas or region/host failure behavior.
