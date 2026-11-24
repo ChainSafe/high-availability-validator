@@ -232,7 +232,8 @@ describe("dynamodb store", () => {
     it("opens every connection with platform.dial and signs with the bundle's key, whatever the environment says", async () => {
       await prepare();
       // What the AWS SDK would read if the store left anything to its defaults
-      const hostile = `${fs.mkdtempSync("/tmp/remote-signer-aws-")}/config`;
+      const hostileDir = fs.mkdtempSync("/tmp/remote-signer-aws-");
+      const hostile = `${hostileDir}/config`;
       fs.writeFileSync(
         hostile,
         "[default]\nregion = us-west-2\nendpoint_url = http://127.0.0.1:1\n" +
@@ -273,7 +274,7 @@ describe("dynamodb store", () => {
       expect(front.requests.length).toBeGreaterThan(6);
       expect(new Set(front.requests.map((r) => r.accessKeyId))).toEqual(new Set([TEST_CREDENTIALS.accessKeyId]));
       expect(front.requests.filter((r) => r.status !== 200).map((r) => r.operation)).toEqual(["PutItem"]);
-      fs.rmSync(hostile, {force: true});
+      fs.rmSync(hostileDir, {recursive: true, force: true});
     });
 
     it("without an endpoint in the bundle, dials the Region's public name and requires its certificate", async () => {
