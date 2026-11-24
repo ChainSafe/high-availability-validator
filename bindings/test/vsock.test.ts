@@ -30,6 +30,21 @@ describe("vsock", () => {
     await expect(vsock.connect(-1, 1)).rejects.toThrow();
   });
 
+  it.runIf(loopback)("has freed the port when close resolves", async () => {
+    // The listening socket is closed by the accept thread, not by `close` itself
+    for (let i = 0; i < 300; i++) {
+      const server = vsock.listen(PORT + 2, vsock.CID_LOCAL);
+      if (i % 3 === 0) {
+        // With a connection accepted and still open
+        const accepted = new Promise<net.Socket>((resolve) => server.once("connection", resolve));
+        const client = await vsock.connect(vsock.CID_LOCAL, PORT + 2);
+        (await accepted).destroy();
+        client.destroy();
+      }
+      await server.close();
+    }
+  });
+
   it.runIf(loopback)("connects and listens over the loopback transport", async () => {
     const server = vsock.listen(PORT, vsock.CID_LOCAL);
     try {
