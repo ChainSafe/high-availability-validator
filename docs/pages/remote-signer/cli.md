@@ -54,16 +54,31 @@ Exit codes: `0` after a clean stop on `SIGINT` / `SIGTERM`; `1` on any start or 
 
 ## `bundle create`
 
-| Flag                   | Default      | Meaning                                                                                           |
-| ---------------------- | ------------ | ------------------------------------------------------------------------------------------------- |
-| `--out`                | required     | File to write                                                                                     |
-| `--force`              | `false`      | Overwrite `--out`                                                                                 |
-| `--keyRelease.type`    | `passphrase` | How the signer unlocks the bundle. Only `passphrase` today, read from `REMOTE_SIGNER_PASSPHRASE`. |
-| `--store.type`         |              | `file` or `memory`                                                                                |
-| `--store.dir`          |              | Directory on the signer machine, with `--store.type file`                                         |
-| `--api.generateTokens` | `false`      | Create and print one token per role                                                               |
+| Flag                                                                                            | Default                      | Meaning                                                                                           |
+| ----------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| `--out`                                                                                         | required                     | File to write                                                                                     |
+| `--force`                                                                                       | `false`                      | Overwrite `--out`                                                                                 |
+| `--keyRelease.type`                                                                             | `passphrase`                 | How the signer unlocks the bundle. Only `passphrase` today, read from `REMOTE_SIGNER_PASSPHRASE`. |
+| `--store.type`                                                                                  |                              | `file`, `dynamodb` or `memory`                                                                    |
+| `--store.dir`                                                                                   |                              | Directory on the signer machine, with `--store.type file`                                         |
+| `--store.region`, `--store.slashingTable`, `--store.accessKeyId`, `--store.secretAccessKeyFile` | required with `dynamodb`     | [DynamoDB store](./dynamodb-store.md). The secret is read from a file with one line.              |
+| `--store.historyTable`                                                                          | the slashing table           | Table of the signing history                                                                      |
+| `--store.endpoint`                                                                              | the Region's public endpoint | `https://host[:port]` of another endpoint                                                         |
+| `--store.ca`                                                                                    | the roots built into Node.js | PEM file of the root certificates trusted for the endpoint                                        |
+| `--store.sessionTokenFile`                                                                      |                              | File with the session token of temporary credentials                                              |
+| `--api.generateTokens`                                                                          | `false`                      | Create and print one token per role                                                               |
 
 Plus the key, network and API flags of plaintext mode (not `--dataDir`). Here `--network` has no default: a bundle only contains a network if you name one.
+
+## `dynamodb table-json`, `meta-json`, `policy-json`
+
+Print JSON for the AWS CLI that prepares a [DynamoDB store](./dynamodb-store.md). They connect to nothing.
+
+| Command       | Flags                                                                                        | Prints input of                              |
+| ------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `table-json`  | `--table`                                                                                    | `aws dynamodb create-table --cli-input-json` |
+| `meta-json`   | `--table`, and one of `--network`, `--genesisValidatorsRoot`, `--genesisStateFile`           | `aws dynamodb put-item --cli-input-json`     |
+| `policy-json` | `--region`, `--account`, `--slashingTable`, `--historyTable` (optional), `--no-pruneHistory` | `aws iam put-user-policy --policy-document`  |
 
 ## `bundle inspect <bundle>`
 

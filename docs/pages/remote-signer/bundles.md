@@ -31,6 +31,7 @@ Bearer tokens, shown once. The bundle holds only their hashes.
 ```
 
 - The key, network and API flags are the ones of [plaintext mode](./plaintext-mode.md).
+- `--store.type dynamodb` keeps the records in a table several signers can share: [DynamoDB store](./dynamodb-store.md).
 - `--store.dir` is a path on the **signer** machine. `--store.type memory` keeps nothing across a restart and is for tests: `start` refuses such a bundle without `--dangerously-insecure`.
 - `--api.generateTokens` creates one token per role. Save them now; they cannot be recovered from the bundle. To use tokens you already have, pass `--api.token.signing` / `--api.token.admin` files instead.
 - The file is written with mode `0600` and is never overwritten without `--force`.

@@ -50,13 +50,48 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 | Field | Required | Notes |
 | --- | --- | --- |
 | `network` | Yes | Must match store `meta` and every request's `fork_info`. `chainConfig` = lodestar network name or inline chain config; with `genesisTime` it gives fork versions and slot / epoch start times (03 time bound). |
-| `store` | Yes | Type + config + credentials (D4). Schema per backend. Built so far: `{"type": "memory"}`, `{"type": "file", "dir": ".."}` (slashing records in `<dir>/slashing`, history in `<dir>/history`). |
+| `store` | Yes | Type + config + credentials (D4). Schema per backend. Built so far: `{"type": "memory"}`, `{"type": "file", "dir": ".."}` (slashing records in `<dir>/slashing`, history in `<dir>/history`), `dynamodb` (below). |
 | `api` | In a TEE | `tls`: API server certificate + key. `auth`: SHA-256 of each accepted bearer token per role; a role may be absent or empty (06). Rotation = new bundle + restart. |
 | `clock` | No | Time sources (08 "Time sources"): 4 to 16, one per `operator`. `port` (4460), `ntpServers` (`host:123`) and `ca` (public roots) are optional. Present: the signer takes time from these on any platform. Absent: host clock on a trusted host, built-in defaults in a TEE. In the bundle because whoever chooses the sources chooses the time: the launch configuration is not trusted. |
 | `keys` | Yes | Raw key or keystore + password (Q6) |
 | `interchange` | No | EIP-3076 object (Q3). Not built: a non-null value refuses to start. |
 
 Unknown fields anywhere in the payload refuse to start.
+
+### `store`, type `dynamodb`
+
+```json
+{
+  "type": "dynamodb",
+  "region": "eu-west-1",
+  "slashingTable": "remote-signer",
+  "historyTable": "remote-signer-history",
+  "endpoint": "https://vpce-0123-abcd.dynamodb.eu-west-1.vpce.amazonaws.com",
+  "ca": "<PEM roots>",
+  "credentials": {"accessKeyId": "AKIA..", "secretAccessKey": "..", "sessionToken": ".."}
+}
+```
+
+| Field | Required | Validation | Notes |
+| --- | --- | --- | --- |
+| `region` | Yes | `^[a-z]{2,4}(-[a-z]{1,16}){1,3}-[0-9]{1,2}$` | Requests are signed for it. Chooses the default endpoint (03). |
+| `slashingTable` | Yes | 3 to 255 of `A-Z a-z 0-9 _ . -` [D1] | A table ARN is refused: the SDK would take an endpoint from it [S2 of 03]. |
+| `historyTable` | No | Same | Default: `slashingTable` (03 "`dynamodb` in the application"). |
+| `endpoint` | No | `https://host[:port]` or `http://host[:port]`. No user name, path, query or fragment. Stored as the URL origin. | VPC endpoint, DynamoDB Local. `http://`: refused in a TEE; on a trusted host loopback only, unless `--dangerously-insecure` (06). |
+| `ca` | No | PEM certificates. Refused with an `http://` endpoint. | Replaces the roots built into Node.js for this store. |
+| `credentials.accessKeyId` | Yes | 16 to 128 of `A-Z a-z 0-9 _` [S3] | |
+| `credentials.secretAccessKey` | Yes | 1 to 8192 printable ASCII, no space | The IAM model gives it no pattern [S3]. |
+| `credentials.sessionToken` | No | Same | Temporary credentials: the signer warns at boot and stops signing when they expire. |
+
+- Validation errors name the field, never its value.
+- Static keys of an identity that has the store policy of 06 and nothing else (Q8). Never the instance role: its credentials are read once at boot and expire.
+- Rotation = new bundle + restart.
+- TLS to the store always verifies the server: certificate chain to `ca` or the built-in roots, name = endpoint host. No option turns it off; `NODE_TLS_REJECT_UNAUTHORIZED` is ignored.
+
+| # | Source. Fetched 2026-11-24. |
+| --- | --- |
+| D1 | DynamoDB API Reference, TableDescription (`TableName` length and pattern) — https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_TableDescription.html |
+| S3 | IAM API model shipped in AWS CLI 2.42.1 (`botocore/data/iam/2010-05-08/service-2.json`): `accessKeyIdType` min 16, max 128, pattern `[\w]+`; `accessKeySecretType` has no constraint |
 
 Multiple bundles allowed (Secrets Manager caps a secret at 64 KiB). Every payload field is optional in a single bundle. Across all bundles:
 

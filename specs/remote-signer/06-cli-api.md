@@ -8,7 +8,8 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 | --- | --- |
 | `remote-signer start` | Run the signer. With `--tee nitro`: run the forwarder, which launches the signer (05). |
 | `remote-signer enclave` | Hidden. Entrypoint inside a forwarder-launched TEE (05). `--tee nitro`. Takes nothing else: everything arrives as `LaunchConfig`. |
-| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--clock.sources <file>` (JSON array of time sources, 04), `--api.generateTokens`, `--out`, `--force`. A bundle holds only the fields its flags describe. |
+| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, the `dynamodb` store flags ("DynamoDB store", below), `--clock.sources <file>` (JSON array of time sources, 04), `--api.generateTokens`, `--out`, `--force`. A bundle holds only the fields its flags describe. |
+| `remote-signer dynamodb table-json` \| `meta-json` \| `policy-json` | Print JSON for the AWS CLI: table definition, network binding item, IAM policy ("DynamoDB store"). Operator machine. Connect to nothing. |
 | `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
 | `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
@@ -95,13 +96,127 @@ Cloud credentials: the provider SDK's default chain on the operator machine.
 
 Rotation: run again → new TLS bundle at the same URI → restart signers one at a time.
 
+## DynamoDB store
+
+`store.type` = `dynamodb` (03 "`dynamodb` in the application", payload in 04). Operator procedure for a first run: `docs/pages/remote-signer/dynamodb-store.md`.
+
+`bundle create` flags:
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--store.type dynamodb` | | |
+| `--store.region` | required | |
+| `--store.slashingTable` | required | |
+| `--store.historyTable` | the slashing table | |
+| `--store.endpoint` | the Region's public endpoint | `https://host[:port]`; `http://` for DynamoDB Local |
+| `--store.ca` | roots built into Node.js | PEM file |
+| `--store.accessKeyId` | required | |
+| `--store.secretAccessKeyFile` | required | File with the secret on one line. No flag takes the secret. |
+| `--store.sessionTokenFile` | | Temporary credentials |
+
+The flags pass the same validation as the decrypted payload (04) before the bundle is written. A `dynamodb` flag without `--store.type dynamodb` is refused.
+
+Commands for the administrator. Each prints JSON to standard output:
+
+| Command | Flags | Output is the input of |
+| --- | --- | --- |
+| `dynamodb table-json` | `--table` | `aws dynamodb create-table --cli-input-json`: key schema of 03, `BillingMode` `PAY_PER_REQUEST`, `DeletionProtectionEnabled` true [D2] |
+| `dynamodb meta-json` | `--table`; one of `--network`, `--genesisValidatorsRoot`, `--genesisStateFile` | `aws dynamodb put-item --cli-input-json`: the `meta` item, condition `attribute_not_exists(pk)`. Binary value as base64, the AWS CLI v2 default [D10]. |
+| `dynamodb policy-json` | `--region`, `--account`, `--slashingTable`, `--historyTable`, `--pruneHistory` (default true) | `aws iam put-user-policy --policy-document` |
+
+Checked: both `dynamodb` outputs were accepted by AWS CLI 2.42.1 against DynamoDB Local 3.3.2; a second `put-item` failed with `ConditionalCheckFailedException`.
+
+Connection:
+
+| Endpoint | `--tee none` | Any TEE (`hostTrusted` false) |
+| --- | --- | --- |
+| `https://` | TLS, server verified | TLS, server verified |
+| `http://` | Loopback host only, unless `--dangerously-insecure`. Warning at boot. | Refuse to start |
+
+A trusted host may use `http://` because the only plaintext endpoint that exists is an emulator on the same machine: DynamoDB Local has no TLS.
+
+Boot checks (step 3). In order; the first failure exits 1. None changes the store:
+
+| # | Request | Refuses to start when |
+| --- | --- | --- |
+| 1 | `DescribeTable`, each table | Table absent (`ResourceNotFoundException`); `TableStatus` not `ACTIVE` or `UPDATING`; key schema not `pk` (HASH, S) + `sk` (RANGE, S); `Replicas` not empty (03) |
+| 2 | `GetItem` `meta` (the store's `get`) | No `meta` item |
+| 3 | `PutItem` `meta` with its own bytes, condition `v` = its version + 1 (the store's `put`) | Anything but `ConditionalCheckFailedException`. Proves the write permission without a write. |
+| 4 | `Query` on the history partition, first page (the store's `list`) | Any error |
+| 5 | `Signer.init` (step 5) | `meta` of another network |
+
+Every check also fails on a refused access key, a missing permission, an unverified certificate or an unreachable endpoint:
+
+| Error name | Message says | Source of the name |
+| --- | --- | --- |
+| `UnrecognizedClientException`, `IncompleteSignatureException`, `MissingAuthenticationTokenException` | Access key refused: check `store.credentials` | D3 |
+| `IncompleteSignature` | Same | D4 |
+| `InvalidSignatureException` | Same | SDK source (`@smithy/core` 3.40.0, retry constants). Not in D3 or D4. |
+| `ExpiredTokenException` | Temporary credentials expired: new bundle | D4 |
+| `AccessDeniedException` | Which `dynamodb:` action on which table; points to `dynamodb policy-json` | D3, D4 |
+| other | Endpoint, table, operation, error name and message | |
+
+- Messages and logs show the access key ID's last 4 characters, never the secret or the session token.
+- Warnings, no refusal: table without deletion protection; temporary credentials; plaintext endpoint.
+- Not probed: `PutItem` on a separate history table and `DeleteItem`. A missing permission there loses history, not safety: failed flushes are logged and counted in `signer_history_segments_total`.
+- D3 and D4 disagree on the HTTP status of `AccessDeniedException` and `UnrecognizedClientException` (400 / 403). The signer matches the name only.
+
+IAM policy of the store's access key. Identity-based, one table (`dynamodb policy-json`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SignerStore",
+      "Effect": "Allow",
+      "Action": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
+      "Resource": "arn:aws:dynamodb:<region>:<account>:table/<table>"
+    },
+    {
+      "Sid": "SignerHistory",
+      "Effect": "Allow",
+      "Action": ["dynamodb:Query", "dynamodb:DeleteItem"],
+      "Resource": "arn:aws:dynamodb:<region>:<account>:table/<table>",
+      "Condition": {
+        "ForAllValues:StringEquals": {"dynamodb:LeadingKeys": ["history"]},
+        "Null": {"dynamodb:LeadingKeys": "false"}
+      }
+    }
+  ]
+}
+```
+
+| Action [D5] | Used for |
+| --- | --- |
+| `dynamodb:DescribeTable` | Boot check 1 |
+| `dynamodb:GetItem` | Read a slashing record; `meta` |
+| `dynamodb:PutItem` | Conditional write of a slashing record; append a history segment |
+| `dynamodb:Query` | History: highest sequence number before an append, list for pruning. History partition only. |
+| `dynamodb:DeleteItem` | History pruning, only with `--history.retention` > 0. History partition only. `--no-pruneHistory` leaves it out. |
+
+- No `DeleteItem` on a slashing record, no `UpdateItem`, `Scan`, batch or transaction action, no table management.
+- `dynamodb:LeadingKeys`: "the first key attribute of a table—in other words, the partition key"; "you must use the `ForAllValues` modifier"; "A `ForAllValues` condition evaluates to true when the condition key is not present in the request", hence the `Null` test [D6].
+- Two tables (`--historyTable`): `DescribeTable`, `GetItem`, `PutItem` on the slashing table; `DescribeTable`, `PutItem`, `Query`, `DeleteItem` on the history table; no condition.
+- ARN partition by Region: `aws`, `aws-cn` (`cn-`), `aws-us-gov` (`us-gov-`), `aws-eusc` (`eusc-`) [S2 of 03].
+- Not verified: the policy has not been evaluated by IAM. Boot checks 1 to 4 fail with the missing action if it is too narrow.
+
+| # | Source. Fetched 2026-11-24. |
+| --- | --- |
+| D2 | DynamoDB API Reference, CreateTable — https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_CreateTable.html; TableDescription — https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_TableDescription.html |
+| D3 | DynamoDB Developer Guide, Error handling with DynamoDB — https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Programming.Errors.html |
+| D4 | DynamoDB API Reference, Common Error Types — https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/CommonErrors.html |
+| D5 | Service Authorization Reference, Actions, resources, and condition keys for Amazon DynamoDB — https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazondynamodb.html |
+| D6 | DynamoDB Developer Guide, Using IAM policy conditions for fine-grained access control — https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/specifying-conditions.html |
+| D10 | AWS CLI User Guide, Configuration and credential file settings (`cli_binary_format`) — https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html |
+
 ## Boot
 
 The remote signer is the application around `Signer` (02). `start` handler:
 
 1. Create the `TeePlatform` from `--tee` (05).
 2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04). Plaintext mode: build the payload from flags and files instead.
-3. Build `ISlashingStore` and `IHistoryStore` from bundle `store`, on `platform.dial`. Connect.
+3. Build `ISlashingStore` and `IHistoryStore` from bundle `store`, on `platform.dial`. Connect. `memory`, `file`: create `meta` on a new store. `dynamodb`: boot checks ("DynamoDB store"); nothing is created.
 4. Create the `Clock` (08). Trusted host and no bundle `clock` → `SystemClock` (no time I/O). Any TEE, or a bundle `clock` → `QuorumClock` on one `NtsTimeSource` per operator, through `platform.dial` and `platform.dialDatagram`: key exchange with every source, then up to 5 rounds 2 s apart. No quorum → exit 1, with the reason per operator.
 5. `await Signer.init({network, store, history, clock, ...})` with values from the bundle. Verifies the store and the clock.
 6. Decrypt keystores; `signer.addKey` for each key. Duplicate pubkey across bundles: fail. Zero plaintext buffers.
@@ -134,7 +249,7 @@ stateDiagram-v2
 
 - API port opens only in `Ready`.
 - No in-process restart. Process supervisor (systemd, k8s) restarts the signer, or the forwarder on Nitro.
-- `Stopping`: stop accepting, drain in-flight ≤ 5 s, `signer.close()`, close stores.
+- `Stopping`: stop accepting, drain in-flight ≤ 5 s, `signer.close()`, close stores (`dynamodb`: client and agents destroyed).
 - Forwarder: exits when the signer exits, with the same success / failure (05). A signal while it is still launching the signer ends the launch at once, exit 1.
 
 ## Web3Signer API

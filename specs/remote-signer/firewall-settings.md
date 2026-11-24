@@ -29,7 +29,8 @@ Nothing else listens on an IP address. The vsock ports between forwarder and enc
 | AWS KMS, `kms.<region>.amazonaws.com` | TCP 443 | Bundle key release through KMS (04) | Planned (TODO 16, 17). Reachable without internet through an interface VPC endpoint [F4]. |
 | Bundle location: S3, Secrets Manager | TCP 443 | `s3://`, `awssm://` bundle URIs (04) | Planned (TODO 16) |
 | PostgreSQL server | TCP 5432, or the port in the bundle | `store.type` `postgres` | Built, `feat/postgres-store` |
-| DynamoDB, S3 as store | TCP 443 | `store.type` `dynamodb`, `s3` | Planned (TODO 11) |
+| DynamoDB as store: `dynamodb.<region>.amazonaws.com`, or the `endpoint` in the bundle | TCP 443, or the port in the bundle | `store.type` `dynamodb` | Built, `feat/dynamodb-store`. One host and port, named in the log line `DynamoDB store endpoint=...`; the store connects to nothing else (03). |
+| S3 as store | TCP 443 | `store.type` `s3` | Planned (TODO 11) |
 | DNS resolver | UDP and TCP 53 | Any destination given by name. On Nitro the forwarder resolves. | — |
 | Instance metadata, `169.254.169.254` | TCP 80 | Nitro: the forwarder reads the instance-role credentials (05a, D-a) | Built, `feat/launch-credentials` |
 | Amazon Time Sync, `169.254.169.123` | NTP | Not used by the signer. The parent's own clock; probe check 4. | — |

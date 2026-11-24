@@ -68,16 +68,16 @@ Per backend:
 | all | Keys are `/`-separated segments of `[A-Za-z0-9._-]`; anything else is rejected. The application builds the client or connection and passes it in. |
 | `file` | One file per key; the file content is the value. One signer per directory: `acquire()` claims it with `owner.lock` (instance, process id, pid, host), refreshed every second; a claim not refreshed for 5 s, or whose process is gone on this host, is taken over; a signer that finds another's claim stops writing and reports it. Per-record lock files hold pid and process id; with the directory claimed, any lock this process did not write is a leftover and is removed. |
 | `s3` | One object per key, optional key prefix. `put` → null on `412`, on `409`, and on `NoSuchKey` for `If-Match`. `get` → absent only on `NoSuchKey` (a missing bucket is an error). |
-| `dynamodb` | Table key schema `pk` (HASH, S) + `sk` (RANGE, S). Record item: `pk` = key, `sk` = `record`, `d` = value (B), `v` = version (N). `put` → null on `ConditionalCheckFailedException`. |
+| `dynamodb` | Table key schema `pk` (HASH, S) + `sk` (RANGE, S). Record item: `pk` = key, `sk` = `record`, `d` = value (B), `v` = version (N). `put` → null on `ConditionalCheckFailedException`. In the application: "`dynamodb` in the application", below. |
 | `postgres` | Table `slashing_records(key text COLLATE "C" PRIMARY KEY, value bytea, version bigint)`. Single statements, autocommit, Read Committed. No driver import: any object with `query(text, values)`. |
 
 `file` and `s3` versions are derived from the value. That is sound because record contents never repeat: every write adds an entry or raises `lowerBound`.
 
 `now()` is not used for `postgres`: it is the transaction start time, not the current instant.
 
-Unit tests run every backend against the same contract suite. `s3` and `dynamodb` run the real SDK against an in-memory service at the HTTP layer; `postgres` runs against a stand-in that does not parse SQL. Not yet run against real services.
+Unit tests run every backend against the same contract suite. `s3` and `dynamodb` run the real SDK against an in-memory service at the HTTP layer; `postgres` runs against a stand-in that does not parse SQL. `dynamodb` in the application also runs against DynamoDB Local (below). Not yet run against real services.
 
-v1 order: `memory`, `file`, then one cloud backend (TBD), then the rest.
+v1 order: `memory`, `file`, `dynamodb` (all three built in the application), then the rest.
 
 Packaging: same package as `Signer`. Each backend implementation is its own file and its own entry point, so an application loads only the backend (and its SDK) it uses.
 
@@ -93,6 +93,54 @@ Packaging: same package as `Signer`. Each backend implementation is its own file
 | `@lodestar/signer` | `Signer`, interfaces, `memory` backends |
 | `@lodestar/signer/slashingStore/stores/<backend>` | `ISlashingStore` for `file`, `s3`, `dynamodb`, `postgres` |
 | `@lodestar/signer/historyStore/stores/<backend>` | `IHistoryStore` for `file`, `s3`, `dynamodb`, `postgres` |
+
+## `dynamodb` in the application
+
+Built in `@chainsafe/remote-signer` (`node/dynamodb.ts`, `node/dynamodbEndpoint.ts`). Bundle fields: 04. Flags, boot checks, IAM policy: 06 "DynamoDB store". Operator procedure: `docs/pages/remote-signer/dynamodb-store.md`.
+
+| Subject | Rule |
+| --- | --- |
+| Tables | One table holds records and history. `store.historyTable` names a second one for the history. |
+| Why one table is enough | Record items: `sk` = `record`, `pk` = the key (`meta`, `block/..`, `attestation/..`). History items: `pk` = `history`, `sk` = the segment name (`history/..`). No item of one kind can have the key of the other. |
+| Creation | Table and `meta` by an administrator, from `dynamodb table-json` and `dynamodb meta-json` (06). The signer creates neither. A missing table or `meta` refuses to start: a wrong or empty table must not become a second signing history. |
+| Global tables | Refused at boot when `DescribeTable` lists replicas, in both consistency modes. |
+| Client | One `DynamoDBClient` on `NodeHttpHandler` with the agents of `platform/transport.ts`. Every connection is `platform.dial`; TLS ends in the signer; the certificate must carry the endpoint's host name. |
+| Endpoint | Always given to the client: bundle `endpoint`, else `https://dynamodb.<region>.<suffix>`. The store's agents dial that host and port and refuse any other. |
+| Credentials | The bundle's static key, as an object. Never a credential provider, never `LaunchConfig.credentials` (04). |
+| Environment | Every setting the SDK would read from `AWS_*` variables or `~/.aws` is set in code [S1]. |
+| Retries | 3 attempts, SDK `standard` mode. A repeated conditional write that already landed fails its condition; the signer re-reads and finds its own entry (rule 1). |
+| Timeouts | Connect 3 s, request 5 s, per attempt. Measured: a dial that never returns fails boot after 9 s, a server that never answers after 15 s. While signing, `storeTimeoutMs` (02) applies first. |
+| Shutdown | `release()` destroys the client and its agents. No connection is opened afterwards. |
+
+Default endpoint suffix, by Region code [S2, D8]:
+
+| Region starts with | Suffix |
+| --- | --- |
+| `us-`, `eu-`, `ap-`, `sa-`, `ca-`, `me-`, `af-`, `il-`, `mx-` (not `-iso`) | `amazonaws.com` |
+| `cn-` | `amazonaws.com.cn` |
+| `eusc-` | `amazonaws.eu` |
+| other (`us-iso*`, `eu-isoe-*`) | None: `store.endpoint` required |
+
+Only `amazonaws.com` Regions are in [D8]. `cn-` and `eusc-` come from the SDK's partition table alone. No default endpoint was connected to.
+
+Global tables [D7]:
+
+| Mode | AWS states | Decision |
+| --- | --- | --- |
+| MREC (default) | "Conditional writes evaluate the condition expression against the version of the item in the Region." Conflicts: "last writer wins". | Refused. Two signers in two Regions can both win one compare-and-swap. |
+| MRSC | "Conditional writes always evaluate the condition expression against the latest version of an item." | Refused for now: 03d asks for a review first. |
+
+Tests: unit tests against an in-memory DynamoDB behind a TLS server that verifies each request's Signature Version 4; the same server in front of DynamoDB Local 3.3.2 (`test/e2e-mainnet/dynamodbStore.test.ts`). DynamoDB Local differs from the service: no signature or policy check, no Regions or accounts, "Read operations are eventually consistent" [D9].
+
+Not verified: the DynamoDB service itself; IAM evaluation of the policy in 06; behaviour when the signer's system clock is wrong (requests are signed with it); a VPC endpoint.
+
+| # | Source. Fetched 2026-11-24. |
+| --- | --- |
+| D7 | DynamoDB Developer Guide, How global tables work — https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/V2globaltables_HowItWorks.html |
+| D8 | AWS General Reference, DynamoDB endpoints and quotas — https://docs.aws.amazon.com/general/latest/gr/ddb.html |
+| D9 | DynamoDB Developer Guide, DynamoDB local usage notes — https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.UsageNotes.html |
+| S1 | Source read from the installed packages: `@aws-sdk/client-dynamodb` 3.1169.0 `dist-es/runtimeConfig.js`; `@smithy/core` 3.40.0 `endpoints/middleware-endpoint/{resolveEndpointConfig,adaptors/getEndpointFromInstructions,adaptors/getEndpointUrlConfig}.js`; `@smithy/node-http-handler` 4.14.2 `node-http-handler.js`, `set-connection-timeout.js`, `set-request-timeout.js`; `@aws-sdk/core` 3.981.0 `httpAuthSchemes/aws_sdk/resolveAwsSdkSigV4Config.js` |
+| S2 | `@aws-sdk/core` 3.981.0 `client/util-endpoints/lib/aws/partitions.js`; `@aws-sdk/client-dynamodb` 3.1169.0 `dist-es/endpoint/bdd.js` |
 
 ## Keys and values
 
@@ -144,7 +192,7 @@ interface AttestationRecord {
 | `ATTESTATION_WINDOW` | 64 |
 | `FUTURE_TOLERANCE_MS` | 2000 |
 
-`meta` binds a store to one network. `Signer.init()` rejects if `meta` is absent or differs from `network.genesisValidatorsRoot` (creation: Q3).
+`meta` binds a store to one network. `Signer.init()` rejects if `meta` is absent or differs from `network.genesisValidatorsRoot` (creation: Q3). `memory` and `file`: the remote signer creates it at boot. `dynamodb`: an administrator writes it and the signer refuses a table without it.
 
 `meta` errors, in `initSlashingStore` (create) and `Signer.init()` (verify):
 
