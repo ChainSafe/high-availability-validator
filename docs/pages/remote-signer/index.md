@@ -30,7 +30,7 @@ Two consequences to know before you start:
 | [Securing the API](./security.md)               | TLS, bearer tokens, roles, what the signer refuses to start with |
 | [Validator client](./validator-client.md)       | Connecting lodestar                                              |
 | [Slashing protection](./slashing-protection.md) | What is stored, what is refused, what you must never do          |
-| [DynamoDB store](./dynamodb-store.md)           | Slashing protection in a table several signers can share         |
+| [DynamoDB store](./dynamodb-store.md)           | Slashing protection in tables several signers can share          |
 | [API reference](./api.md)                       | Routes, status codes                                             |
 | [Metrics and logs](./metrics.md)                | Prometheus metrics, health checks                                |
 | [CLI reference](./cli.md)                       | Every command and flag                                           |

@@ -41,7 +41,7 @@ pnpm --filter "./packages/*" build && pnpm vitest run --project e2e-mainnet pack
 | The rogue client racing the honest validator client: whoever is first is signed, the other is refused | Adversarial. Where the rogue won, the honest client logged a refusal and carried on.                                                     |
 | Refusals hold after a clean restart and after `kill -9`                                               | End to end, hardening, devnet                                                                                                            |
 | A data directory of another network is refused at start                                               | End to end                                                                                                                               |
-| Two signers on one DynamoDB table: of 20 conflicting attestations or blocks exactly one is signed     | DynamoDB Local. Not yet run against the DynamoDB service.                                                                                |
+| Two signers on one DynamoDB store: of 20 conflicting attestations or blocks exactly one is signed     | DynamoDB Local. Not yet run against the DynamoDB service.                                                                                |
 
 ### The audit
 

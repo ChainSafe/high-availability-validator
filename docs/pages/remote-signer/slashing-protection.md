@@ -32,7 +32,7 @@ Other message types (randao, sync committee, aggregation, registrations) are not
 | Plaintext                           | `<dataDir>/slashing/`                                                                       |
 | Bundle with `--store.type file`     | `<store.dir>/slashing/`                                                                     |
 | Bundle with `--store.type memory`   | Memory only. Lost at exit. Tests only: `start` refuses it without `--dangerously-insecure`. |
-| Bundle with `--store.type dynamodb` | Items of a [DynamoDB table](./dynamodb-store.md)                                            |
+| Bundle with `--store.type dynamodb` | The slashing table of a [DynamoDB store](./dynamodb-store.md)                               |
 
 ## Rules
 

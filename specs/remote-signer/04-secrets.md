@@ -64,7 +64,7 @@ Unknown fields anywhere in the payload refuse to start.
 {
   "type": "dynamodb",
   "region": "eu-west-1",
-  "slashingTable": "remote-signer",
+  "slashingTable": "remote-signer-slashing",
   "historyTable": "remote-signer-history",
   "endpoint": "https://vpce-0123-abcd.dynamodb.eu-west-1.vpce.amazonaws.com",
   "ca": "<PEM roots>",
@@ -76,7 +76,7 @@ Unknown fields anywhere in the payload refuse to start.
 | --- | --- | --- | --- |
 | `region` | Yes | `^[a-z]{2,4}(-[a-z]{1,16}){1,3}-[0-9]{1,2}$` | Requests are signed for it. Chooses the default endpoint (03). |
 | `slashingTable` | Yes | 3 to 255 of `A-Z a-z 0-9 _ . -` [D1] | A table ARN is refused: the SDK would take an endpoint from it [S2 of 03]. |
-| `historyTable` | No | Same | Default: `slashingTable` (03 "`dynamodb` in the application"). |
+| `historyTable` | Yes | Same, and another table than `slashingTable` (compared without letter case) | Records and history are never in one table (03 "`dynamodb` in the application"). |
 | `endpoint` | No | `https://host[:port]` or `http://host[:port]`. No user name, path, query or fragment. Stored as the URL origin. | VPC endpoint, DynamoDB Local. `http://`: refused in a TEE; on a trusted host loopback only, unless `--dangerously-insecure` (06). |
 | `ca` | No | PEM certificates. Refused with an `http://` endpoint. | Replaces the roots built into Node.js for this store. |
 | `credentials.accessKeyId` | Yes | 16 to 128 of `A-Z a-z 0-9 _` [S3] | |

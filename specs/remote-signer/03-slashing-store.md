@@ -100,14 +100,15 @@ Built in `@chainsafe/remote-signer` (`node/dynamodb.ts`, `node/dynamodbEndpoint.
 
 | Subject | Rule |
 | --- | --- |
-| Tables | One table holds records and history. `store.historyTable` names a second one for the history. |
-| Why one table is enough | Record items: `sk` = `record`, `pk` = the key (`meta`, `block/..`, `attestation/..`). History items: `pk` = `history`, `sk` = the segment name (`history/..`). No item of one kind can have the key of the other. |
-| Creation | Table and `meta` by an administrator, from `dynamodb table-json` and `dynamodb meta-json` (06). The signer creates neither. A missing table or `meta` refuses to start: a wrong or empty table must not become a second signing history. |
+| Tables | Two, always: `store.slashingTable` for the records, `store.historyTable` for the history (03c). One table for both is refused: in the bundle, by `bundle create`, by `dynamodb policy-json`, by `createStores`, and at boot when `DescribeTable` gives both names the same `TableArn`. Names are compared without letter case: DynamoDB Local takes names that differ only in case for one table [D9]. |
+| Why two | Decided 2026-11-24: the two kinds of data are not kept together, and their layouts are expected to differ. It also lets the access policy deny deleting and listing records by table, without a condition (06). |
+| Layout today | Both tables have the key schema of the store classes, `pk` (HASH, S) + `sk` (RANGE, S). Records: `pk` = the key (`meta`, `block/..`, `attestation/..`), `sk` = `record`. History: `pk` = `history` for every item, `sk` = the segment name. `dynamodb table-json` asks which table is meant, so the two definitions can differ later. |
+| Creation | Tables and `meta` by an administrator, from `dynamodb table-json` and `dynamodb meta-json` (06). The signer creates none of them. A missing table or `meta` refuses to start: a wrong or empty table must not become a second signing history. |
 | Global tables | Refused at boot when `DescribeTable` lists replicas, in both consistency modes. |
 | Client | One `DynamoDBClient` on `NodeHttpHandler` with the agents of `platform/transport.ts`. Every connection is `platform.dial`; TLS ends in the signer; the certificate must carry the endpoint's host name. |
 | Endpoint | Always given to the client: bundle `endpoint`, else `https://dynamodb.<region>.<suffix>`. The store's agents dial that host and port and refuse any other. |
 | Credentials | The bundle's static key, as an object. Never a credential provider, never `LaunchConfig.credentials` (04). |
-| Environment | Every setting the SDK would read from `AWS_*` variables or `~/.aws` is set in code [S1]. |
+| Environment | Every setting the SDK would read from `AWS_*` variables or the shared configuration files (`AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `~/.aws`) is set in code [S1], `disableClockSkewCorrection` included: the SDK looks that one up when it signs, not when the client is built. A unit test watches every file read through `fs/promises` and finds none of those files opened; the same watch does catch a client with one setting left out. |
 | Retries | 3 attempts, SDK `standard` mode. A repeated conditional write that already landed fails its condition; the signer re-reads and finds its own entry (rule 1). |
 | Timeouts | Connect 3 s, request 5 s, per attempt. Measured: a dial that never returns fails boot after 9 s, a server that never answers after 15 s. While signing, `storeTimeoutMs` (02) applies first. |
 | Shutdown | `release()` destroys the client and its agents. No connection is opened afterwards. |

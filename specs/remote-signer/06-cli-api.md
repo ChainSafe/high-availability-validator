@@ -107,7 +107,7 @@ Rotation: run again → new TLS bundle at the same URI → restart signers one a
 | `--store.type dynamodb` | | |
 | `--store.region` | required | |
 | `--store.slashingTable` | required | |
-| `--store.historyTable` | the slashing table | |
+| `--store.historyTable` | required | Another table than `--store.slashingTable` |
 | `--store.endpoint` | the Region's public endpoint | `https://host[:port]`; `http://` for DynamoDB Local |
 | `--store.ca` | roots built into Node.js | PEM file |
 | `--store.accessKeyId` | required | |
@@ -120,11 +120,14 @@ Commands for the administrator. Each prints JSON to standard output:
 
 | Command | Flags | Output is the input of |
 | --- | --- | --- |
-| `dynamodb table-json` | `--table` | `aws dynamodb create-table --cli-input-json`: key schema of 03, `BillingMode` `PAY_PER_REQUEST`, `DeletionProtectionEnabled` true [D2] |
-| `dynamodb meta-json` | `--table`; one of `--network`, `--genesisValidatorsRoot`, `--genesisStateFile` | `aws dynamodb put-item --cli-input-json`: the `meta` item, condition `attribute_not_exists(pk)`. Binary value as base64, the AWS CLI v2 default [D10]. |
-| `dynamodb policy-json` | `--region`, `--account`, `--slashingTable`, `--historyTable`, `--pruneHistory` (default true) | `aws iam put-user-policy --policy-document` |
+| `dynamodb table-json` | Exactly one of `--slashingTable <name>`, `--historyTable <name>` | `aws dynamodb create-table --cli-input-json`, for that table: key schema of 03, `BillingMode` `PAY_PER_REQUEST`, `DeletionProtectionEnabled` true [D2]. Run once per table. |
+| `dynamodb meta-json` | `--slashingTable`; one of `--network`, `--genesisValidatorsRoot`, `--genesisStateFile` | `aws dynamodb put-item --cli-input-json`: the `meta` item for the slashing table, condition `attribute_not_exists(pk)`. Binary value as base64, the AWS CLI v2 default [D10]. |
+| `dynamodb policy-json` | `--region`, `--account`, `--slashingTable`, `--historyTable` (both required, different), `--pruneHistory` (default true) | `aws iam put-user-policy --policy-document` |
 
-Checked: both `dynamodb` outputs were accepted by AWS CLI 2.42.1 against DynamoDB Local 3.3.2; a second `put-item` failed with `ConditionalCheckFailedException`.
+- `table-json` takes the table's role, not a bare name: both definitions are the same today but for the name, and may differ later (03).
+- It prints one definition per run because the AWS CLI creates one table per call. It sees one name, so it cannot compare the two; `bundle create`, `policy-json` and the signer do.
+
+Checked: the three `dynamodb` table and item outputs were accepted by AWS CLI 2.42.1 against DynamoDB Local 3.3.2; a second `put-item` failed with `ConditionalCheckFailedException`.
 
 Connection:
 
@@ -137,13 +140,22 @@ A trusted host may use `http://` because the only plaintext endpoint that exists
 
 Boot checks (step 3). In order; the first failure exits 1. None changes the store:
 
-| # | Request | Refuses to start when |
-| --- | --- | --- |
-| 1 | `DescribeTable`, each table | Table absent (`ResourceNotFoundException`); `TableStatus` not `ACTIVE` or `UPDATING`; key schema not `pk` (HASH, S) + `sk` (RANGE, S); `Replicas` not empty (03) |
-| 2 | `GetItem` `meta` (the store's `get`) | No `meta` item |
-| 3 | `PutItem` `meta` with its own bytes, condition `v` = its version + 1 (the store's `put`) | Anything but `ConditionalCheckFailedException`. Proves the write permission without a write. |
-| 4 | `Query` on the history partition, first page (the store's `list`) | Any error |
-| 5 | `Signer.init` (step 5) | `meta` of another network |
+| # | Table | Request | Refuses to start when |
+| --- | --- | --- | --- |
+| 0 | — | None: before anything connects | The two table names are equal, letter case ignored |
+| 1 | Both | `DescribeTable` | Table absent (`ResourceNotFoundException`); `TableStatus` not `ACTIVE` or `UPDATING`; key schema not `pk` (HASH, S) + `sk` (RANGE, S); `Replicas` not empty (03); both names have one `TableArn` |
+| 2 | Slashing | `GetItem` `meta` (the store's `get`) | No `meta` item |
+| 3 | Slashing | `PutItem` `meta` with its own bytes, condition `v` = its version + 1 (the store's `put`) | Anything but `ConditionalCheckFailedException` |
+| 4 | History | `Query` on the history partition, first page (the store's `list`) | Any error |
+| 5 | History | `PutItem` of the item `pk` = `history`, `sk` = `history/boot-check`, condition `pk = :never` with `:never` = `boot-check` | Anything but `ConditionalCheckFailedException` |
+| 6 | History | `DeleteItem` of the same key, same condition. Only when the signer will prune: `--history` and `--history.retention` > 0. | Anything but `ConditionalCheckFailedException` |
+| 7 | Slashing | `Signer.init` (step 5) | `meta` of another network |
+
+- Checks 3, 5 and 6 prove a write permission without a write: the request is authorised, then refused for its condition.
+- The condition of 5 and 6 holds for no item: an item under the partition key `history` cannot have another partition key. No segment is named `history/boot-check`: a segment name continues with an epoch number (03c). The item is never created.
+- The history class has no request that leaves the table unchanged, so 5 and 6 are requests of the boot check's own. They rely on the history class's partition key; a unit test compares it with what the class writes.
+- Check 6 follows the launch setting, not the bundle: a signer that never prunes may run with a key that cannot delete (`--no-pruneHistory`).
+- Not verified: that AWS answers an unauthorised conditional write with `AccessDeniedException` before it evaluates the condition. DynamoDB Local has no access control; it does refuse 3, 5 and 6 with `ConditionalCheckFailedException`.
 
 Every check also fails on a refused access key, a missing permission, an unverified certificate or an unreachable endpoint:
 
@@ -158,48 +170,42 @@ Every check also fails on a refused access key, a missing permission, an unverif
 
 - Messages and logs show the access key ID's last 4 characters, never the secret or the session token.
 - Warnings, no refusal: table without deletion protection; temporary credentials; plaintext endpoint.
-- Not probed: `PutItem` on a separate history table and `DeleteItem`. A missing permission there loses history, not safety: failed flushes are logged and counted in `signer_history_segments_total`.
 - D3 and D4 disagree on the HTTP status of `AccessDeniedException` and `UnrecognizedClientException` (400 / 403). The signer matches the name only.
 
-IAM policy of the store's access key. Identity-based, one table (`dynamodb policy-json`):
+IAM policy of the store's access key. Identity-based (`dynamodb policy-json`):
 
 ```json
 {
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "SignerStore",
+      "Sid": "SignerSlashingRecords",
       "Effect": "Allow",
       "Action": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
-      "Resource": "arn:aws:dynamodb:<region>:<account>:table/<table>"
+      "Resource": "arn:aws:dynamodb:<region>:<account>:table/<slashing table>"
     },
     {
       "Sid": "SignerHistory",
       "Effect": "Allow",
-      "Action": ["dynamodb:Query", "dynamodb:DeleteItem"],
-      "Resource": "arn:aws:dynamodb:<region>:<account>:table/<table>",
-      "Condition": {
-        "ForAllValues:StringEquals": {"dynamodb:LeadingKeys": ["history"]},
-        "Null": {"dynamodb:LeadingKeys": "false"}
-      }
+      "Action": ["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem"],
+      "Resource": "arn:aws:dynamodb:<region>:<account>:table/<history table>"
     }
   ]
 }
 ```
 
-| Action [D5] | Used for |
-| --- | --- |
-| `dynamodb:DescribeTable` | Boot check 1 |
-| `dynamodb:GetItem` | Read a slashing record; `meta` |
-| `dynamodb:PutItem` | Conditional write of a slashing record; append a history segment |
-| `dynamodb:Query` | History: highest sequence number before an append, list for pruning. History partition only. |
-| `dynamodb:DeleteItem` | History pruning, only with `--history.retention` > 0. History partition only. `--no-pruneHistory` leaves it out. |
+| Action [D5] | Slashing table | History table |
+| --- | --- | --- |
+| `dynamodb:DescribeTable` | Boot check 1 | Boot check 1 |
+| `dynamodb:GetItem` | Read a record; `meta` | Not granted: the signer never reads a segment back |
+| `dynamodb:PutItem` | Conditional write of a record | Append a segment |
+| `dynamodb:Query` | Not granted | Highest sequence number before an append; list for pruning |
+| `dynamodb:DeleteItem` | Not granted: a record is never deleted | Pruning, only with `--history.retention` > 0. `--no-pruneHistory` leaves it out. |
 
-- No `DeleteItem` on a slashing record, no `UpdateItem`, `Scan`, batch or transaction action, no table management.
-- `dynamodb:LeadingKeys`: "the first key attribute of a table—in other words, the partition key"; "you must use the `ForAllValues` modifier"; "A `ForAllValues` condition evaluates to true when the condition key is not present in the request", hence the `Null` test [D6].
-- Two tables (`--historyTable`): `DescribeTable`, `GetItem`, `PutItem` on the slashing table; `DescribeTable`, `PutItem`, `Query`, `DeleteItem` on the history table; no condition.
+- No `UpdateItem`, `Scan`, batch or transaction action, no table management, on either table.
+- No condition keys: the tables themselves keep the key from deleting or listing records.
 - ARN partition by Region: `aws`, `aws-cn` (`cn-`), `aws-us-gov` (`us-gov-`), `aws-eusc` (`eusc-`) [S2 of 03].
-- Not verified: the policy has not been evaluated by IAM. Boot checks 1 to 4 fail with the missing action if it is too narrow.
+- Not verified: the policy has not been evaluated by IAM. Boot checks 1 to 6 fail with the missing action if it is too narrow.
 
 | # | Source. Fetched 2026-11-24. |
 | --- | --- |
@@ -207,7 +213,6 @@ IAM policy of the store's access key. Identity-based, one table (`dynamodb polic
 | D3 | DynamoDB Developer Guide, Error handling with DynamoDB — https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Programming.Errors.html |
 | D4 | DynamoDB API Reference, Common Error Types — https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/CommonErrors.html |
 | D5 | Service Authorization Reference, Actions, resources, and condition keys for Amazon DynamoDB — https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazondynamodb.html |
-| D6 | DynamoDB Developer Guide, Using IAM policy conditions for fine-grained access control — https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/specifying-conditions.html |
 | D10 | AWS CLI User Guide, Configuration and credential file settings (`cli_binary_format`) — https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html |
 
 ## Boot
