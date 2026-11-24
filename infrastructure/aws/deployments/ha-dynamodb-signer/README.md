@@ -17,7 +17,7 @@ Signing, public-key listing and attestation routes are protected when auth is co
 `/upcheck` and `/healthcheck` are public health endpoints.
 
 Bootstrap installs Nitro prerequisites, but does not launch a signer. The application branch
-must supply the Arm64 parent/EIF, approved key release, credential refresh, and DynamoDB wiring;
+must supply the Arm64 parent/EIF, approved key release, bundle-held store credentials, and DynamoDB wiring;
 see the [concise handoff and interface contract](../DYNAMODB-HANDOFF.md).
 The host IAM role can read/write table bytes; application encryption and integrity checks inside
 the enclave are required. SSE at rest alone does not make this an enclave-only database.

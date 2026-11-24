@@ -88,7 +88,9 @@ Next workloads need separate fresh keys and persistent state: many validators wi
 attestation reservations; identical concurrent requests; conflicting requests across replicas;
 dependency outages and recovery; credential renewal; and a sustained run. Avoid benchmarking only
 retries and calling it database write performance. Nitro suites also need the EIF, attested KMS
-key release, DynamoDB adapters and refreshed credentials before they can claim meaningful results.
+key release, DynamoDB adapters and bundle-held store credentials before they can claim meaningful
+results. Boot-only KMS credentials do not require runtime refresh; test expiry/refresh if temporary
+credentials are later used for the running database client.
 
 After each run, retain the reviewed results and append resource deletion events to the committed
 cloud log while tearing down resources through the deployment workflow. Delete private fixture

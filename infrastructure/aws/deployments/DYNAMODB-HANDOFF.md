@@ -5,7 +5,8 @@ Copy this prompt to the application instance:
 > Work on a separate branch/worktree. Wire the existing DynamoDB slashing/history stores into
 > remote-signer bundle/CLI configuration and the Nitro runtime. Infra supplies separate regional
 > tables with string `pk`/`sk` keys in us-east-2; preserve strong reads and conditional writes.
-> Use refreshed instance-role credentials and AWS HTTPS through the enclave transport. TLS and
+> Keep database credentials inside the encrypted bundle, following D4/Q8; parent-role credentials
+> are only for boot-time KMS and bundle retrieval. Use AWS HTTPS through the enclave transport. TLS and
 > bearer verification must run inside the enclave, reached through an opaque parent listener on
 > TCP 9000. Keep unauthenticated `/upcheck` (200 ready, 503 otherwise), TLS 1.2 compatibility, and
 > graceful shutdown. Deliver pinned Linux Arm64 parent/EIF artifacts, measurements, launch/stop
@@ -41,9 +42,18 @@ on each four-vCPU AL2023 Arm64 host. All replicas share validator membership and
 history writers must not overwrite each other's segments. Infra IAM grants GetItem/PutItem on
 slashing; GetItem/PutItem/Query/DeleteItem on history. No create-table, scan, slashing-delete,
 replication or KMS key-release permissions. Declare any additional required actions explicitly.
-The credential transport must refresh temporary credentials; static launch credentials cannot be
-assumed valid for the host's lifetime. IMDSv2 requires hop limit 1: use the host credential broker,
-not bridged Docker access to IMDS. Egress allows TCP 443, NTS-KE TCP 4460, NTP UDP 123.
+The current Terraform table permissions belong to the parent role. This differs from the current
+[bundle credential contract](../../../specs/remote-signer/04-secrets.md): database credentials are
+bundle-only, with static store-only IAM credentials accepted for now (Q8). Align the table principal
+and bundle provisioning before the Nitro deployment; do not silently reuse the parent role for
+database access. Static credentials need an explicit rotation procedure (new bundle and restart).
+If temporary database credentials are introduced later, they need a separately designed refresh
+path and live expiry tests.
+
+The existing launch credentials are used only at boot for KMS and bundle retrieval; their expiry
+does not itself require a running signer to refresh them. A new launch fetches new credentials.
+IMDSv2 requires hop limit 1: the parent reads credentials, with no metadata route into the enclave.
+Egress allows TCP 443, NTS-KE TCP 4460, NTP UDP 123.
 
 Return an artifact manifest with source commit, SHA-256/OCI digests, EIF measurements, exact
 entrypoints, public bundle locations, clock/forwarder allowlist needs, and SIGTERM/stop behavior.
