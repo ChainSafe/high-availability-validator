@@ -7,3 +7,5 @@
 crash.log
 # Child-module locks are not used by callers. Commit locks in deployment roots.
 aws/resources/**/.terraform.lock.hcl
+
+__pycache__/

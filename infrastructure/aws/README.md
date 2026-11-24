@@ -1,5 +1,11 @@
 # AWS
 
+Every live cloud resource creation and deletion must be appended to the committed
+[resource lifecycle log](./RESOURCE-LOG.md), including partial failures and resources managed by
+Terraform. Apply saved create/destroy plans through `log-terraform.py` from the deployment's admin
+directory, then review and commit the log before continuing. Record manually published images too.
+Keep creation entries after deletion and clean up disposable test installations promptly.
+
 Production database modules use **one region, three instances, and three Availability Zones**.
 The initial deployment region is `us-east-2`; the calling deployment configures the AWS provider.
 There are no single-node or cross-region topology switches in those modules. The separate
