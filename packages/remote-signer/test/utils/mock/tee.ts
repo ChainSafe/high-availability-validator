@@ -16,14 +16,14 @@ const MOCK_DIR_ENV = "REMOTE_SIGNER_MOCK_DIR";
  */
 export const mockTee: Tee = {
   name: "mock",
-  launch: async () => {
+  launch: async (args) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "remote-signer-mock-"));
     return {
       channel: new UnixChannel(dir, "forwarder"),
       // The same Node.js flags and script as this process: it was started through a TypeScript loader
       launcher: new ChildProcessLauncher(
         process.execPath,
-        [...process.execArgv, process.argv[1], "enclave", "--tee", "mock"],
+        [...process.execArgv, process.argv[1], args.probe === true ? "enclave-probe" : "enclave", "--tee", "mock"],
         {...process.env, [MOCK_DIR_ENV]: dir}
       ),
       cleanup: () => fs.rmSync(dir, {recursive: true, force: true}),

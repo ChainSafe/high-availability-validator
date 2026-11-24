@@ -25,7 +25,9 @@ export async function startForwarder(
   signal?: AbortSignal
 ): Promise<Forwarder> {
   const bundles = args.bundle ?? [];
-  if (bundles.length === 0) throw new Error(`--tee ${args.tee} requires --bundle`);
+  // The probe image is not a signer and opens no bundle (05a "Hardware probe")
+  if (args.probe === true && bundles.length > 0) throw new Error("--probe takes no --bundle");
+  if (args.probe !== true && bundles.length === 0) throw new Error(`--tee ${args.tee} requires --bundle`);
   // Ports map 1:1 onto the signer's side of the channel, where both listeners share one namespace
   if (args.metrics && args["metrics.port"] === args.port) throw new Error("--port and --metrics.port must differ");
 

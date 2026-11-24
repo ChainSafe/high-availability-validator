@@ -68,7 +68,7 @@ The flags are read into the same payload object a bundle decrypts to (04); boot 
 
 The signer validates `LaunchConfig` as hostile input: unknown fields, wrong types and out-of-range values refuse to start. `tee` must equal the platform the signer was started as.
 
-Forwarder only (not passed to the signer). `--nitro.eif` is refused without `--tee nitro`:
+Forwarder only (not passed to the signer). `--probe` and `--nitro.eif` are refused with `--tee none`, and `--nitro.eif` with `--tee mock`:
 
 | Flag | Default | Notes |
 | --- | --- | --- |
@@ -76,6 +76,7 @@ Forwarder only (not passed to the signer). `--nitro.eif` is refused without `--t
 | `--nitro.cid` | `16` | Enclave CID |
 | `--nitro.memory` | `2048` | MiB |
 | `--nitro.cpus` | `2` | |
+| `--probe` | off | The EIF is the hardware probe (05a), not a signer: no `--bundle`. With `mock`: runs the probe as the child process. |
 
 ## `bundle tls` options
 
