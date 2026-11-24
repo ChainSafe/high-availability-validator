@@ -10,9 +10,11 @@ The guarantee is conditional: at most one selected operator lies or violates its
 
 **Built in this PR:** a separate [`@lodestar/clock`](../../packages/clock/README.md) package with asynchronous startup/background synchronization and synchronous reads; interval quorum and exchange-bound calculation; sample ageing, timeout, retry, shutdown and continuity checks; clock status; corrected store sampling; one `Clock` interface for Guarded and Slashable signing, with `SystemClock` for trusted hosts; adversarial tests. `QuorumClock` is transport independent and takes trusted `TimeSource` adapters. It has no dependency on Ethereum, stores or the signer.
 
-**Built on `feat/nts-adapters` (2026-11-23):** `NtsTimeSource`, an NTS client in the signer's own process, as a `TimeSource`; see [NTS adapter](#nts-adapter). Verified against an in-process NTS server and, on the wire, against one public operator (Netnod). No quorum of public operators was reachable from the test network.
+**Built 2026-11-23, the time source:** `NtsTimeSource`, an NTS client in the signer's own process, as a `TimeSource`; see [NTS adapter](#nts-adapter). Verified against an in-process NTS server and, on the wire, against one public operator (Netnod). No quorum of public operators was reachable from the test network.
 
-**Still required for production:** platform counter qualification, certificate bootstrap, operator selection and provider policy configuration, Linux/TEE deployment measurements, the datagram relay in the Nitro forwarder, `QuorumClock` in the application, and application integration of health reporting. There is no default clock: the application injects one per platform. `SystemClock` and `StoreClock` make **no ±1 s claim**. The remote-signer application is currently a stub; this PR does not introduce a production NTS network stack or claim that the default application already satisfies the target.
+**Built 2026-11-23, in the application:** `QuorumClock` in the application (`node/clock.ts`), on one `NtsTimeSource` per operator through the platform's `dial` and `dialDatagram`; the datagram relay in the forwarder (05); built-in default operators and a bundle field for the operator's own ([Time sources](#time-sources)). The signer starts only with a quorum.
+
+**Still required for production:** platform counter qualification (500 ppm is assumed, not measured); certificate bootstrap; a run of the default operators from the deployment's network; clock state in metrics and health reporting; Linux/TEE deployment measurements. `SystemClock` and `StoreClock` make **no ±1 s claim**.
 
 **Decided 2026-11-22 (D-g):** the TEE clock is to be built: NTS `TimeSource` adapters, a datagram relay in the Nitro forwarder, `QuorumClock` in the application ([TODO](./TODO.md) 39).
 
@@ -144,20 +146,105 @@ Rounds never overlap. Deadlines abort source queries; a transport which ignores 
 
 The earlier kernel-version claims and third-party Nitro drift reports remain historical research leads, not deployment prerequisites proven by this review. No TDX/SNP/Nitro hardware was available for verification here. A Linux Docker test validates code and network behavior, **not** these TEE security properties.
 
+## Time sources
+
+A time source is one operator's NTS service: a key exchange server (TCP 4460) that names an NTP server (UDP). Several servers of one organisation are **one** source: they fail and lie together.
+
+### In the application
+
+| | |
+| --- | --- |
+| Where configured | Bundle field `clock.sources` (04); `bundle create --clock.sources <file>` (06). Not a start flag: whoever chooses the sources chooses the time, and the launch configuration is not trusted. |
+| No `clock` in the bundle | Trusted host: the host clock. TEE: the defaults below, which are part of the measured image. |
+| `clock` in the bundle | The quorum clock on these sources, on any platform |
+| Count | 4 to 16. One wrong operator is tolerated; four must answer. With six: two silent, or one silent and one wrong. |
+| Start | Key exchange with every source, then up to 5 rounds 2 s apart. No quorum: the signer exits and names the reason per operator. |
+| Running | A round about every 64 s. A source that does not answer counts with its last sample until that is 128 s old. A round without a quorum: the signer refuses to sign at once, retries every second, and logs both changes. |
+| Poll rate | One request per operator per round. Not configurable per source yet. |
+
+```json
+[
+  {"operator": "ptb", "host": "ptbtime1.ptb.de"},
+  {"operator": "netnod", "host": "nts.netnod.se", "ntpServers": ["*:4123"]},
+  {"operator": "own", "host": "nts.example.org", "port": 4460, "ntpServers": ["ntp.example.org:123"], "ca": "<PEM>"}
+]
+```
+
+`ntpServers`: what the key exchange may hand the signer to, `host:port` or `*:port`. Default: `host` on port 123. `ca`: for an operator's own servers; default, the public root certificates.
+
+### Defaults
+
+Chosen on three conditions: the operator's own page says the service is open to the public; nothing says it smears leap seconds; the key exchange worked from the test network. To confirm (D-p).
+
+| Operator | Kind | Key exchange host | NTP | What its page says |
+| --- | --- | --- | --- | --- |
+| PTB, Germany | National metrology institute | `ptbtime1.ptb.de` | 123 | Free, no registration [T1] |
+| Netnod, Sweden | Internet exchange operator; national time service | `nts.netnod.se` | 4123, address differs per key exchange | "A free service available to anyone, anywhere in the world" [T2] |
+| Cloudflare | Company, anycast | `time.cloudflare.com` | 123 | Under its general terms: as is, may end at any time, no rate given [T3]. "Does not implement leap smearing" [T4] |
+| BEV, Austria | National metrology institute | `bevtime1.metrologie.at` | 123 | NTS on all its NTP servers; no liability for outages [T5] |
+| System76 | Company | `virginia.time.system76.com` | 123 | "Free to use anywhere in the world" [T6] |
+| NIC.br, Brazil | Registry | `a.st1.ntp.br` | 123 | Public and free; access from outside Brazil may be blocked temporarily when capacity is short [T7] |
+
+- Verified end to end (authenticated NTP replies): **Netnod only**. The test network drops UDP 123, so for the other five only the key exchange is verified ([Verification](#verification-and-reproducibility)). A run from the deployment's network is required before these defaults are relied on.
+- None of these pages gives a rate limit, a service level, or a statement on use by a commercial service. Asking the operators is open (D-p).
+- Cloudflare's terms forbid "automated bots" on its online services [T3]; whether that is meant for a time client is for a person to read.
+- Leap seconds: only Cloudflare states its policy. The others say nothing; the national institutes serve their realisation of UTC.
+
+### Other operators
+
+Each completed a key exchange from the test network on 2026-11-23, on TCP 4460 with NTP on UDP 123 (`research/nts-sources-probe-macos.json`). None could be verified beyond that there.
+
+| Operator | Kind | Key exchange hosts | Note |
+| --- | --- | --- | --- |
+| PTB | (default) | `ptbtime2.ptb.de`, `ptbtime3.ptb.de`, `ptbtime4.ptb.de` | Alternates of the default |
+| BEV | (default) | `bevtime2.metrologie.at`, `time.metrologie.at` | Alternates |
+| Netnod | (default) | `sth1`, `sth2`, `gbg1`, `mmo1`, `lul1`, `svl1` `.nts.netnod.se`; `nts.ntp.se` | Per site; NTP on 4123, answered from the test network |
+| System76 | (default) | `ohio`, `oregon`, `paris`, `brazil` `.time.system76.com` | Per region |
+| NIC.br | (default) | `c.st1.ntp.br`, `d.st1.ntp.br`, `gps.ntp.br` | `b.st1.ntp.br` did not answer |
+| TimeNL (SIDN Labs), Netherlands | Registry | `ntppool1.time.nl`, `ntppool2.time.nl`, `any.time.nl` | No leap smearing. Fair-use policy: its example of a rate within limits is one request per 1024 s, sixteen times slower than ours. Hard-coding its names into products "marketed on a large scale" is against its terms: contact first [T8]. Not a default for both reasons. |
+| DFM, Denmark | National metrology institute | `time.dfm.dk` | Offers UTC(DFM) over NTS; conditions of use not stated [T9] |
+| Paris Observatory, France | National time laboratory | `ntp.obspm.fr` | Not read directly by us; reported: open to the community, regular users asked to send a message |
+| Meta | Company, anycast | `nts.meta.com`, NTP at `time.meta.com:123` | "Live and free". Leap policy not stated for this service; its earlier public NTP service smeared [T10]. Not a default until Meta states it. A second key exchange 2.5 s after the first timed out. |
+| Canonical | Company | `1.ntp.ubuntu.com` … `4.ntp.ubuntu.com` | For Ubuntu systems; no policy for other use found |
+| University of Cambridge; RWTH Aachen; FAU; Vienna; Strasbourg; Zagreb (FER) | Universities | `ntp0.cam.ac.uk`, `ntp1.rwth-aachen.de`, `ntp3.fau.de`, `ts11.univie.ac.at`, `ntp1.unistra.fr`, `nts1.ntp.hr` | Run for their own networks, or no public statement found. Ask before use. |
+| ROA, Spain; MBIX, Canada; Hetzner; Wiktel | Naval observatory; exchange; companies | `nts1.roa.es`, `time1.mbix.ca`, `ntp1.hetzner.de`, `ntp1.wiktel.com` | No statement of public NTS found |
+
+Not usable:
+
+| Operator | Why |
+| --- | --- |
+| Google Public NTP | No NTS; smears leap seconds [T11] |
+| Amazon Time Sync (`169.254.169.123`, `time.aws.com`) | No NTS found; smears leap seconds (firewall-settings F3). The parent instance's own clock uses it. |
+| NIST, NPL, METAS | Their pages do not mention NTS; no answer on TCP 4460 |
+| Servers run by individuals | Not an operator a validator should depend on; one of them asks for no commercial use without contact |
+
+### Choosing
+
+- Independent organisations, not independent names: two sources that share a provider, a reference clock or an administrator are one fault.
+- Do not mix operators that smear leap seconds with operators that do not (RFC 8633; Cloudflare and Google say the same).
+- Prefer operators in or near the deployment's region for the round trip, and at least two outside it.
+- Allow outbound TCP 4460 and the operators' NTP ports ([firewall-settings](./firewall-settings.md)).
+- More than five sources buys availability, not a larger fault allowance: still one wrong operator.
+
+| # | Source. Read directly 2026-11-23 unless noted. |
+| --- | --- |
+| T1 | https://time.ptb.de/index.html — "kostenlos und ohne vorherige Anmeldung" |
+| T2 | https://www.netnod.se/nts/network-time-security |
+| T3 | https://www.cloudflare.com/website-terms/ (effective 2025-08-01) via https://developers.cloudflare.com/time-services/tos/. Read through a summarising fetch: re-read before relying on a clause. |
+| T4 | https://developers.cloudflare.com/time-services/ntp/ |
+| T5 | https://www.bev.gv.at/en/Topics/Metrology-Service/Metrological-Subject-Fields/Time-Services/Internet-Time-Synchronization.html; the liability sentence from the German page, through a summarising fetch |
+| T6 | https://system76.com/time |
+| T7 | https://ntp.br/faq/ |
+| T8 | https://time.nl/index_en.html |
+| T9 | https://dfm.dk/en/ntp/ |
+| T10 | https://engineering.fb.com/2026/10/06/production-engineering/nts-authenticated-time-at-meta/, https://engineering.fb.com/2020/03/18/production-engineering/ntp-service/. Through a summarising fetch. |
+| T11 | https://developers.google.com/time/faq. Through a summarising fetch. |
+
+Rows without a source number rest on the key exchange alone and on third-party lists used as leads (github.com/jauderho/nts-servers).
+
 ## Sources and independent checks
 
-Candidate operators, with current primary service descriptions:
-
-| Operator | Candidate NTS-KE host | Service/policy source |
-| --- | --- | --- |
-| PTB | `ptbtime1.ptb.de` (alternates 2–4, same operator) | [PTB service table](https://time.ptb.de/index.html) |
-| BEV | `bevtime1.metrologie.at` (alternate 2, same operator) | [BEV time service](https://www.bev.gv.at/Themen/Mess-und-Eichwesen/Messtechnische-Fachbereiche/Zeitdienste/Zeitsynchronisation-Internet.html) |
-| Netnod | `nts.netnod.se` | [Public free NTS service](https://www.netnod.se/nts/network-time-security), [setup/ports](https://www.netnod.se/netnod-time/how-to-use-nts) |
-| Cloudflare | `time.cloudflare.com` | [NTS](https://developers.cloudflare.com/time-services/nts/), [applicable terms](https://developers.cloudflare.com/time-services/tos/) |
-| NIC.br | `a.st1.ntp.br` | [NTP.br FAQ](https://ntp.br/faq/); check foreign-access/load policy |
-| Meta | `nts.meta.com` | [Service and open-source client announcement](https://engineering.fb.com/2026/10/06/production-engineering/nts-authenticated-time-at-meta/); qualify leap policy before combining |
-
-This is a candidate catalog, **not a hardcoded or region-qualified production set**. Failures from one test location do not prove global outages. Count an operator once even when using several failover hosts. Terms and reachability can change; monitor both. TimeNL's [fair-use policy](https://time.nl/index_en.html) gives 1024 s as an example poll interval, so it cannot casually join a 64 s polling set. Respect per-provider limits and introduce jitter; a fleet should not independently burst every public service on startup.
+Operators: [Time sources](#time-sources). Failures from one test location do not prove global outages. Terms and reachability change; monitor both. A fleet should not burst every public service at once on startup.
 
 Use additional methods for different purposes:
 
@@ -211,7 +298,7 @@ Deviations and limits:
 | Leap seconds | Announcement reported in `status()`, not acted on |
 | Certificate bootstrap | Open, as below. The validity-period check bounds what an expired stolen key can assert; it is not a time source |
 | Persisted cookies (RFC 8915 5.7 SHOULD) | Not implemented: every start runs NTS-KE |
-| Operators' servers | Netnod named a different NTP address at each of several key exchanges (port 4123), so its policy entry is `*:4123`, and a forwarder allowlist must cover all of them |
+| Operators' servers | Netnod named a different NTP address at each of several key exchanges (port 4123), so its policy entry is `*:4123`, and a firewall rule must cover all of them |
 
 Certificate bootstrap is a separate dependency. RFC 8915 §8.5 discusses the circular dependency between accurate time and certificate validity. Pinning a CA does not remove expiration checks, and globally disabling certificate validation is unacceptable. Provision a bounded coarse time from an appropriately trusted platform source or an independently authenticated pinned-key service; check certificate validity across that interval, then require the NTS quorum before signing. Define key rotation and expired-image recovery. The production bootstrap mechanism remains open.
 

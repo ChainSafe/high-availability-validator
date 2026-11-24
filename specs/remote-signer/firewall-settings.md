@@ -24,8 +24,8 @@ Nothing else listens on an IP address. The vsock ports between forwarder and enc
 
 | Destination | Port | Needed when | Status |
 | --- | --- | --- | --- |
-| Time operators, key exchange (NTS-KE) | TCP 4460 | The clock is a quorum of time sources: every TEE, and any bundle with `clock` (08) | Built, `feat/tee-clock` |
-| Time operators, NTP | UDP 123. Netnod: UDP 4123. | Same | Built, `feat/tee-clock` |
+| Time operators, key exchange (NTS-KE) | TCP 4460 | The clock is a quorum of time sources: every TEE, and any bundle with `clock` (08) | Built |
+| Time operators, NTP | UDP 123. Netnod: UDP 4123. | Same | Built |
 | AWS KMS, `kms.<region>.amazonaws.com` | TCP 443 | Bundle key release through KMS (04) | Planned (TODO 16, 17). Reachable without internet through an interface VPC endpoint [F4]. |
 | Bundle location: S3, Secrets Manager | TCP 443 | `s3://`, `awssm://` bundle URIs (04) | Planned (TODO 16) |
 | PostgreSQL server | TCP 5432, or the port in the bundle | `store.type` `postgres` | Built, `feat/postgres-store` |

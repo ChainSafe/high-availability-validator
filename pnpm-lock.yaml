@@ -78,6 +78,9 @@ importers:
       '@chainsafe/blst':
         specifier: ^2.2.0
         version: 2.2.0
+      '@lodestar/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@lodestar/config':
         specifier: 'catalog:'
         version: 1.51.0

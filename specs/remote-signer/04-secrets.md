@@ -36,6 +36,9 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
     "tls": {"cert": "<PEM chain>", "key": "<PEM>"},
     "auth": {"signing": ["<sha256 hex of token>"], "admin": ["<sha256 hex of token>"]}
   },
+  "clock": {
+    "sources": [{"operator": "netnod", "host": "nts.netnod.se", "port": 4460, "ntpServers": ["*:4123"], "ca": "<PEM>"}]
+  },
   "keys": [
     {"scheme": "bls12381", "secretKey": "0x.."},
     {"scheme": "bls12381", "keystore": {"...": "EIP-2335"}, "password": "..."}
@@ -49,6 +52,7 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 | `network` | Yes | Must match store `meta` and every request's `fork_info`. `chainConfig` = lodestar network name or inline chain config; with `genesisTime` it gives fork versions and slot / epoch start times (03 time bound). |
 | `store` | Yes | Type + config + credentials (D4). Schema per backend. Built so far: `{"type": "memory"}`, `{"type": "file", "dir": ".."}` (slashing records in `<dir>/slashing`, history in `<dir>/history`). |
 | `api` | In a TEE | `tls`: API server certificate + key. `auth`: SHA-256 of each accepted bearer token per role; a role may be absent or empty (06). Rotation = new bundle + restart. |
+| `clock` | No | Time sources (08 "Time sources"): 4 to 16, one per `operator`. `port` (4460), `ntpServers` (`host:123`) and `ca` (public roots) are optional. Present: the signer takes time from these on any platform. Absent: host clock on a trusted host, built-in defaults in a TEE. In the bundle because whoever chooses the sources chooses the time: the launch configuration is not trusted. |
 | `keys` | Yes | Raw key or keystore + password (Q6) |
 | `interchange` | No | EIP-3076 object (Q3). Not built: a non-null value refuses to start. |
 

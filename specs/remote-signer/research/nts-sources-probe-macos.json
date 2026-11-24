@@ -1,0 +1,2817 @@
+{
+  "note": "Merged raw output of probe.mjs runs. IPv4. Caps per host: 2 key exchanges, 3 NTP requests. This network is known to drop UDP 123: no reply on port 123 after a good key exchange says nothing about the server. mode: full = explicit KE then NtsTimeSource (second KE) then NTP; keonly = one KE only; direct = one KE inside NtsTimeSource then NTP (single retry of a host whose first KE failed).",
+  "runs": [
+    {
+      "startedAt": "2026-11-23T22:07:28.302Z",
+      "node": "v24.22.1",
+      "openssl": "3.5.9",
+      "platform": "darwin/arm64",
+      "addressFamily": 4,
+      "caps": {
+        "keyExchangesPerHost": 2,
+        "ntpRequestsPerHost": 3
+      },
+      "note": "This network is known to drop UDP port 123: a timeout after a good key exchange says nothing about the server.",
+      "results": [
+        {
+          "operatorId": "ptb",
+          "host": "ptbtime1.ptb.de",
+          "startedAt": "2026-11-23T22:07:28.306Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1109,
+            "ntpHost": "ptbtime1.ptb.de",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-02-13T04:06:28.000Z",
+            "secondRun": "ptbtime1.ptb.de:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ptbtime1.ptb.de:123",
+              "error": "ptb: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ptbtime1.ptb.de:123",
+              "error": "ptb: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ptbtime1.ptb.de:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ptbtime1.ptb.de:4460",
+            "ptbtime1.ptb.de:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "netnod",
+          "host": "nts.netnod.se",
+          "startedAt": "2026-11-23T22:07:40.777Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1136,
+            "ntpHost": "194.58.203.197",
+            "ntpPort": 4123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-27T17:10:10.000Z",
+            "secondRun": "194.58.203.197:4123"
+          },
+          "samples": [
+            {
+              "ok": true,
+              "to": "194.58.203.197:4123",
+              "roundTripMs": 218.6,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 110,
+              "hostClockOffsetMs": -185
+            },
+            {
+              "ok": true,
+              "to": "194.58.203.197:4123",
+              "roundTripMs": 248.4,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 124.5,
+              "hostClockOffsetMs": -174
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "194.58.203.197:4123",
+            "unusedCookies": 8,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": null
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "nts.netnod.se:4460",
+            "nts.netnod.se:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        }
+      ],
+      "finishedAt": "2026-11-23T22:07:50.281Z",
+      "file": "test-run.json",
+      "mode": "full"
+    },
+    {
+      "startedAt": "2026-11-23T22:08:07.489Z",
+      "node": "v24.22.1",
+      "openssl": "3.5.9",
+      "platform": "darwin/arm64",
+      "addressFamily": 4,
+      "caps": {
+        "keyExchangesPerHost": 2,
+        "ntpRequestsPerHost": 3
+      },
+      "note": "This network is known to drop UDP port 123: a timeout after a good key exchange says nothing about the server.",
+      "results": [
+        {
+          "operatorId": "ptb",
+          "host": "ptbtime2.ptb.de",
+          "startedAt": "2026-11-23T22:08:07.494Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1038,
+            "ntpHost": "ptbtime2.ptb.de",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-09T03:03:45.000Z",
+            "secondRun": "ptbtime2.ptb.de:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ptbtime2.ptb.de:123",
+              "error": "ptb: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ptbtime2.ptb.de:123",
+              "error": "ptb: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ptbtime2.ptb.de:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ptbtime2.ptb.de:4460",
+            "ptbtime2.ptb.de:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "ptb",
+          "host": "ptbtime3.ptb.de",
+          "startedAt": "2026-11-23T22:08:19.858Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1081,
+            "ntpHost": "ptbtime3.ptb.de",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-09T03:06:39.000Z",
+            "secondRun": "ptbtime3.ptb.de:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ptbtime3.ptb.de:123",
+              "error": "ptb: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ptbtime3.ptb.de:123",
+              "error": "ptb: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ptbtime3.ptb.de:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ptbtime3.ptb.de:4460",
+            "ptbtime3.ptb.de:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "ptb",
+          "host": "ptbtime4.ptb.de",
+          "startedAt": "2026-11-23T22:08:34.045Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1003,
+            "ntpHost": "ptbtime4.ptb.de",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-16T03:04:46.000Z",
+            "secondRun": "ptbtime4.ptb.de:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ptbtime4.ptb.de:123",
+              "error": "ptb: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ptbtime4.ptb.de:123",
+              "error": "ptb: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ptbtime4.ptb.de:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ptbtime4.ptb.de:4460",
+            "ptbtime4.ptb.de:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "bev",
+          "host": "bevtime1.metrologie.at",
+          "startedAt": "2026-11-23T22:08:46.435Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE failed: Client network socket disconnected before secure TLS connection was established",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "bevtime1.metrologie.at:4460"
+          ],
+          "ntpRequestsSent": 0,
+          "mode": "full"
+        },
+        {
+          "operatorId": "bev",
+          "host": "bevtime2.metrologie.at",
+          "startedAt": "2026-11-23T22:08:54.077Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1153,
+            "ntpHost": "bevtime2.metrologie.at",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-01-25T23:04:45.000Z",
+            "secondRun": "bevtime2.metrologie.at:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "bevtime2.metrologie.at:123",
+              "error": "bev: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "bevtime2.metrologie.at:123",
+              "error": "bev: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "bevtime2.metrologie.at:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "bevtime2.metrologie.at:4460",
+            "bevtime2.metrologie.at:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "bev",
+          "host": "time.metrologie.at",
+          "startedAt": "2026-11-23T22:09:06.655Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1564,
+            "ntpHost": "time.metrologie.at",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2026-12-23T07:31:34.000Z",
+            "secondRun": "time.metrologie.at:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "time.metrologie.at:123",
+              "error": "bev: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "time.metrologie.at:123",
+              "error": "bev: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "time.metrologie.at:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "time.metrologie.at:4460",
+            "time.metrologie.at:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "cloudflare",
+          "host": "time.cloudflare.com",
+          "startedAt": "2026-11-23T22:09:19.582Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 397,
+            "ntpHost": "time.cloudflare.com",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-02-17T21:30:57.000Z",
+            "secondRun": "time.cloudflare.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "time.cloudflare.com:123",
+              "error": "cloudflare: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "time.cloudflare.com:123",
+              "error": "cloudflare: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "time.cloudflare.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "time.cloudflare.com:4460",
+            "time.cloudflare.com:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "nic.br",
+          "host": "a.st1.ntp.br",
+          "startedAt": "2026-11-23T22:09:30.927Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 749,
+            "ntpHost": "a.st1.ntp.br",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-30T20:02:24.000Z",
+            "secondRun": "a.st1.ntp.br:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "a.st1.ntp.br:123",
+              "error": "nic.br: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "a.st1.ntp.br:123",
+              "error": "nic.br: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "a.st1.ntp.br:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "a.st1.ntp.br:4460",
+            "a.st1.ntp.br:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "nic.br",
+          "host": "b.st1.ntp.br",
+          "startedAt": "2026-11-23T22:09:42.971Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE did not finish within 12000 ms",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "b.st1.ntp.br:4460"
+          ],
+          "ntpRequestsSent": 0,
+          "mode": "full"
+        },
+        {
+          "operatorId": "nic.br",
+          "host": "c.st1.ntp.br",
+          "startedAt": "2026-11-23T22:09:56.474Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 848,
+            "ntpHost": "c.st1.ntp.br",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-02-12T20:05:02.000Z",
+            "secondRun": "c.st1.ntp.br:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "c.st1.ntp.br:123",
+              "error": "nic.br: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "c.st1.ntp.br:123",
+              "error": "nic.br: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "c.st1.ntp.br:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "c.st1.ntp.br:4460",
+            "c.st1.ntp.br:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "nic.br",
+          "host": "d.st1.ntp.br",
+          "startedAt": "2026-11-23T22:10:08.958Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1012,
+            "ntpHost": "d.st1.ntp.br",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2026-12-28T04:07:59.000Z",
+            "secondRun": "d.st1.ntp.br:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "d.st1.ntp.br:123",
+              "error": "nic.br: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "d.st1.ntp.br:123",
+              "error": "nic.br: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "d.st1.ntp.br:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "d.st1.ntp.br:4460",
+            "d.st1.ntp.br:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "nic.br",
+          "host": "gps.ntp.br",
+          "startedAt": "2026-11-23T22:10:21.624Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 839,
+            "ntpHost": "gps.ntp.br",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-25T20:29:21.000Z",
+            "secondRun": "gps.ntp.br:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "gps.ntp.br:123",
+              "error": "nic.br: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "gps.ntp.br:123",
+              "error": "nic.br: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "gps.ntp.br:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "gps.ntp.br:4460",
+            "gps.ntp.br:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "meta",
+          "host": "nts.meta.com",
+          "startedAt": "2026-11-23T22:10:33.777Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 366,
+            "ntpHost": "time.meta.com",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2026-12-01T23:59:59.000Z"
+          },
+          "samples": [],
+          "error": "TIME_UNAVAILABLE: meta: NTS-KE did not finish within 15000 ms",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "nts.meta.com:4460",
+            "nts.meta.com:4460"
+          ],
+          "ntpRequestsSent": 0,
+          "mode": "full"
+        },
+        {
+          "operatorId": "netnod",
+          "host": "sth1.nts.netnod.se",
+          "startedAt": "2026-11-23T22:10:53.148Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 4918,
+            "ntpHost": "194.58.207.79",
+            "ntpPort": 4123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-02-01T03:10:05.000Z",
+            "secondRun": "194.58.207.79:4123"
+          },
+          "samples": [
+            {
+              "ok": true,
+              "to": "194.58.207.79:4123",
+              "roundTripMs": 230,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 115.5,
+              "hostClockOffsetMs": -174
+            },
+            {
+              "ok": true,
+              "to": "194.58.207.79:4123",
+              "roundTripMs": 215.7,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 108.5,
+              "hostClockOffsetMs": -183
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "194.58.207.79:4123",
+            "unusedCookies": 8,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": null
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "sth1.nts.netnod.se:4460",
+            "sth1.nts.netnod.se:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "netnod",
+          "host": "sth2.nts.netnod.se",
+          "startedAt": "2026-11-23T22:11:10.402Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1242,
+            "ntpHost": "194.58.207.80",
+            "ntpPort": 4123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-02-01T03:10:17.000Z",
+            "secondRun": "194.58.207.80:4123"
+          },
+          "samples": [
+            {
+              "ok": true,
+              "to": "194.58.207.80:4123",
+              "roundTripMs": 219.2,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 110,
+              "hostClockOffsetMs": -185
+            },
+            {
+              "ok": true,
+              "to": "194.58.207.80:4123",
+              "roundTripMs": 212.8,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 107,
+              "hostClockOffsetMs": -182
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "194.58.207.80:4123",
+            "unusedCookies": 8,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": null
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "sth2.nts.netnod.se:4460",
+            "sth2.nts.netnod.se:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "netnod",
+          "host": "gbg1.nts.netnod.se",
+          "startedAt": "2026-11-23T22:11:20.263Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1080,
+            "ntpHost": "194.58.203.196",
+            "ntpPort": 4123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-02-11T17:07:17.000Z",
+            "secondRun": "194.58.203.196:4123"
+          },
+          "samples": [
+            {
+              "ok": true,
+              "to": "194.58.203.196:4123",
+              "roundTripMs": 216.3,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 108.5,
+              "hostClockOffsetMs": -189
+            },
+            {
+              "ok": true,
+              "to": "194.58.203.196:4123",
+              "roundTripMs": 230.4,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 116,
+              "hostClockOffsetMs": -179
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "194.58.203.196:4123",
+            "unusedCookies": 8,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": null
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "gbg1.nts.netnod.se:4460",
+            "gbg1.nts.netnod.se:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "netnod",
+          "host": "mmo1.nts.netnod.se",
+          "startedAt": "2026-11-23T22:11:29.859Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1036,
+            "ntpHost": "194.58.204.196",
+            "ntpPort": 4123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-19T16:08:57.000Z",
+            "secondRun": "194.58.204.196:4123"
+          },
+          "samples": [
+            {
+              "ok": true,
+              "to": "194.58.204.196:4123",
+              "roundTripMs": 411.5,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 206.5,
+              "hostClockOffsetMs": -92
+            },
+            {
+              "ok": true,
+              "to": "194.58.204.196:4123",
+              "roundTripMs": 235,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 118,
+              "hostClockOffsetMs": -184
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "194.58.204.196:4123",
+            "unusedCookies": 8,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": null
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "mmo1.nts.netnod.se:4460",
+            "mmo1.nts.netnod.se:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "netnod",
+          "host": "lul1.nts.netnod.se",
+          "startedAt": "2026-11-23T22:11:39.597Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1034,
+            "ntpHost": "194.58.206.196",
+            "ntpPort": 4123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-02-14T05:10:59.000Z",
+            "secondRun": "194.58.206.196:4123"
+          },
+          "samples": [
+            {
+              "ok": true,
+              "to": "194.58.206.196:4123",
+              "roundTripMs": 242.4,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 121.5,
+              "hostClockOffsetMs": -186
+            },
+            {
+              "ok": true,
+              "to": "194.58.206.196:4123",
+              "roundTripMs": 247.8,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 124.5,
+              "hostClockOffsetMs": -192
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "194.58.206.196:4123",
+            "unusedCookies": 8,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": null
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "lul1.nts.netnod.se:4460",
+            "lul1.nts.netnod.se:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "netnod",
+          "host": "svl1.nts.netnod.se",
+          "startedAt": "2026-11-23T22:11:48.997Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1093,
+            "ntpHost": "194.58.205.196",
+            "ntpPort": 4123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-02-01T15:59:46.000Z",
+            "secondRun": "194.58.205.196:4123"
+          },
+          "samples": [
+            {
+              "ok": true,
+              "to": "194.58.205.196:4123",
+              "roundTripMs": 228.4,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 114.5,
+              "hostClockOffsetMs": -186
+            },
+            {
+              "ok": true,
+              "to": "194.58.205.196:4123",
+              "roundTripMs": 304.7,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 153,
+              "hostClockOffsetMs": -213
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "194.58.205.196:4123",
+            "unusedCookies": 8,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": null
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "svl1.nts.netnod.se:4460",
+            "svl1.nts.netnod.se:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "timenl",
+          "host": "ntppool1.time.nl",
+          "startedAt": "2026-11-23T22:11:58.604Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 970,
+            "ntpHost": "ntppool1.time.nl",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-01-29T20:17:20.000Z",
+            "secondRun": "ntppool1.time.nl:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntppool1.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntppool1.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntppool1.time.nl:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntppool1.time.nl:4460",
+            "ntppool1.time.nl:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "timenl",
+          "host": "ntppool2.time.nl",
+          "startedAt": "2026-11-23T22:12:10.948Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 946,
+            "ntpHost": "ntppool2.time.nl",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-01-29T20:34:19.000Z",
+            "secondRun": "ntppool2.time.nl:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntppool2.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntppool2.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntppool2.time.nl:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntppool2.time.nl:4460",
+            "ntppool2.time.nl:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "timenl",
+          "host": "ntppool3.time.nl",
+          "startedAt": "2026-11-23T22:12:23.288Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1017,
+            "ntpHost": "ntppool3.time.nl",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-01-29T19:28:05.000Z",
+            "secondRun": "ntppool3.time.nl:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntppool3.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntppool3.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntppool3.time.nl:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntppool3.time.nl:4460",
+            "ntppool3.time.nl:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "timenl",
+          "host": "ntppool4.time.nl",
+          "startedAt": "2026-11-23T22:12:36.796Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 909,
+            "ntpHost": "ntppool4.time.nl",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-01-29T21:36:53.000Z",
+            "secondRun": "ntppool4.time.nl:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntppool4.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntppool4.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntppool4.time.nl:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntppool4.time.nl:4460",
+            "ntppool4.time.nl:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "timenl",
+          "host": "any.time.nl",
+          "startedAt": "2026-11-23T22:12:49.092Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 596,
+            "ntpHost": "any.time.nl",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-06-06T09:32:06.000Z",
+            "secondRun": "any.time.nl:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "any.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "any.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "any.time.nl:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "any.time.nl:4460",
+            "any.time.nl:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "timenl",
+          "host": "ntspool.time.nl",
+          "startedAt": "2026-11-23T22:13:00.730Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 854,
+            "ntpHost": "ntspool.time.nl",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-01-29T21:36:53.000Z",
+            "secondRun": "ntspool.time.nl:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntspool.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntspool.time.nl:123",
+              "error": "timenl: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntspool.time.nl:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntspool.time.nl:4460",
+            "ntspool.time.nl:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "system76",
+          "host": "ohio.time.system76.com",
+          "startedAt": "2026-11-23T22:13:12.903Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 574,
+            "ntpHost": "ohio.time.system76.com",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-29T18:24:40.000Z",
+            "secondRun": "ohio.time.system76.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ohio.time.system76.com:123",
+              "error": "system76: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ohio.time.system76.com:123",
+              "error": "system76: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ohio.time.system76.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ohio.time.system76.com:4460",
+            "ohio.time.system76.com:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "system76",
+          "host": "oregon.time.system76.com",
+          "startedAt": "2026-11-23T22:13:24.572Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 731,
+            "ntpHost": "oregon.time.system76.com",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-26T18:59:39.000Z",
+            "secondRun": "oregon.time.system76.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "oregon.time.system76.com:123",
+              "error": "system76: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "oregon.time.system76.com:123",
+              "error": "system76: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "oregon.time.system76.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "oregon.time.system76.com:4460",
+            "oregon.time.system76.com:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "system76",
+          "host": "virginia.time.system76.com",
+          "startedAt": "2026-11-23T22:13:36.481Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 447,
+            "ntpHost": "virginia.time.system76.com",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-27T14:17:14.000Z",
+            "secondRun": "virginia.time.system76.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "virginia.time.system76.com:123",
+              "error": "system76: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "virginia.time.system76.com:123",
+              "error": "system76: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "virginia.time.system76.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "virginia.time.system76.com:4460",
+            "virginia.time.system76.com:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "system76",
+          "host": "paris.time.system76.com",
+          "startedAt": "2026-11-23T22:13:47.864Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 869,
+            "ntpHost": "paris.time.system76.com",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-27T21:04:31.000Z",
+            "secondRun": "paris.time.system76.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "paris.time.system76.com:123",
+              "error": "system76: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "paris.time.system76.com:123",
+              "error": "system76: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "paris.time.system76.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "paris.time.system76.com:4460",
+            "paris.time.system76.com:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "system76",
+          "host": "brazil.time.system76.com",
+          "startedAt": "2026-11-23T22:14:01.741Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 947,
+            "ntpHost": "brazil.time.system76.com",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-30T11:00:28.000Z",
+            "secondRun": "brazil.time.system76.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "brazil.time.system76.com:123",
+              "error": "system76: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "brazil.time.system76.com:123",
+              "error": "system76: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "brazil.time.system76.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "brazil.time.system76.com:4460",
+            "brazil.time.system76.com:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "ubuntu",
+          "host": "1.ntp.ubuntu.com",
+          "startedAt": "2026-11-23T22:14:14.219Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 802,
+            "ntpHost": "1.ntp.ubuntu.com",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-02-07T17:55:32.000Z",
+            "secondRun": "1.ntp.ubuntu.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "1.ntp.ubuntu.com:123",
+              "error": "ubuntu: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "1.ntp.ubuntu.com:123",
+              "error": "ubuntu: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "1.ntp.ubuntu.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "1.ntp.ubuntu.com:4460",
+            "1.ntp.ubuntu.com:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        },
+        {
+          "operatorId": "dfm",
+          "host": "time.dfm.dk",
+          "startedAt": "2026-11-23T22:14:26.470Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1230,
+            "ntpHost": "time.dfm.dk",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2026-12-28T22:50:14.000Z",
+            "secondRun": "time.dfm.dk:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "time.dfm.dk:123",
+              "error": "dfm: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "time.dfm.dk:123",
+              "error": "dfm: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "time.dfm.dk:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "time.dfm.dk:4460",
+            "time.dfm.dk:4460"
+          ],
+          "ntpRequestsSent": 2,
+          "mode": "full"
+        }
+      ],
+      "finishedAt": "2026-11-23T22:14:39.039Z",
+      "file": "run-a.json",
+      "mode": "full"
+    },
+    {
+      "startedAt": "2026-11-23T22:14:37.790Z",
+      "node": "v24.22.1",
+      "openssl": "3.5.9",
+      "platform": "darwin/arm64",
+      "addressFamily": 4,
+      "caps": {
+        "keyExchangesPerHost": 2,
+        "ntpRequestsPerHost": 3
+      },
+      "note": "This network is known to drop UDP port 123: a timeout after a good key exchange says nothing about the server.",
+      "results": [
+        {
+          "operatorId": "netnod-ntp.se",
+          "host": "nts.ntp.se",
+          "startedAt": "2026-11-23T22:14:37.791Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 4914,
+            "ntpHost": "194.58.207.79",
+            "ntpPort": 4123,
+            "cookies": 8,
+            "cookieBytes": 100,
+            "certificateNotAfter": "2027-01-27T23:07:55.000Z",
+            "secondRun": "194.58.207.79:4123"
+          },
+          "samples": [
+            {
+              "ok": true,
+              "to": "194.58.207.79:4123",
+              "roundTripMs": 214.7,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 108,
+              "hostClockOffsetMs": -188
+            },
+            {
+              "ok": true,
+              "to": "194.58.207.79:4123",
+              "roundTripMs": 212.1,
+              "requestBytes": 228,
+              "replyBytes": 228,
+              "stratum": 1,
+              "leapIndicator": 0,
+              "radiusMs": 106.5,
+              "hostClockOffsetMs": -187
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "194.58.207.79:4123",
+            "unusedCookies": 8,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": null
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "nts.ntp.se:4460",
+            "nts.ntp.se:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "netnod-ntp.se",
+          "host": "sth1.nts.ntp.se",
+          "startedAt": "2026-11-23T22:14:55.136Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE failed: getaddrinfo ENOTFOUND sth1.nts.ntp.se",
+          "mode": "full",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "sth1.nts.ntp.se:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "mbix",
+          "host": "time1.mbix.ca",
+          "startedAt": "2026-11-23T22:14:56.835Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 814,
+            "ntpHost": "time1.mbix.ca",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2026-12-24T03:56:36.000Z",
+            "secondRun": "time1.mbix.ca:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "time1.mbix.ca:123",
+              "error": "mbix: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "time1.mbix.ca:123",
+              "error": "mbix: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "time1.mbix.ca:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "time1.mbix.ca:4460",
+            "time1.mbix.ca:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "mbix",
+          "host": "time2.mbix.ca",
+          "startedAt": "2026-11-23T22:15:08.804Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 953,
+            "ntpHost": "time2.mbix.ca",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-02-12T05:59:00.000Z",
+            "secondRun": "time2.mbix.ca:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "time2.mbix.ca:123",
+              "error": "mbix: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "time2.mbix.ca:123",
+              "error": "mbix: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "time2.mbix.ca:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "time2.mbix.ca:4460",
+            "time2.mbix.ca:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "mbix",
+          "host": "time3.mbix.ca",
+          "startedAt": "2026-11-23T22:15:21.466Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 634,
+            "ntpHost": "time3.mbix.ca",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-02-11T12:11:05.000Z",
+            "secondRun": "time3.mbix.ca:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "time3.mbix.ca:123",
+              "error": "mbix: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "time3.mbix.ca:123",
+              "error": "mbix: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "time3.mbix.ca:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "time3.mbix.ca:4460",
+            "time3.mbix.ca:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "cambridge",
+          "host": "ntp0.cam.ac.uk",
+          "startedAt": "2026-11-23T22:15:33.336Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 3079,
+            "ntpHost": "ntp0.cam.ac.uk",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-04-24T23:59:59.000Z",
+            "secondRun": "ntp0.cam.ac.uk:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntp0.cam.ac.uk:123",
+              "error": "cambridge: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntp0.cam.ac.uk:123",
+              "error": "cambridge: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntp0.cam.ac.uk:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntp0.cam.ac.uk:4460",
+            "ntp0.cam.ac.uk:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "cambridge",
+          "host": "ntp1.cam.ac.uk",
+          "startedAt": "2026-11-23T22:15:47.657Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 3340,
+            "ntpHost": "ntp1.cam.ac.uk",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-04-24T23:59:59.000Z",
+            "secondRun": "ntp1.cam.ac.uk:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntp1.cam.ac.uk:123",
+              "error": "cambridge: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntp1.cam.ac.uk:123",
+              "error": "cambridge: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntp1.cam.ac.uk:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntp1.cam.ac.uk:4460",
+            "ntp1.cam.ac.uk:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "cambridge",
+          "host": "ntp2.cam.ac.uk",
+          "startedAt": "2026-11-23T22:16:02.255Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE did not finish within 12000 ms",
+          "mode": "full",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "ntp2.cam.ac.uk:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "cambridge",
+          "host": "ntp3.cam.ac.uk",
+          "startedAt": "2026-11-23T22:16:15.756Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 2851,
+            "ntpHost": "ntp3.cam.ac.uk",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-04-23T23:59:59.000Z",
+            "secondRun": "ntp3.cam.ac.uk:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntp3.cam.ac.uk:123",
+              "error": "cambridge: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntp3.cam.ac.uk:123",
+              "error": "cambridge: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntp3.cam.ac.uk:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntp3.cam.ac.uk:4460",
+            "ntp3.cam.ac.uk:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "fau",
+          "host": "ntp3.fau.de",
+          "startedAt": "2026-11-23T22:16:29.869Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 4207,
+            "ntpHost": "ntp3.fau.de",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-01-09T04:24:02.000Z"
+          },
+          "samples": [],
+          "error": "TIME_UNAVAILABLE: fau: NTS-KE did not finish within 15000 ms",
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntp3.fau.de:4460",
+            "ntp3.fau.de:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "obspm",
+          "host": "ntp.obspm.fr",
+          "startedAt": "2026-11-23T22:16:53.079Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1056,
+            "ntpHost": "ntp.obspm.fr",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2026-12-01T10:18:15.000Z",
+            "secondRun": "ntp.obspm.fr:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntp.obspm.fr:123",
+              "error": "obspm: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntp.obspm.fr:123",
+              "error": "obspm: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntp.obspm.fr:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntp.obspm.fr:4460",
+            "ntp.obspm.fr:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "fer",
+          "host": "nts1.ntp.hr",
+          "startedAt": "2026-11-23T22:17:05.471Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1068,
+            "ntpHost": "nts1.ntp.hr",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-05-23T23:59:59.000Z",
+            "secondRun": "nts1.ntp.hr:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "nts1.ntp.hr:123",
+              "error": "fer: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "nts1.ntp.hr:123",
+              "error": "fer: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "nts1.ntp.hr:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "nts1.ntp.hr:4460",
+            "nts1.ntp.hr:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "fer",
+          "host": "nts2.ntp.hr",
+          "startedAt": "2026-11-23T22:17:18.067Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 1165,
+            "ntpHost": "nts2.ntp.hr",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-05-23T23:59:59.000Z",
+            "secondRun": "nts2.ntp.hr:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "nts2.ntp.hr:123",
+              "error": "fer: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "nts2.ntp.hr:123",
+              "error": "fer: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "nts2.ntp.hr:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "nts2.ntp.hr:4460",
+            "nts2.ntp.hr:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "roa",
+          "host": "nts1.roa.es",
+          "startedAt": "2026-11-23T22:17:30.776Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 3787,
+            "ntpHost": "nts1.roa.es",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-04-17T06:45:48.000Z",
+            "secondRun": "nts1.roa.es:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "nts1.roa.es:123",
+              "error": "roa: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "nts1.roa.es:123",
+              "error": "roa: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "nts1.roa.es:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "nts1.roa.es:4460",
+            "nts1.roa.es:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "switch",
+          "host": "swice-nts1.switch.ch",
+          "startedAt": "2026-11-23T22:17:46.878Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE failed: Client network socket disconnected before secure TLS connection was established",
+          "mode": "full",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "swice-nts1.switch.ch:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "zug",
+          "host": "tick.zg.ch",
+          "startedAt": "2026-11-23T22:17:54.157Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE did not finish within 12000 ms",
+          "mode": "full",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "tick.zg.ch:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "rwth",
+          "host": "ntp1.rwth-aachen.de",
+          "startedAt": "2026-11-23T22:18:07.659Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 8255,
+            "ntpHost": "ntp1.rwth-aachen.de",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-05-31T09:25:17.000Z",
+            "secondRun": "ntp1.rwth-aachen.de:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntp1.rwth-aachen.de:123",
+              "error": "rwth: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntp1.rwth-aachen.de:123",
+              "error": "rwth: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntp1.rwth-aachen.de:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntp1.rwth-aachen.de:4460",
+            "ntp1.rwth-aachen.de:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "univie",
+          "host": "ts11.univie.ac.at",
+          "startedAt": "2026-11-23T22:18:33.412Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 6265,
+            "ntpHost": "ts11.univie.ac.at",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-02-11T07:10:46.000Z",
+            "secondRun": "ts11.univie.ac.at:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ts11.univie.ac.at:123",
+              "error": "univie: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ts11.univie.ac.at:123",
+              "error": "univie: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ts11.univie.ac.at:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ts11.univie.ac.at:4460",
+            "ts11.univie.ac.at:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "unistra",
+          "host": "ntp1.unistra.fr",
+          "startedAt": "2026-11-23T22:18:55.269Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 3869,
+            "ntpHost": "ntp1.unistra.fr",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-02-16T07:20:40.000Z",
+            "secondRun": "ntp1.unistra.fr:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntp1.unistra.fr:123",
+              "error": "unistra: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntp1.unistra.fr:123",
+              "error": "unistra: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntp1.unistra.fr:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntp1.unistra.fr:4460",
+            "ntp1.unistra.fr:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "hetzner",
+          "host": "ntp1.hetzner.de",
+          "startedAt": "2026-11-23T22:19:12.958Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 5761,
+            "ntpHost": "ntp1.hetzner.de",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-01-18T06:32:12.000Z",
+            "secondRun": "ntp1.hetzner.de:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntp1.hetzner.de:123",
+              "error": "hetzner: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntp1.hetzner.de:123",
+              "error": "hetzner: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntp1.hetzner.de:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntp1.hetzner.de:4460",
+            "ntp1.hetzner.de:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "neu",
+          "host": "ntp.neu.edu.cn",
+          "startedAt": "2026-11-23T22:19:33.493Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE response ended before End of Message, after 0 bytes",
+          "mode": "full",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "ntp.neu.edu.cn:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "wiktel",
+          "host": "ntp1.wiktel.com",
+          "startedAt": "2026-11-23T22:19:40.467Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 4197,
+            "ntpHost": "ntp1.wiktel.com",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-01-05T11:01:42.000Z",
+            "secondRun": "ntp1.wiktel.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntp1.wiktel.com:123",
+              "error": "wiktel: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntp1.wiktel.com:123",
+              "error": "wiktel: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntp1.wiktel.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntp1.wiktel.com:4460",
+            "ntp1.wiktel.com:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "wiktel",
+          "host": "ntp2.wiktel.com",
+          "startedAt": "2026-11-23T22:19:58.117Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 2340,
+            "ntpHost": "ntp2.wiktel.com",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 104,
+            "certificateNotAfter": "2027-01-14T21:00:25.000Z",
+            "secondRun": "ntp2.wiktel.com:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "ntp2.wiktel.com:123",
+              "error": "wiktel: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "ntp2.wiktel.com:123",
+              "error": "wiktel: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "ntp2.wiktel.com:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "ntp2.wiktel.com:4460",
+            "ntp2.wiktel.com:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "rdem",
+          "host": "ntp7.rdem-systems.com",
+          "startedAt": "2026-11-23T22:20:11.461Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE response ended before End of Message, after 0 bytes",
+          "mode": "full",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "ntp7.rdem-systems.com:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "trifence",
+          "host": "ntp.trifence.ch",
+          "startedAt": "2026-11-23T22:20:19.608Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE failed: Client network socket disconnected before secure TLS connection was established",
+          "mode": "full",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "ntp.trifence.ch:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "trifence",
+          "host": "ntp.zeitgitter.net",
+          "startedAt": "2026-11-23T22:20:23.619Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE failed: Client network socket disconnected before secure TLS connection was established",
+          "mode": "full",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "ntp.zeitgitter.net:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "3eck",
+          "host": "ntp.3eck.net",
+          "startedAt": "2026-11-23T22:20:27.199Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE response ended before End of Message, after 0 bytes",
+          "mode": "full",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "ntp.3eck.net:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "teambelgium",
+          "host": "nts.teambelgium.net",
+          "startedAt": "2026-11-23T22:20:33.475Z",
+          "keyExchange": {
+            "ok": true,
+            "durationMs": 3521,
+            "ntpHost": "nts.teambelgium.net",
+            "ntpPort": 123,
+            "cookies": 8,
+            "cookieBytes": 96,
+            "certificateNotAfter": "2027-02-13T01:04:24.000Z",
+            "secondRun": "nts.teambelgium.net:123"
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "nts.teambelgium.net:123",
+              "error": "teambelgium: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "nts.teambelgium.net:123",
+              "error": "teambelgium: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "nts.teambelgium.net:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "full",
+          "keyExchangesRun": 2,
+          "tcpDialed": [
+            "nts.teambelgium.net:4460",
+            "nts.teambelgium.net:4460"
+          ],
+          "ntpRequestsSent": 2
+        }
+      ],
+      "finishedAt": "2026-11-23T22:20:50.230Z",
+      "file": "run-b.json",
+      "mode": "full"
+    },
+    {
+      "startedAt": "2026-11-23T22:20:50.287Z",
+      "node": "v24.22.1",
+      "openssl": "3.5.9",
+      "platform": "darwin/arm64",
+      "addressFamily": 4,
+      "caps": {
+        "keyExchangesPerHost": 1,
+        "ntpRequestsPerHost": 3
+      },
+      "note": "This network is known to drop UDP port 123: a timeout after a good key exchange says nothing about the server.",
+      "results": [
+        {
+          "operatorId": "nist",
+          "host": "time.nist.gov",
+          "startedAt": "2026-11-23T22:20:50.288Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE did not finish within 12000 ms",
+          "mode": "keonly",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "time.nist.gov:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "npl",
+          "host": "ntp1.npl.co.uk",
+          "startedAt": "2026-11-23T22:21:03.794Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE did not finish within 12000 ms",
+          "mode": "keonly",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "ntp1.npl.co.uk:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "metas",
+          "host": "ntp.metas.ch",
+          "startedAt": "2026-11-23T22:21:17.299Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE did not finish within 12000 ms",
+          "mode": "keonly",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "ntp.metas.ch:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "google",
+          "host": "time.google.com",
+          "startedAt": "2026-11-23T22:21:30.803Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE did not finish within 12000 ms",
+          "mode": "keonly",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "time.google.com:4460"
+          ],
+          "ntpRequestsSent": 0
+        },
+        {
+          "operatorId": "aws",
+          "host": "time.aws.com",
+          "startedAt": "2026-11-23T22:21:44.307Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "NTS-KE did not finish within 12000 ms",
+          "mode": "keonly",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "time.aws.com:4460"
+          ],
+          "ntpRequestsSent": 0
+        }
+      ],
+      "finishedAt": "2026-11-23T22:21:57.809Z",
+      "file": "run-c.json",
+      "mode": "keonly"
+    },
+    {
+      "startedAt": "2026-11-23T22:21:57.866Z",
+      "node": "v24.22.1",
+      "openssl": "3.5.9",
+      "platform": "darwin/arm64",
+      "addressFamily": 4,
+      "caps": {
+        "keyExchangesPerHost": 1,
+        "ntpRequestsPerHost": 3
+      },
+      "note": "This network is known to drop UDP port 123: a timeout after a good key exchange says nothing about the server.",
+      "results": [
+        {
+          "operatorId": "bev",
+          "host": "bevtime1.metrologie.at",
+          "startedAt": "2026-11-23T22:21:57.867Z",
+          "keyExchange": {
+            "ok": true,
+            "ntpHost": "bevtime1.metrologie.at",
+            "ntpPort": 123,
+            "cookies": 8
+          },
+          "samples": [
+            {
+              "ok": false,
+              "to": "bevtime1.metrologie.at:123",
+              "error": "bev: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            },
+            {
+              "ok": false,
+              "to": "bevtime1.metrologie.at:123",
+              "error": "bev: No authentic NTS reply before the deadline",
+              "datagramSent": true,
+              "anyDatagramBack": false
+            }
+          ],
+          "error": null,
+          "status": {
+            "state": "associated",
+            "ntpServer": "bevtime1.metrologie.at:123",
+            "unusedCookies": 6,
+            "pollIntervalMs": 2000,
+            "leapSecondAnnounced": false,
+            "lastError": "No authentic NTS reply before the deadline"
+          },
+          "mode": "direct",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "bevtime1.metrologie.at:4460"
+          ],
+          "ntpRequestsSent": 2
+        },
+        {
+          "operatorId": "nic.br",
+          "host": "b.st1.ntp.br",
+          "startedAt": "2026-11-23T22:22:06.788Z",
+          "keyExchange": {
+            "ok": false
+          },
+          "samples": [],
+          "error": "TIME_UNAVAILABLE: nic.br: NTS-KE did not finish within 15000 ms",
+          "mode": "direct",
+          "keyExchangesRun": 1,
+          "tcpDialed": [
+            "b.st1.ntp.br:4460"
+          ],
+          "ntpRequestsSent": 0
+        }
+      ],
+      "finishedAt": "2026-11-23T22:22:23.291Z",
+      "file": "run-d.json",
+      "mode": "direct"
+    }
+  ]
+}

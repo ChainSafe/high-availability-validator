@@ -321,6 +321,31 @@ describe("cli", () => {
       expect(fs.statSync(out).mode & 0o777).toBe(0o600);
     });
 
+    it("puts the time sources of --clock.sources in the bundle", async () => {
+      const out = path.join(dir, "clock.json");
+      const sourcesFile = path.join(dir, "sources.json");
+      const sources = ["a", "b", "c", "d"].map((operator) => ({operator, host: `nts.${operator}.example`}));
+      fs.writeFileSync(sourcesFile, JSON.stringify(sources));
+      const argv = ["bundle", "create", "--out", out, "--network", "hoodi", "--store.type", "memory"];
+      await run([
+        ...argv,
+        "--importKeystores",
+        keystores,
+        "--importKeystoresPassword",
+        password,
+        "--clock.sources",
+        sourcesFile,
+      ]);
+      const config = await signerConfigFromArgs({...startDefaults, bundle: [`file://${out}`]});
+      expect(config.clock).toEqual({sources});
+
+      fs.writeFileSync(sourcesFile, JSON.stringify(sources.slice(1)));
+      await expect(run([...argv, "--force", "--clock.sources", sourcesFile])).rejects.toThrow("4 to 16 time sources");
+      await expect(run([...argv, "--force", "--clock.sources", path.join(dir, "absent.json")])).rejects.toThrow(
+        "--clock.sources is not a readable JSON file"
+      );
+    });
+
     it("refuses an empty bundle and unknown flags", async () => {
       const out = path.join(dir, "empty.json");
       await expect(run(["bundle", "create", "--out", out])).rejects.toThrow("Nothing to bundle");

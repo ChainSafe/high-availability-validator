@@ -3,6 +3,7 @@ import fs from "node:fs";
 import {CliCommand, CliCommandOptions} from "@lodestar/utils";
 import {hashToken} from "../../api/auth.js";
 import {PassphraseKeyRelease, createBundle, parseBundleFile} from "../../bundle/index.js";
+import {validateClock} from "../../bundle/payload.js";
 import {bundleUriToPath} from "../../bundle/secretSource.js";
 import {BundlePayload} from "../../bundle/types.js";
 import {PayloadArgs, payloadFromArgs, payloadOptions} from "../payloadArgs.js";
@@ -13,6 +14,7 @@ type BundleCreateArgs = PayloadArgs & {
   "keyRelease.type": string;
   "store.type"?: string;
   "store.dir"?: string;
+  "clock.sources"?: string;
   "api.generateTokens": boolean;
 };
 
@@ -34,6 +36,13 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
     group: "store",
   },
   "store.dir": {description: "Directory of the file store, on the signer machine", type: "string", group: "store"},
+  "clock.sources": {
+    description:
+      "JSON file: an array of 4 to 16 NTS time sources, {operator, host, port?, ntpServers?, ca?}, one per organisation. " +
+      "The signer then takes time from these and not from its host. Default: the host clock, or built-in sources in a TEE",
+    type: "string",
+    group: "clock",
+  },
   "api.generateTokens": {
     description: "Generate one signing and one admin bearer token and print each once",
     type: "boolean",
@@ -65,6 +74,16 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
       payload.store = {type: "memory"};
     } else if (args["store.dir"] !== undefined) {
       throw new Error("--store.dir needs --store.type file");
+    }
+
+    if (args["clock.sources"] !== undefined) {
+      let sources: unknown;
+      try {
+        sources = JSON.parse(fs.readFileSync(args["clock.sources"], "utf8"));
+      } catch (e) {
+        throw new Error(`--clock.sources is not a readable JSON file: ${(e as Error).message}`);
+      }
+      payload.clock = validateClock({sources});
     }
 
     const tokens: {signing?: string; admin?: string} = {};
