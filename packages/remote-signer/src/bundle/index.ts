@@ -1,12 +1,23 @@
 import {randomBytes} from "node:crypto";
-import {LaunchCredentials} from "../forwarder/protocol.js";
 import {TeePlatform} from "../platform/interface.js";
+import {AwsCredentials} from "./awsKms.js";
 import {DATA_KEY_BYTES, encryptBundle, open, parseBundleFile} from "./envelope.js";
 import {KeyRelease, selectKeyRelease} from "./keyRelease.js";
 import {mergePayloads, parsePayload, validatePayload} from "./payload.js";
 import {SecretSource, selectSecretSource} from "./secretSource.js";
 import {BundleFile, BundlePayload, KeyReleaseHeader, SignerConfig} from "./types.js";
 
+export {
+  AWS_KMS_TYPE,
+  type AwsCredentials,
+  type AwsKmsHeader,
+  AwsKmsKeyRelease,
+  AwsKmsNitroKeyRelease,
+  assertAwsKmsHeader,
+  awsCredentialsFromEnv,
+  newAwsKmsHeader,
+} from "./awsKms.js";
+export {AwsKmsWrap} from "./awsKmsWrap.js";
 export {parseBundleFile} from "./envelope.js";
 export {type KeyRelease, PASSPHRASE_ENV, PassphraseKeyRelease, selectKeyRelease} from "./keyRelease.js";
 export {mergePayloads, validatePayload} from "./payload.js";
@@ -17,8 +28,16 @@ export * from "./types.js";
 export interface BundleContext {
   /** All network I/O goes through it (05) */
   platform?: TeePlatform;
-  /** Cloud API credentials from the launch config (05a). Never store credentials. */
-  credentials?: LaunchCredentials;
+  /**
+   * Cloud API credentials: from the launch config in a TEE (05a), from the environment on a
+   * trusted host. Never store credentials.
+   */
+  credentials?: AwsCredentials;
+  /**
+   * PEM root certificates the cloud API endpoints must chain to. Default: the roots built into
+   * Node.js. Never from the launch config: whoever chooses the roots chooses who is believed.
+   */
+  ca?: string | string[];
 }
 
 export interface LoadBundlesOptions {
@@ -69,7 +88,7 @@ export async function decryptBundle(
 /** Tooling (`bundle create`): encrypt `payload` under a new data key wrapped by `keyRelease` */
 export async function createBundle(
   payload: BundlePayload,
-  keyRelease: KeyRelease,
+  keyRelease: Pick<KeyRelease, "type" | "wrap">,
   header: KeyReleaseHeader
 ): Promise<BundleFile> {
   if (keyRelease.wrap === undefined) throw new Error(`Key release ${keyRelease.type} cannot create bundles`);

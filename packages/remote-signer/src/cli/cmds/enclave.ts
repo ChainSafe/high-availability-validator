@@ -108,6 +108,8 @@ export const createEnclaveCommand = (
       });
       // The bundles are open: nothing later needs a passphrase, where one was allowed
       delete process.env[PASSPHRASE_ENV];
+      // Counts only. On a first run this line is the proof that key release worked.
+      logger.info("Opened the bundles", {bundles: launch.bundleUris.length, keys: signerConfig.keys.length});
       if (signerConfig.store.type === "memory" && !platform.hostTrusted) {
         throw new Error("Store type memory loses slashing protection at every restart. Tests only");
       }

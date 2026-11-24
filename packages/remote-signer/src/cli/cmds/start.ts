@@ -1,10 +1,12 @@
 import {LogLevel, LogLevels} from "@lodestar/logger";
 import {CliCommand, CliCommandOptions, Logger} from "@lodestar/utils";
-import {PASSPHRASE_ENV, loadBundles, mergePayloads} from "../../bundle/index.js";
+import {AWS_CREDENTIAL_ENV} from "../../bundle/awsKms.js";
+import {PASSPHRASE_ENV, awsCredentialsFromEnv, loadBundles, mergePayloads} from "../../bundle/index.js";
 import {SignerConfig} from "../../bundle/types.js";
 import {Forwarder} from "../../forwarder/forwarder.js";
 import {createLogger} from "../../logger.js";
 import {LaunchConfig, SignerNode} from "../../node/signerNode.js";
+import {NonePlatform} from "../../platform/none.js";
 import {PAYLOAD_ARG_NAMES, PayloadArgs, payloadFromArgs, payloadOptions} from "../payloadArgs.js";
 import {runNode} from "../runNode.js";
 import {startForwarder} from "../startForwarder.js";
@@ -125,6 +127,11 @@ export const createStartCommand = (
     const config = await signerConfigFromArgs(args);
     // The bundles are open: nothing later needs the passphrase, and children must not inherit it
     delete process.env[PASSPHRASE_ENV];
+    // Nor the AWS credentials, when bundles were opened with them: on a trusted host they
+    // release the data key to whoever holds them
+    if (args.bundle !== undefined && args.bundle.length > 0) {
+      for (const name of AWS_CREDENTIAL_ENV) delete process.env[name];
+    }
     if (config.store.type === "memory" && !args["dangerously-insecure"]) {
       throw new Error(
         "Store type memory loses slashing protection at every restart. Tests only: pass --dangerously-insecure"
@@ -202,7 +209,15 @@ export async function signerConfigFromArgs(args: StartArgs): Promise<SignerConfi
     if (plaintextArgs.length > 0) {
       throw new Error(`--bundle cannot be combined with ${plaintextArgs.map((name) => `--${name}`).join(", ")}`);
     }
-    return loadBundles({uris: args.bundle, tee: args.tee, hostTrusted: true});
+    // A bundle wrapped by AWS KMS is opened with credentials from the environment, read here
+    // and handed over: the AWS library is never left to find credentials by itself
+    const platform = new NonePlatform();
+    return loadBundles({
+      uris: args.bundle,
+      tee: args.tee,
+      hostTrusted: platform.hostTrusted,
+      context: {platform, credentials: awsCredentialsFromEnv()},
+    });
   }
 
   // Plaintext mode trusts the host and its disk

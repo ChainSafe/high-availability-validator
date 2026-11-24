@@ -258,6 +258,81 @@ describe("cli", () => {
       expect(process.env[PASSPHRASE_ENV]).toBeUndefined();
     });
 
+    it("erases AWS credentials from the environment once the bundles are open", async () => {
+      const out = path.join(dir, "memory-aws.json");
+      await run([
+        "bundle",
+        "create",
+        "--out",
+        out,
+        "--network",
+        "hoodi",
+        "--store.type",
+        "memory",
+        "--importKeystores",
+        keystores,
+        "--importKeystoresPassword",
+        password,
+      ]);
+      // Made up. A passphrase bundle never reaches KMS: they are only there to be erased.
+      vi.stubEnv("AWS_ACCESS_KEY_ID", "ASIAFAKEFAKEFAKEFAKE");
+      vi.stubEnv("AWS_SECRET_ACCESS_KEY", "fake");
+      vi.stubEnv("AWS_SESSION_TOKEN", "fake");
+      await expect(run(["start", "--bundle", out, "--port", "0", "--logLevel", "error"])).rejects.toThrow(
+        "Store type memory loses slashing protection"
+      );
+      expect(process.env.AWS_ACCESS_KEY_ID).toBeUndefined();
+      expect(process.env.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+      expect(process.env.AWS_SESSION_TOKEN).toBeUndefined();
+    });
+
+    it("checks the aws-kms flags of bundle create before anything else", async () => {
+      const out = path.join(dir, "kms.json");
+      const argv = ["bundle", "create", "--out", out, "--network", "hoodi", "--store.type", "memory"];
+      await expect(run([...argv, "--keyRelease.type", "aws-kms"])).rejects.toThrow("--keyRelease.keyId is required");
+      await expect(
+        run([...argv, "--keyRelease.type", "aws-kms", "--keyRelease.keyId", "alias/signer"])
+      ).rejects.toThrow("must be a key ARN");
+      await expect(
+        run([
+          ...argv,
+          "--keyRelease.type",
+          "aws-kms",
+          "--keyRelease.keyId",
+          "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+          "--keyRelease.region",
+          "eu-west-1",
+        ])
+      ).rejects.toThrow("region must be the region of the key ARN");
+      await expect(run([...argv, "--keyRelease.region", "us-east-1"])).rejects.toThrow(
+        "--keyRelease.region needs --keyRelease.type aws-kms"
+      );
+      await expect(run([...argv, "--keyRelease.type", "gcp-kms"])).rejects.toThrow("Invalid values");
+      expect(fs.existsSync(out)).toBe(false);
+    });
+
+    it("refuses to start from an aws-kms bundle without credentials in the environment", async () => {
+      // Empty: the signer never looks anywhere else, so nothing here can reach AWS
+      vi.stubEnv("AWS_ACCESS_KEY_ID", "");
+      vi.stubEnv("AWS_SECRET_ACCESS_KEY", "");
+      const out = path.join(dir, "kms-bundle.json");
+      const bundle = {
+        version: 1,
+        keyRelease: {
+          type: "aws-kms",
+          keyId: "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+          region: "us-east-1",
+        },
+        encryptedDataKey: Buffer.alloc(64).toString("base64"),
+        nonce: Buffer.alloc(12).toString("base64"),
+        ciphertext: Buffer.alloc(32).toString("base64"),
+      };
+      fs.writeFileSync(out, JSON.stringify(bundle));
+      await expect(signerConfigFromArgs({...startDefaults, bundle: [out]})).rejects.toThrow(
+        "Bundle key release aws-kms needs AWS credentials. With --tee none: the environment variables"
+      );
+    });
+
     it("creates a bundle, inspects it, and starts a signer from it", async () => {
       const out = path.join(dir, "bundle.json");
       await run([

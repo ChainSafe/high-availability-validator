@@ -2,16 +2,27 @@ import {randomBytes} from "node:crypto";
 import fs from "node:fs";
 import {CliCommand, CliCommandOptions} from "@lodestar/utils";
 import {hashToken} from "../../api/auth.js";
-import {PassphraseKeyRelease, createBundle, parseBundleFile} from "../../bundle/index.js";
+import {KmsEncryptClient} from "../../bundle/awsKmsWrap.js";
+import {
+  AWS_KMS_TYPE,
+  AwsKmsWrap,
+  KeyRelease,
+  PassphraseKeyRelease,
+  createBundle,
+  newAwsKmsHeader,
+  parseBundleFile,
+} from "../../bundle/index.js";
 import {validateClock} from "../../bundle/payload.js";
 import {bundleUriToPath} from "../../bundle/secretSource.js";
-import {BundlePayload} from "../../bundle/types.js";
+import {BundlePayload, KeyReleaseHeader} from "../../bundle/types.js";
 import {PayloadArgs, payloadFromArgs, payloadOptions} from "../payloadArgs.js";
 
-type BundleCreateArgs = PayloadArgs & {
+export type BundleCreateArgs = PayloadArgs & {
   out: string;
   force: boolean;
   "keyRelease.type": string;
+  "keyRelease.keyId"?: string;
+  "keyRelease.region"?: string;
   "store.type"?: string;
   "store.dir"?: string;
   "clock.sources"?: string;
@@ -24,10 +35,23 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
   force: {description: "Overwrite `out` if it exists", type: "boolean", default: false},
   "keyRelease.type": {
     description:
-      "How the signer unwraps the bundle. passphrase: from the environment variable REMOTE_SIGNER_PASSPHRASE",
+      "How the signer unwraps the bundle. passphrase: from the environment variable REMOTE_SIGNER_PASSPHRASE. " +
+      "aws-kms: an AWS KMS key; inside a Nitro enclave KMS releases it only to the attested image",
     type: "string",
-    choices: ["passphrase"],
+    choices: ["passphrase", AWS_KMS_TYPE],
     default: "passphrase",
+    group: "keyRelease",
+  },
+  "keyRelease.keyId": {
+    description:
+      "aws-kms: key ARN of a symmetric encryption KMS key. This machine's AWS credentials need kms:Encrypt on it",
+    type: "string",
+    group: "keyRelease",
+  },
+  "keyRelease.region": {
+    description: "aws-kms: region of the key. Default: the region in the key ARN",
+    type: "string",
+    group: "keyRelease",
   },
   "store.type": {
     description: "Slashing store backend. memory keeps nothing across a restart: tests only",
@@ -51,8 +75,35 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
   },
 };
 
-/** Returns the generated tokens, for tests. The CLI prints them. */
-export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {signing?: string; admin?: string}> = {
+export interface BundleCreateDeps {
+  /** The KMS client `--keyRelease.type aws-kms` wraps with. Default: one with this machine's AWS credentials. */
+  kmsClient?: KmsEncryptClient;
+}
+
+/** What wraps the new bundle's data key, and the header that tells the signer how to unwrap it */
+function selectWrap(
+  args: BundleCreateArgs,
+  deps: BundleCreateDeps
+): {keyRelease: Pick<KeyRelease, "type" | "wrap">; header: KeyReleaseHeader} {
+  if (args["keyRelease.type"] === AWS_KMS_TYPE) {
+    const keyId = args["keyRelease.keyId"];
+    if (keyId === undefined) throw new Error(`--keyRelease.keyId is required with --keyRelease.type ${AWS_KMS_TYPE}`);
+    return {keyRelease: new AwsKmsWrap(deps.kmsClient), header: newAwsKmsHeader(keyId, args["keyRelease.region"])};
+  }
+  const kmsArgs = (["keyRelease.keyId", "keyRelease.region"] as const).filter((name) => args[name] !== undefined);
+  if (kmsArgs.length > 0) {
+    throw new Error(`${kmsArgs.map((n) => `--${n}`).join(", ")} needs --keyRelease.type ${AWS_KMS_TYPE}`);
+  }
+  return {keyRelease: new PassphraseKeyRelease(), header: PassphraseKeyRelease.newHeader()};
+}
+
+/**
+ * Returns the generated tokens, for tests. The CLI prints them.
+ * `deps`: what a test replaces. The executable passes none.
+ */
+export const createBundleCreateCommand = (
+  deps: BundleCreateDeps = {}
+): CliCommand<BundleCreateArgs, Record<never, never>, {signing?: string; admin?: string}> => ({
   command: "create",
   describe: "Build an encrypted bundle. A bundle holds only the fields its flags describe",
   examples: [
@@ -62,9 +113,18 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
         "--importKeystores ./keystores --importKeystoresPassword ./password.txt",
       description: "One bundle with everything the signer needs",
     },
+    {
+      command:
+        "bundle create --out bundle.json --keyRelease.type aws-kms " +
+        "--keyRelease.keyId arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab " +
+        "--network hoodi --importKeystores ./keystores --importKeystoresPassword ./password.txt",
+      description: "A bundle only a signer with access to that KMS key can open",
+    },
   ],
   options: bundleCreateOptions,
   handler: async (args) => {
+    // Before anything is read, generated or printed: a bad key ARN must not cost a set of tokens
+    const {keyRelease, header} = selectWrap(args, deps);
     const payload: BundlePayload = payloadFromArgs(args);
 
     if (args["store.type"] === "file") {
@@ -102,7 +162,7 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
 
     if (Object.keys(payload).length === 0) throw new Error("Nothing to bundle: no content flags were given");
 
-    const bundle = await createBundle(payload, new PassphraseKeyRelease(), PassphraseKeyRelease.newHeader());
+    const bundle = await createBundle(payload, keyRelease, header);
     // Mode 0600 and no overwrite by default: a bundle replaces another only on purpose
     fs.writeFileSync(args.out, `${JSON.stringify(bundle, null, 2)}\n`, {mode: 0o600, flag: args.force ? "w" : "wx"});
     // `mode` only applies to a new file: an overwritten one would keep its old permissions
@@ -118,7 +178,9 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
     }
     return tokens;
   },
-};
+});
+
+export const bundleCreate = createBundleCreateCommand();
 
 type BundleInspectArgs = {bundle: string};
 

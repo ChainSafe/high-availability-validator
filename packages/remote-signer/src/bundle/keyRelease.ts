@@ -1,4 +1,5 @@
 import {randomBytes, scrypt} from "node:crypto";
+import {AWS_KMS_TYPE, AwsKmsKeyRelease, AwsKmsNitroKeyRelease} from "./awsKms.js";
 import {DATA_KEY_BYTES, NONCE_BYTES, fromBase64, open, seal, toBase64} from "./envelope.js";
 import type {BundleContext} from "./index.js";
 import {KeyReleaseHeader} from "./types.js";
@@ -121,14 +122,34 @@ function assertPassphraseHeader(header: KeyReleaseHeader): {salt: Uint8Array; lo
 /**
  * Pick the release for a bundle header type on a platform (04, "Key release" table).
  * Any combination not listed there refuses to start.
+ *
+ * The choice follows from what the platform is, not from what it is called: whether its host
+ * is trusted, and, for a release that needs attestation, the format of the evidence it gives.
+ * `tee` is only used to word the refusal.
  */
 export function selectKeyRelease(
   headerType: string,
   tee: string,
   hostTrusted: boolean,
-  _context: BundleContext = {}
+  context: BundleContext = {}
 ): KeyRelease {
   // The passphrase comes from the environment, which in a TEE is the launcher's to set
   if (headerType === "passphrase" && hostTrusted) return new PassphraseKeyRelease();
+  if (headerType === AWS_KMS_TYPE) {
+    const {platform, credentials, ca} = context;
+    if (platform === undefined || credentials === undefined) {
+      throw new Error(
+        `Bundle key release ${AWS_KMS_TYPE} needs AWS credentials. With --tee none: the environment variables ` +
+          "AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, and AWS_SESSION_TOKEN for temporary ones. " +
+          "In a TEE: the forwarder sends the instance role's (--nitro.credentials imds)"
+      );
+    }
+    // A trusted host may hold the data key in the clear. Anywhere else it must arrive encrypted
+    // to a key the TEE alone holds: that release checks the platform's evidence format itself
+    // and refuses, before it contacts KMS, a platform whose attestation KMS cannot verify.
+    return hostTrusted
+      ? new AwsKmsKeyRelease({platform, credentials, ca})
+      : new AwsKmsNitroKeyRelease({platform, credentials, ca});
+  }
   throw new Error(`Bundle key release ${headerType} is not available with --tee ${tee}`);
 }
