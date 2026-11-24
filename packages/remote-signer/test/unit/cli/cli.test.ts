@@ -310,6 +310,82 @@ describe("cli", () => {
       expect(res.json).toEqual([pubkey]);
     });
 
+    it("puts a dynamodb store in the bundle, with the secret read from a file", async () => {
+      const out = path.join(dir, "dynamodb.json");
+      const secretFile = path.join(dir, "secret-access-key.txt");
+      const tokenFile = path.join(dir, "session-token.txt");
+      const secret = "cli/Secret+Access/Key0123456789abcdefghi";
+      fs.writeFileSync(secretFile, `${secret}\n`);
+      fs.writeFileSync(tokenFile, "cli-session-token\n");
+      const base = ["bundle", "create", "--out", out, "--force", "--network", "hoodi", "--store.type", "dynamodb"];
+      const required = [
+        "--store.region",
+        "eu-west-1",
+        "--store.slashingTable",
+        "remote-signer",
+        "--store.accessKeyId",
+        "AKIATESTSIGNERSTORE0",
+        "--store.secretAccessKeyFile",
+        secretFile,
+      ];
+      await run([...base, ...required]);
+      expect(fs.readFileSync(out, "utf8")).not.toContain(secret);
+      const minimal = await signerConfigFromArgs({...startDefaults, bundle: [out]}).catch((e: Error) => e);
+      // The bundle has no keys: it opens, and the merge then asks for them
+      expect((minimal as Error).message).toBe("No bundle has keys");
+
+      await run([
+        ...base,
+        ...required,
+        "--store.historyTable",
+        "remote-signer-history",
+        "--store.endpoint",
+        "https://localhost:8443/",
+        "--store.ca",
+        path.join(tls.dir, "cert.pem"),
+        "--store.sessionTokenFile",
+        tokenFile,
+        "--importKeystores",
+        keystores,
+        "--importKeystoresPassword",
+        password,
+      ]);
+      const config = await signerConfigFromArgs({...startDefaults, bundle: [out]});
+      expect(config.store).toEqual({
+        type: "dynamodb",
+        region: "eu-west-1",
+        slashingTable: "remote-signer",
+        historyTable: "remote-signer-history",
+        endpoint: "https://localhost:8443",
+        ca: tls.cert,
+        credentials: {accessKeyId: "AKIATESTSIGNERSTORE0", secretAccessKey: secret, sessionToken: "cli-session-token"},
+      });
+      // Nothing the command printed holds the secret
+      const printed = vi.mocked(console.log).mock.calls.flat().join("\n");
+      expect(printed).not.toContain(secret);
+      expect(printed).not.toContain("cli-session-token");
+
+      for (const missing of [
+        "--store.region",
+        "--store.slashingTable",
+        "--store.accessKeyId",
+        "--store.secretAccessKeyFile",
+      ]) {
+        const argv = [...required];
+        argv.splice(argv.indexOf(missing), 2);
+        await expect(run([...base, ...argv])).rejects.toThrow(`${missing} is required with --store.type dynamodb`);
+      }
+      // The same strict checks as when the signer opens the bundle
+      await expect(run([...base, ...required, "--store.endpoint", "https://example.org/path"])).rejects.toThrow(
+        "store.endpoint"
+      );
+      // No flag takes the secret itself
+      await expect(run([...base, ...required, "--store.secretAccessKey", secret])).rejects.toThrow(/Unknown argument/);
+      await expect(
+        run(["bundle", "create", "--out", out, "--force", "--store.type", "memory", "--store.region", "eu-west-1"])
+      ).rejects.toThrow("--store.region need --store.type dynamodb");
+    });
+
     it("does not overwrite a bundle without --force", async () => {
       const out = path.join(dir, "exists.json");
       fs.writeFileSync(out, "{}", {mode: 0o644});
@@ -362,6 +438,93 @@ describe("cli", () => {
       } finally {
         vi.stubEnv(PASSPHRASE_ENV, "bundle passphrase");
       }
+    });
+  });
+
+  describe("dynamodb", () => {
+    /** Runs a command and returns what it wrote to standard output, parsed */
+    async function printed(argv: string[]): Promise<any> {
+      const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+      try {
+        await run(argv);
+        return JSON.parse(write.mock.calls.map(([chunk]) => String(chunk)).join(""));
+      } finally {
+        write.mockRestore();
+      }
+    }
+
+    it("table-json prints input for aws dynamodb create-table", async () => {
+      expect(await printed(["dynamodb", "table-json", "--table", "remote-signer"])).toEqual({
+        TableName: "remote-signer",
+        KeySchema: [
+          {AttributeName: "pk", KeyType: "HASH"},
+          {AttributeName: "sk", KeyType: "RANGE"},
+        ],
+        AttributeDefinitions: [
+          {AttributeName: "pk", AttributeType: "S"},
+          {AttributeName: "sk", AttributeType: "S"},
+        ],
+        BillingMode: "PAY_PER_REQUEST",
+        DeletionProtectionEnabled: true,
+      });
+      await expect(run(["dynamodb", "table-json"])).rejects.toThrow(/table/);
+      await expect(run(["dynamodb", "table-json", "--table", "a/b"])).rejects.toThrow("table name");
+    });
+
+    it("meta-json prints the network binding as input for aws dynamodb put-item", async () => {
+      const item = await printed([
+        "dynamodb",
+        "meta-json",
+        "--table",
+        "remote-signer",
+        "--genesisValidatorsRoot",
+        GVR_HEX,
+      ]);
+      expect(item.TableName).toBe("remote-signer");
+      expect(item.ConditionExpression).toBe("attribute_not_exists(pk)");
+      expect(item.Item.pk).toEqual({S: "meta"});
+      expect(item.Item.sk).toEqual({S: "record"});
+      expect(item.Item.v).toEqual({N: "1"});
+      // The record names the network, as base64 of its JSON
+      expect(JSON.parse(Buffer.from(item.Item.d.B, "base64").toString())).toEqual({
+        version: 1,
+        genesisValidatorsRoot: GVR_HEX,
+      });
+
+      const hoodi = await printed(["dynamodb", "meta-json", "--table", "remote-signer", "--network", "hoodi"]);
+      expect(hoodi.Item.d.B).not.toBe(item.Item.d.B);
+      await expect(run(["dynamodb", "meta-json", "--table", "remote-signer"])).rejects.toThrow(
+        "Exactly one of --network, --genesisValidatorsRoot and --genesisStateFile"
+      );
+      await expect(
+        run(["dynamodb", "meta-json", "--table", "remote-signer", "--genesisValidatorsRoot", "0x1234"])
+      ).rejects.toThrow("32 bytes");
+    });
+
+    it("policy-json prints the access key's policy", async () => {
+      const argv = ["dynamodb", "policy-json", "--region", "eu-west-1", "--account", "111122223333"];
+      const one = await printed([...argv, "--slashingTable", "remote-signer"]);
+      expect(one.Statement.map((s: {Action: string[]}) => s.Action)).toEqual([
+        ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
+        ["dynamodb:Query", "dynamodb:DeleteItem"],
+      ]);
+      expect(one.Statement[0].Resource).toBe("arn:aws:dynamodb:eu-west-1:111122223333:table/remote-signer");
+
+      const two = await printed([
+        ...argv,
+        "--slashingTable",
+        "records",
+        "--historyTable",
+        "history",
+        "--no-pruneHistory",
+      ]);
+      expect(two.Statement.map((s: {Action: string[]}) => s.Action)).toEqual([
+        ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
+        ["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query"],
+      ]);
+      await expect(run([...argv.slice(0, 4), "--account", "1234", "--slashingTable", "remote-signer"])).rejects.toThrow(
+        "12 digits"
+      );
     });
   });
 });
