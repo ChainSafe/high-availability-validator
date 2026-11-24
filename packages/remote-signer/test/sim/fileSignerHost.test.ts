@@ -4,12 +4,19 @@ import path from "node:path";
 import {test} from "node:test";
 import {setTimeout} from "node:timers/promises";
 import {OBSERVE_HOST, aws, deployment, hostCommand, playbook} from "./aws.js";
-import {assertSignature, assertStatus, createClient, readFixture, readReceipt, runtimeDirectory} from "./utils.js";
+import {
+  assertRetainedHistory,
+  assertStatus,
+  createClient,
+  readFixture,
+  readReceipt,
+  runtimeDirectory,
+} from "./utils.js";
 
 test("live AWS host: configuration, idempotence, remount and reboot", {timeout: 1200000}, async (t) => {
   const target = await deployment();
   const fixture = readFixture();
-  const receipt = readReceipt();
+  readReceipt();
   const client = createClient(fixture);
   const observe = async (): Promise<Record<string, unknown>> => {
     const observation = JSON.parse(await hostCommand(target.instanceId, OBSERVE_HOST)) as Record<string, unknown>;
@@ -18,9 +25,7 @@ test("live AWS host: configuration, idempotence, remount and reboot", {timeout: 
     return observation;
   };
   const checkHistory = async (): Promise<void> => {
-    const route = `/api/v1/eth2/sign/${fixture.pubkey}`;
-    assertStatus(await client.request(route, {body: fixture.conflict}), 412);
-    assert.equal(assertSignature(await client.request(route, {body: fixture.block}), fixture), receipt.signature);
+    await assertRetainedHistory(client, fixture);
   };
   const stage = async (name: string, run: () => Promise<void>): Promise<void> => {
     let failure: unknown;
@@ -36,6 +41,7 @@ test("live AWS host: configuration, idempotence, remount and reboot", {timeout: 
     if (failure) throw failure;
   };
   try {
+    await checkHistory();
     const initial = await observe();
     await stage("runs the restricted container on the expected persistent disk", async () => {
       const instances = JSON.parse(

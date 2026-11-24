@@ -5,7 +5,7 @@ import http from "node:http";
 import path from "node:path";
 import {after, describe, test} from "node:test";
 import {rootCertificates} from "node:tls";
-import {assertSignature, assertStatus, createClient, readFixture, runtimeDirectory} from "./utils.js";
+import {additionalDuties, assertSignature, assertStatus, createClient, readFixture, runtimeDirectory} from "./utils.js";
 
 describe("live file signer API", {concurrency: false, timeout: 120000}, () => {
   const fixture = readFixture();
@@ -73,6 +73,25 @@ describe("live file signer API", {concurrency: false, timeout: 120000}, () => {
     assertStatus(await client.request(route, {body: fixture.conflict}), 412);
     const receipt = path.join(runtimeDirectory(), "receipt.json");
     const expected = {pubkey: fixture.pubkey, signingRoot: fixture.block.signingRoot, signature};
+    if (fs.existsSync(receipt)) assert.deepEqual(JSON.parse(fs.readFileSync(receipt, "utf8")), expected);
+    else fs.writeFileSync(receipt, JSON.stringify(expected), {mode: 0o600, flag: "wx"});
+  });
+  test("signs attestations and RANDAO, refuses double and surround votes", async () => {
+    const duties = additionalDuties(fixture);
+    assertSignature(await client.request(route, {body: duties.randao}), fixture, duties.randao);
+    const signature = assertSignature(
+      await client.request(route, {body: duties.attestation}),
+      fixture,
+      duties.attestation
+    );
+    assert.equal(
+      assertSignature(await client.request(route, {body: duties.attestation}), fixture, duties.attestation),
+      signature
+    );
+    assertStatus(await client.request(route, {body: duties.doubleVote}), 412);
+    assertStatus(await client.request(route, {body: duties.surround}), 412);
+    const receipt = path.join(runtimeDirectory(), "attestation-receipt.json");
+    const expected = {pubkey: fixture.pubkey, signingRoot: duties.attestation.signingRoot, signature};
     if (fs.existsSync(receipt)) assert.deepEqual(JSON.parse(fs.readFileSync(receipt, "utf8")), expected);
     else fs.writeFileSync(receipt, JSON.stringify(expected), {mode: 0o600, flag: "wx"});
   });

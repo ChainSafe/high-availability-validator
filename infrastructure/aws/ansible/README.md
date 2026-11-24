@@ -30,10 +30,16 @@ Use Python 3.11+, AWS CLI v2, the AWS Session Manager plugin, and credentials fo
 From this directory:
 
 ```sh
-python3 -m venv /tmp/remote-signer-ansible-venv
+python3.11 -m venv /tmp/remote-signer-ansible-venv
 /tmp/remote-signer-ansible-venv/bin/pip install -r requirements.txt
 /tmp/remote-signer-ansible-venv/bin/ansible-galaxy collection install -r requirements.yml -p collections
 ```
+
+Activate that environment before invoking playbooks or the simulation host suite, so the controller
+uses its Ansible and boto3/botocore dependencies: `source /tmp/remote-signer-ansible-venv/bin/activate`.
+On macOS, Ansible's forked AWS worker can abort before connecting. Set
+`export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` for the Ansible invocation as described in the
+[Ansible controller FAQ](https://docs.ansible.com/projects/ansible/latest/reference_appendices/faq.html#running-on-macos-as-a-control-node).
 
 SSM bootstrap needs SSM Agent running on each standard AL2023 host, outbound HTTPS to SSM/S3,
 and a dedicated private S3 transfer bucket. The controller needs session access plus

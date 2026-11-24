@@ -15,6 +15,9 @@ export SIM_DEPLOYMENT_DIR="$PWD/infrastructure/aws/deployments/single-file-signe
 export SIM_RUNTIME="$SIM_DEPLOYMENT_DIR/runtime"
 ```
 
+For AWS lifecycle tests, activate the deployment's Ansible virtual environment first. On macOS
+also set `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` as documented in its controller setup.
+
 Follow the deployment README to provision and bootstrap a host, using its resource-journaling
 wrapper. Prepare the runtime after its endpoint exists and before creating `runtime/application.yml`:
 
@@ -38,11 +41,11 @@ pnpm exec tsx --test packages/remote-signer/test/sim/fileSignerHost.test.ts
 pnpm exec tsx --test packages/remote-signer/test/sim/fileSignerRestart.test.ts
 ```
 
-| Suite               | Live behavior checked                                                                                                                                                                                                                    |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fileSigner`        | CA/SAN verification; no plaintext API; health; missing/wrong tokens; key listing; malformed messages; unknown key; forged signing root; signing/admin separation; BLS verification; retries; double-sign refusal                         |
-| `fileSignerHost`    | AWS administrator identity; deployment marker; expected EBS volume; XFS mount; container UID/read-only root/capabilities; disabled metrics; systemd service; idempotent bootstrap/deploy; graceful stop/remount; EC2 reboot and recovery |
-| `fileSignerRestart` | Conflict rejected **before** retrying the original request; original signature unchanged                                                                                                                                                 |
+| Suite               | Live behavior checked                                                                                                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `fileSigner`        | CA/SAN verification; no plaintext API; health; missing/wrong tokens; key listing; malformed messages; unknown key; forged signing root; signing/admin separation; block/attestation/RANDAO BLS verification; retries; double-sign, double-vote and surround-vote refusal |
+| `fileSignerHost`    | AWS administrator identity; deployment marker; expected EBS volume; XFS mount; container UID/read-only root/capabilities; disabled metrics; systemd service; idempotent bootstrap/deploy; graceful stop/remount; EC2 reboot and recovery                                 |
+| `fileSignerRestart` | Conflicting blocks and attestations rejected **before** retries; original signatures unchanged                                                                                                                                                                           |
 
 The host suite intentionally changes the test host: it reruns Ansible, stops/restarts the signer,
 and reboots EC2. It requires the initial API suite's receipt and the deployment's exact administrator
