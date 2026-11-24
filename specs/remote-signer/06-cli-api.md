@@ -11,6 +11,7 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 | `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--clock.sources <file>` (JSON array of time sources, 04), `--api.generateTokens`, `--out`, `--force`, and the key release flags below. A bundle holds only the fields its flags describe. |
 | `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
+| `remote-signer bundle fingerprint <file>` | Print the SHA-256 fingerprint of an AWS KMS public key file (04). No network. |
 | `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
 
 ## `start` options
@@ -84,11 +85,13 @@ Forwarder only (not passed to the signer). `--probe` and `--nitro.eif` are refus
 | Flag | Default | Notes |
 | --- | --- | --- |
 | `--keyRelease.type` | `passphrase` | `passphrase` \| `aws-kms` (04) |
-| `--keyRelease.keyId` | required with `aws-kms` | Key ARN of a symmetric encryption KMS key. No alias, no bare key ID. Refused with `passphrase`. |
-| `--keyRelease.region` | the region in the key ARN | Must equal it |
+| `--keyRelease.keyArn` | required with `aws-kms` | Key ARN of the `RSA_4096` KMS key. No alias, no bare key ID. |
+| `--keyRelease.publicKey` | required with `aws-kms` | File with the key's public key: the output of `aws kms get-public-key`, or its `PublicKey` as DER, PEM or base64 (04) |
+| `--keyRelease.publicKeySha256` | required with `aws-kms` | SHA-256 of the DER public key, lower-case hex, read on the connected machine and typed here. The file is refused if it does not match. |
 
 - `passphrase`: from the environment variable `REMOTE_SIGNER_PASSPHRASE`.
-- `aws-kms`: one KMS `Encrypt` call. Credentials: the AWS SDK's default chain on the operator machine (environment, shared config, SSO); the principal needs `kms:Encrypt` on the key. The flags are checked before anything is read, generated or printed.
+- `aws-kms`: offline. The data key is encrypted to the public key in the file; no network call, no AWS credentials. The three flags are refused with `passphrase`, and all flags are checked before anything is read, generated or printed.
+- A signer whose bundle has an `aws-kms` release is started with that one bundle: a second `--bundle` is refused (04 "One bundle").
 
 ## `bundle tls` options
 
@@ -96,7 +99,7 @@ Forwarder only (not passed to the signer). `--probe` and `--nitro.eif` are refus
 | --- | --- | --- |
 | `--provider` | required | `file` \| `aws-acm` \| `aws-pca` \| `gcp-cas` \| `azure-keyvault` (04) |
 | `--out` | required | Bundle file to write |
-| `--keyRelease.type`, `--keyRelease.keyId`, `--keyRelease.region` | required | Same as `bundle create` |
+| `--keyRelease.type` and its flags | required | Same as `bundle create`. `passphrase` only: a separate TLS bundle is refused under `aws-kms` (04). |
 | `--cert`, `--key` | `file` only | PEM paths |
 | `--id` | export / CA providers | Certificate ARN (`aws-acm`), CA ARN (`aws-pca`), CA pool resource name (`gcp-cas`), certificate URL (`azure-keyvault`) |
 | `--san` | `aws-pca`, `gcp-cas` | DNS name or IP for the new certificate, repeatable |
@@ -111,7 +114,7 @@ Rotation: run again → new TLS bundle at the same URI → restart signers one a
 The remote signer is the application around `Signer` (02). `start` handler:
 
 1. Create the `TeePlatform` from `--tee` (05).
-2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04). Plaintext mode: build the payload from flags and files instead. The key release is chosen from the header type, `hostTrusted` and the platform's evidence format; `aws-kms` calls KMS through `platform.dial`. A forwarded signer then logs `Opened the bundles` with the bundle and key counts.
+2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04). Plaintext mode: build the payload from flags and files instead. The key release is chosen from the header type, `hostTrusted` and the platform's evidence format. All bundles are fetched first: more than one bundle with a release that does not authenticate its maker (`aws-kms`) refuses to start before KMS is called. `aws-kms` calls KMS through `platform.dial`. A forwarded signer then logs `Opened the bundles` with the bundle and key counts.
 3. Build `ISlashingStore` and `IHistoryStore` from bundle `store`, on `platform.dial`. Connect.
 4. Create the `Clock` (08). Trusted host and no bundle `clock` → `SystemClock` (no time I/O). Any TEE, or a bundle `clock` → `QuorumClock` on one `NtsTimeSource` per operator, through `platform.dial` and `platform.dialDatagram`: key exchange with every source, then up to 5 rounds 2 s apart. No quorum → exit 1, with the reason per operator.
 5. `await Signer.init({network, store, history, clock, ...})` with values from the bundle. Verifies the store and the clock.

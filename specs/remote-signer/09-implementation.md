@@ -16,13 +16,14 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 | --- | --- | --- |
 | `cli/cli.ts`, `cli/run.ts` | yargs setup, executable | 06 |
 | `cli/cmds/start.ts` | Flags → `LaunchConfig` + `SignerConfig`; signals | 06 |
-| `cli/cmds/bundle.ts` | `bundle create`, `bundle inspect` | 04, 06 |
+| `cli/cmds/bundle.ts` | `bundle create`, `bundle inspect`, `bundle fingerprint` | 04, 06 |
 | `cli/payloadArgs.ts` | Flags that describe payload content, shared by `start` (plaintext mode) and `bundle create` | 06 |
 | `bundle/envelope.ts` | AES-256-GCM seal / open, bundle file parsing | 04 |
-| `bundle/keyRelease.ts` | `KeyRelease`, `passphrase`, selection by header type, `hostTrusted` and evidence format | 04 |
+| `bundle/keyRelease.ts` | `KeyRelease` (with `authenticatesMaker`), `passphrase`, selection by header type, `hostTrusted` and evidence format | 04 |
+| `bundle/index.ts` | `loadBundles`: fetch, one-bundle rule for releases that do not authenticate the maker, unwrap, decrypt, merge; `createBundle` | 04 |
 | `bundle/awsKms.ts` | `aws-kms` header validation; KMS client on `platform.dial` with explicit credentials; `aws-kms-nitro` (attested `Decrypt`) and trusted-host `aws-kms` | 04, 05a |
 | `bundle/cms.ts` | Strict parser and decryption of KMS `CiphertextForRecipient` (CMS EnvelopedData) | 04 |
-| `bundle/awsKmsWrap.ts` | Tooling: KMS `Encrypt` for `bundle create`. Never loaded by the signer's boot path. | 04, 06 |
+| `bundle/awsKmsOffline.ts` | Tooling: reads a KMS public key file, checks its fingerprint, wraps the data key to it offline. No AWS client. | 04, 06 |
 | `bundle/secretSource.ts` | `SecretSource`, `file://` | 04 |
 | `bundle/payload.ts` | Payload validation, multi-bundle merge | 04 |
 | `keys.ts` | Keystore lookup and decryption | 04 |
@@ -33,7 +34,7 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 | `platform/nitro.ts` | vsock channel and NSM attestation from `@lodestar/native-nitro` | 05, 05a |
 | `cli/tee.ts` | `Tee`: what `start` and `enclave` do for one platform behind a forwarder; `nitro` | 05 |
 | `test/utils/mock/` | Test only: unix-socket channel, child-process launcher, `mock` platform, and the executable with `--tee mock` added; `UntrustedPlatform` (host not trusted, made-up Nitro attestation document, recorded `dial`) | 05 |
-| `test/utils/fakeKms.ts`, `test/utils/cms.ts`, `test/fixtures/kmsEnvelopes.ts` | Test only: an HTTPS KMS stand-in that checks SigV4 and answers attested `Decrypt`; a CMS encoder in KMS's form; AWS's recorded KMS responses and OpenSSL-made messages | 04 |
+| `test/utils/fakeKms.ts`, `test/utils/cms.ts`, `test/fixtures/kmsEnvelopes.ts` | Test only: an HTTPS KMS stand-in with an RSA-4096 key that checks SigV4 and answers attested `Decrypt`; a CMS encoder in KMS's form; AWS's recorded KMS responses and OpenSSL-made messages | 04 |
 | `forwarder/protocol.ts` | Ports, frame and request line encoding, `STOP`, bounded reads | 05 |
 | `forwarder/datagram.ts` | Datagrams framed on a stream; connected UDP socket | 05 |
 | `probe/probe.ts`, `cli/cmds/enclaveProbe.ts` | Hardware probe: diagnostics in place of the signer | 05a |
@@ -153,8 +154,8 @@ Everything above the seams (CLI, config, API, `Signer`) is the code that will ru
 - Hardening end-to-end tests: hostile clients, damaged store, crashes under load, one signer per directory.
 - Load: 8,000 keys in one process (`specs/performance-optimization.md`).
 - `NtsTimeSource` (08 "NTS adapter"): unit tests against an in-process NTS server; authenticated exchanges with one public operator. Not wired into the application.
-- KMS key release (04): the CMS parser against AWS's two recorded KMS responses and OpenSSL-made messages; `aws-kms-nitro` end to end against an in-process fake KMS (SigV4 verified, request through `platform.dial` only, no AWS setting read from the environment); `bundle create` → `loadBundles` on an untrusted platform. No call to AWS was made.
+- KMS key release (04): the CMS parser against AWS's two recorded KMS responses and OpenSSL-made messages; `aws-kms-nitro` end to end against an in-process fake KMS with an RSA-4096 key (SigV4 verified, request through `platform.dial` only, no AWS setting read from the environment, no AWS configuration file opened); `bundle create` offline (no connection, no credentials) → `loadBundles` on an untrusted platform; a second bundle refused before any call. No call to AWS was made.
 
 Audit findings and their status: [10-audit.md](./10-audit.md).
 
-Not verified: a public network; any validator client other than lodestar; TLS and tokens on a devnet; a wrong host clock; more than about half an hour of continuous running; KMS key release against real KMS, with or without an enclave (05a O2, O9).
+Not verified: a public network; any validator client other than lodestar; TLS and tokens on a devnet; a wrong host clock; more than about half an hour of continuous running; KMS key release against real KMS, with or without an enclave (05a O2, O9), and whether KMS supports attestation with an asymmetric key at all (05a O15).

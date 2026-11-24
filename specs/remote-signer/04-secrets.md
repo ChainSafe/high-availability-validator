@@ -9,22 +9,22 @@ All secrets live in an encrypted **bundle**. Stored anywhere. Decryptable only b
 ## Envelope
 
 - Bundle payload encrypted with a random 256-bit data key, AES-256-GCM.
-- Data key encrypted by KMS (or a dev passphrase).
-- One KMS call per bundle at boot, regardless of key count.
+- Data key encrypted to a KMS key's public key (or under a dev passphrase).
+- One KMS call at boot, regardless of key count.
 
 ## Bundle file
 
 ```json
 {
   "version": 1,
-  "keyRelease": {"type": "aws-kms", "keyId": "arn:aws:kms:...", "region": "us-east-1"},
+  "keyRelease": {"type": "aws-kms", "keyArn": "arn:aws:kms:...", "encryptionAlgorithm": "RSAES_OAEP_SHA_256"},
   "encryptedDataKey": "<base64>",
   "nonce": "<base64, 12 bytes>",
   "ciphertext": "<base64, AES-256-GCM(payload) || tag>"
 }
 ```
 
-AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes decryption failure or use of a key the attacker already controls. Who can make a bundle a signer opens = who can wrap a data key: with `aws-kms`, whoever has `kms:Encrypt` on the key (below).
+AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes decryption failure or use of a key the attacker already controls. Who can make a bundle a signer opens = who can wrap a data key: with `passphrase`, whoever has the passphrase; with `aws-kms`, anyone who has the KMS key's public key ("One bundle", below).
 
 ## Payload (plaintext, JSON)
 
@@ -58,12 +58,21 @@ AAD = UTF-8 of `{"version":1}`. The header is untrusted: tampering only causes d
 
 Unknown fields anywhere in the payload refuse to start.
 
-Multiple bundles allowed (Secrets Manager caps a secret at 64 KiB). Every payload field is optional in a single bundle. Across all bundles:
+Multiple bundles are allowed only with a key release that authenticates who made them (`passphrase`). Every payload field is optional in a single bundle. Across all bundles:
 
 - `keys` are merged.
 - Every other required field appears at least once, and is identical wherever it appears.
 
-Typical split: one or more key bundles + one TLS bundle holding only `api` (below). Rotating the certificate then never touches validator keys.
+Typical split there: one or more key bundles + one TLS bundle holding only `api` (below).
+
+### One bundle
+
+With `aws-kms` a signer is started with exactly one bundle, which holds everything.
+
+- Reason: the bundle is made offline with the KMS key's public key, and a public key is not a secret. Anyone who has it, the untrusted parent instance included, can make a bundle that KMS releases to the enclave. The list of bundles comes from the untrusted launch configuration and payloads are merged, so a second bundle could not be told from one the parent added to supply `api` (its own tokens) or `store` (its own empty store).
+- One bundle alone is safe: it is the operator's, complete, or somebody else's, with none of the operator's keys in it.
+- Rule (`loadBundles`): `KeyRelease.authenticatesMaker` false on any bundle and more than one bundle → refuse, before any key release is called. On a trusted host too.
+- Cost: changing the certificate or a token means making the whole bundle again on the air-gapped machine. A bundle source with a size cap (Secrets Manager, 64 KiB) caps the number of keys.
 
 ## Interfaces
 
@@ -77,6 +86,8 @@ interface KeyRelease {
   type: string;
   /** Evidence formats (05) this release accepts. Empty = no attestation. */
   evidenceFormats: string[];
+  /** Wrapping needs a secret, so a bundle proves who made it. False: one bundle per start. */
+  authenticatesMaker: boolean;
   /** Returns plaintext data key */
   unwrap(header: BundleHeader["keyRelease"], encryptedDataKey: Uint8Array): Promise<Uint8Array>;
   /** Tooling only (bundle creation), never called by the signer */
@@ -96,26 +107,28 @@ interface KeyRelease {
 
 Selected by bundle header `keyRelease.type` + platform:
 
-| Header type | Platform | Release used | Mechanism |
-| --- | --- | --- | --- |
-| `passphrase` | Host trusted (05 `hostTrusted`): `none` | `passphrase` | scrypt(passphrase from env) → unwraps data key. Dev, test. |
-| `aws-kms` | Host trusted: `none` | `aws-kms` | `kms:Decrypt`, IAM only. No TEE guarantee. |
-| `aws-kms` | Host not trusted, evidence format `nitro-cose`: `nitro` | `aws-kms-nitro` | `kms:Decrypt` with attestation, below |
-| `aws-kms` | Host not trusted, any other evidence format | — | Refused before KMS is contacted |
-| later | | | GCP Cloud KMS via Confidential Space, Azure Secure Key Release, key broker (05) |
+| Header type | Platform | Release used | Authenticates maker | Mechanism |
+| --- | --- | --- | --- | --- |
+| `passphrase` | Host trusted (05 `hostTrusted`): `none` | `passphrase` | Yes | scrypt(passphrase from env) → unwraps data key. Dev, test. |
+| `aws-kms` | Host trusted: `none` | `aws-kms` | No | `kms:Decrypt`, IAM only. No TEE guarantee. |
+| `aws-kms` | Host not trusted, evidence format `nitro-cose`: `nitro` | `aws-kms-nitro` | No | `kms:Decrypt` with attestation, below |
+| `aws-kms` | Host not trusted, any other evidence format | — | — | Refused before KMS is contacted |
+| later | | | | GCP Cloud KMS via Confidential Space, Azure Secure Key Release, key broker (05) |
 
 Any other combination: refuse to start. The KMS key policy, not the signer, is what enforces attestation.
 
 - Selection uses `hostTrusted` and the evidence format, never the platform's name (`selectKeyRelease`).
-- Built: `passphrase`, `aws-kms`, `aws-kms-nitro` (`bundle/keyRelease.ts`, `bundle/awsKms.ts`, `bundle/cms.ts`). `aws-kms-nitro` has run against a fake KMS only (05a O2).
+- Built: `passphrase`, `aws-kms`, `aws-kms-nitro` (`bundle/keyRelease.ts`, `bundle/awsKms.ts`, `bundle/cms.ts`, `bundle/awsKmsOffline.ts`). `aws-kms-nitro` has run against a fake KMS only (05a O2, O15).
 
 Cloud API credentials (KMS, secret source), always passed to each client explicitly. Default credential chains and metadata clients are never used by the signer.
 
-| Platform | Source |
+| Where | Source |
 | --- | --- |
 | Nitro | The forwarder reads the instance-role credentials and passes them in `LaunchConfig.credentials` (05a, 06). Not secret from the operator; useless without the attestation. |
 | `--tee none` | Environment variables `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_SESSION_TOKEN`, read by the signer itself and erased from its environment once the bundles are open. They release the data key by themselves: as sensitive as a passphrase. No profile, no instance role lookup. |
-| `bundle create` (operator machine, not the signer) | The AWS SDK's default chain (`@aws-sdk/credential-provider-node`: environment, SSO, shared config and credentials files, process, web identity token, container or instance metadata). Needs `kms:Encrypt`. |
+| `bundle create` (air-gapped machine) | None. No AWS call, no network. |
+
+- The KMS client is given every setting in code. It reads no AWS environment variable that could redirect it and opens neither `~/.aws/config` nor `~/.aws/credentials` (tested: `awsKms.test.ts`, `awsKmsConfigFiles.test.ts`). One setting, `disableClockSkewCorrection`, is looked up by the SDK only when the first request is signed.
 
 Store credentials are different: bundle only (D4), static keys for now (Q8).
 
@@ -130,26 +143,54 @@ Dev and test. Whoever has the passphrase and the bundle has the keys.
 
 ### `aws-kms`
 
-The data key is wrapped by a symmetric encryption KMS key. Both releases use it.
+The data key is encrypted to the public key of an asymmetric KMS key. The private key never leaves KMS; `Decrypt` is the only way to unwrap. Both releases use it. The model (decided 2026-11-24): validator keys are generated and bundled on an air-gapped machine, which gets nothing from AWS but the public key.
+
+```mermaid
+flowchart LR
+  subgraph online["Connected machine"]
+    C["aws kms create-key, get-public-key"]
+    U["upload bundle"]
+  end
+  subgraph airgap["Air-gapped machine"]
+    V["verify fingerprint"]
+    B["generate keys, bundle create"]
+  end
+  C -- "public key (removable medium) + fingerprint (read and typed)" --> V --> B
+  B -- "bundle (removable medium)" --> U
+  U --> S["signer: Decrypt with attestation"]
+```
 
 Header, all fields required, unknown fields refused:
 
 ```json
-{"type": "aws-kms", "keyId": "arn:aws:kms:<region>:<account>:key/<key id>", "region": "<region>"}
+{"type": "aws-kms", "keyArn": "arn:aws:kms:<region>:<account>:key/<key id>", "encryptionAlgorithm": "RSAES_OAEP_SHA_256"}
 ```
 
 | Field | Rule |
 | --- | --- |
-| `keyId` | Key ARN, partition `aws`, ≤ 256 characters. `<key id>` = UUID, or `mrk-` + 32 hex digits (multi-Region key) [K16]. No alias, no bare key ID: the bundle names one key in one account. |
-| `region` | Must equal the region inside `keyId`. The signer connects to `kms.<region>.amazonaws.com:443` [K17] and to nothing else; the endpoint is never taken from the environment or a file. |
-| `encryptedDataKey` (bundle field) | `CiphertextBlob` of KMS `Encrypt`, 1 to 6144 bytes [K14] |
+| `keyArn` | Key ARN, partition `aws`, ≤ 256 characters. `<key id>` = UUID, or `mrk-` + 32 hex digits (multi-Region key) [K16]. No alias, no bare key ID. The signer connects to `kms.<region>.amazonaws.com:443` [K17], region taken from the ARN, and to nothing else. |
+| `encryptionAlgorithm` | `RSAES_OAEP_SHA_256` only |
+| `encryptedDataKey` (bundle field) | Exactly 512 bytes: an RSA-4096 ciphertext |
+
+| Fact | Source |
+| --- | --- |
+| RSA key specs for encryption: `RSA_2048`, `RSA_3072`, `RSA_4096`. Algorithms: `RSAES_OAEP_SHA_1`, `RSAES_OAEP_SHA_256`. | [K24] [K14] |
+| `RSAES_OAEP_SHA_256`: "RSA encryption with OAEP Padding using SHA-256 for both the hash and in the MGF1 mask generation function along with an empty label" | [K24] |
+| Largest plaintext with `RSAES_OAEP_SHA_256`: 190 / 318 / 446 bytes for `RSA_2048` / `RSA_3072` / `RSA_4096`. The data key is 32. | [K14] |
+| `Decrypt` with an asymmetric key: `KeyId` and `EncryptionAlgorithm` are required; KMS "only uses the KMS key you specify". "The `Decrypt` operation also decrypts ciphertext that was encrypted outside of AWS KMS by the public key in an AWS KMS asymmetric KMS key." | [K1] |
+| Encryption context: "You cannot specify an encryption context in a cryptographic operation with an asymmetric KMS key". None is sent. | [K15] |
+| `GetPublicKey` returns `PublicKey`: "a DER-encoded X.509 public key, also known as `SubjectPublicKeyInfo` (SPKI) … When you use the HTTP API or the AWS CLI, the value is Base64-encoded", with `KeyId` (key ARN), `KeySpec`, `KeyUsage`, `EncryptionAlgorithms` | [K25] |
+| Outside KMS the public key has no "authentication, authorization, and logging"; CloudTrail does "not record the use of the public key outside of AWS KMS" | [K25] [K26] |
 
 | Choice | Value | Reason |
 | --- | --- | --- |
-| Key type | Symmetric (`SYMMETRIC_DEFAULT`), sent explicitly on `Encrypt` and `Decrypt` | With an asymmetric key anyone holding the public key can wrap a data key [K20], so the untrusted host could add a bundle of its own (for example one that carries only `api`, with its tokens) next to the real key bundle. With a symmetric key that needs `kms:Encrypt`. Differs from `feat/aws-infrastructure` (RSA-4096, wrapped offline). |
-| Encryption context | Fixed: `{"remote-signer-bundle": "1"}` (the bundle version) on `Encrypt` and `Decrypt`. Not in the header. | KMS binds it to the ciphertext as AAD; another context fails to decrypt [K15]. Separates bundle data keys from anything else the key encrypts, and the key policy can require it (`kms:EncryptionContext:remote-signer-bundle`). Not secret; visible in CloudTrail [K15]. |
-| `KeyId` on `Decrypt` | Always sent; the response's `KeyId` must equal it | "AWS KMS only uses the KMS key you specify" [K1] |
-| Wrapping | `bundle create --keyRelease.type aws-kms --keyRelease.keyId <key ARN> [--keyRelease.region <region>]` → KMS `Encrypt` of the 32-byte data key | 06 |
+| Key spec | `RSA_4096`, key usage `ENCRYPT_DECRYPT` | As `feat/aws-infrastructure`. Other sizes are refused at `bundle create` and by the 512-byte check. |
+| Algorithm | `RSAES_OAEP_SHA_256`, in the header and sent on `Decrypt` | The stronger of the two KMS offers |
+| Wrapping | Offline: `node:crypto` RSA-OAEP with SHA-256 (hash and MGF1), empty label, to the public key from a file | No network, no AWS credentials (06) |
+| Public key file | The JSON output of `aws kms get-public-key` (then `KeyId` must equal `keyArn`, and `KeySpec`, `KeyUsage`, `EncryptionAlgorithms` are checked), or `PublicKey` alone as DER, PEM or base64 text. ≤ 64 KiB. Must be exactly one RSA-4096 `SubjectPublicKeyInfo`. | What `get-public-key` gives [K25] [K27] |
+| Fingerprint | SHA-256 of the DER `SubjectPublicKeyInfo`, lower-case hex. Required by `bundle create` (`--keyRelease.publicKeySha256`) and compared before the file is used. `bundle fingerprint <file>` prints it. | A bundle wrapped to the wrong public key is readable by whoever has that key's private half. The fingerprint travels separately from the file. |
+| `KeyId` on `Decrypt` | Always sent; the response's `KeyId` must equal it | [K1] |
+| Bundles per start | One ("One bundle", above) | The release does not authenticate the maker |
 
 Trusted host (`aws-kms`): `Decrypt` without `Recipient`; the response `Plaintext` is the data key. A key policy with the attestation conditions below denies it.
 
@@ -157,17 +198,26 @@ Trusted host (`aws-kms`): `Decrypt` without `Recipient`; the response `Plaintext
 
 1. Signer generates an ephemeral RSA-2048 key pair.
 2. `platform.attest({publicKey})`, `publicKey` = DER `SubjectPublicKeyInfo` → signed attestation document (05). The evidence format must be `nitro-cose`, else stop.
-3. `kms:Decrypt` with `KeyId`, `CiphertextBlob`, `EncryptionAlgorithm: SYMMETRIC_DEFAULT`, the encryption context, and `Recipient = {AttestationDocument, KeyEncryptionAlgorithm: RSAES_OAEP_SHA_256}`.
+3. `kms:Decrypt` with `KeyId`, `CiphertextBlob`, `EncryptionAlgorithm: RSAES_OAEP_SHA_256` and `Recipient = {AttestationDocument, KeyEncryptionAlgorithm: RSAES_OAEP_SHA_256}`. No encryption context.
 4. KMS returns `CiphertextForRecipient` (CMS, below). Signer parses it strictly and decrypts with the private key. Result must be 32 bytes.
 5. Discard the key pair.
 
-Refused: a response with a non-empty `Plaintext` (the key policy then releases without attestation); no `CiphertextForRecipient`; another `KeyId`.
+Refused: a response with a non-empty `Plaintext` (the answer is not bound to the enclave); no `CiphertextForRecipient`; another `KeyId`.
+
+**Not verified: attestation with an asymmetric KMS key (05a O15).** AWS's documentation does not say whether `Decrypt` accepts `Recipient` when the KMS key is asymmetric, nor whether the `kms:RecipientAttestation:*` condition keys are evaluated for it. It does not restrict either to symmetric keys.
+
+| Evidence | Source |
+| --- | --- |
+| `Decrypt` is documented for symmetric and asymmetric keys, and "also supports AWS Nitro Enclaves" through `Recipient`, with no key type named | [K1] |
+| The attestation condition keys are listed for `Decrypt`, `DeriveSharedSecret`, `GenerateDataKey`, `GenerateDataKeyPair`, `GenerateRandom` "with a KMS key", no key type named. `DeriveSharedSecret` exists only for asymmetric (ECC, SM2) keys, so attestation is not limited to symmetric keys in general. | [K5] [K28] |
+| AWS's enclave client attaches `Recipient` to every `Decrypt` and accepts `RSAES_OAEP_SHA_1` / `RSAES_OAEP_SHA_256` as its encryption algorithm ("`--key-id` … for symmetric keys, is optional"). Its integration test encrypts without naming an algorithm, which KMS allows only for a symmetric key [K14]: no AWS test of the asymmetric case was found. | [K9] `source/kms.c`, `bin/kmstool-enclave-cli/README.md`, `tests/kmstool-enclaves/integration/test_kms.sh` |
+| If KMS does not support it | A first run shows one of: a KMS error (`ValidationError`, `AccessDeniedException`, other), a `Plaintext` answer, or no `CiphertextForRecipient`. Each of these messages ends with "KMS may not support attestation with an asymmetric key: not verified, see 05a O15". |
 
 | Fact | Source |
 | --- | --- |
 | `Recipient`: "A signed attestation document from an AWS Nitro enclave or NitroTPM, and the encryption algorithm to use with the public key in the attestation document. The only valid encryption algorithm is `RSAES_OAEP_SHA_256`." Works with "any AWS SDK". | [K1] [K2] |
 | `AttestationDocument`: 1 to 262144 bytes | [K2] |
-| With `Recipient`: "the response includes a `CiphertextForRecipient` field with the ciphertext encrypted by the public key. The plaintext field is null or empty." `KeyMaterialId` is omitted. | [K3] [K1] |
+| With `Recipient`: "the response includes a `CiphertextForRecipient` field with the ciphertext encrypted by the public key. The plaintext field is null or empty." | [K3] [K1] |
 | `CiphertextForRecipient` "is included in the response only when the `Recipient` parameter in the request includes a valid attestation document". 1 to 6144 bytes. | [K1] |
 | "You cannot supply your own certificate to digitally sign the attestation document." | [K3] |
 | Attestation document `public_key`: "an optional DER-encoded key the attestation consumer can use to encrypt data with", 0 to 1024 bytes | [K8] |
@@ -255,20 +305,19 @@ KMS key policy (operator-managed, required). Full policy and procedure: [`enclav
       "kms:RecipientAttestation:PCR1": "<PCR1>",
       "kms:RecipientAttestation:PCR2": "<PCR2>",
       "kms:RecipientAttestation:PCR3": "<PCR3: parent instance role>"
-    },
-    "StringEquals": {"kms:EncryptionContext:remote-signer-bundle": "1"}
+    }
   }
 }
 ```
 
 | Rule | Source |
 | --- | --- |
-| `ImageSha384` "corresponds to PCR0". "If the request does not include a valid attestation document … permission is denied because this condition is not satisfied." | [K5] |
+| `ImageSha384` "corresponds to PCR0". "If the request does not include a valid attestation document … permission is denied because this condition is not satisfied." Whether this holds for an asymmetric key: **not verified** (above). | [K5] |
 | PCR values: lower-case hex; `StringEqualsIgnoreCase` in AWS's examples | [K5] [K6] |
 | Operators and keys in one `Condition` are ANDed; several values of one key are ORed (two measurements during an upgrade) | [K21] |
 | PCR0–2 identify the image, PCR3 the parent's IAM role (05a) | [K7] |
-| The parent's role, and everything else on the parent, must have no way to produce ciphertext under the key: not `kms:Encrypt`, `kms:GenerateDataKey*`, `kms:ReEncryptTo` [K19]. AWS's tutorial grants the instance role `kms:Encrypt` [K9 `docs/kmstool.md`]: do not copy that. | Design |
-| No other principal may have `kms:Decrypt`. No account-root statement unless IAM policies in the account are trusted: it lets IAM policies grant any action [K22]. | 05a "Locking the policy" |
+| Who can do what with the public key: anyone who has it can make a bundle KMS releases to the enclave; nobody can open a bundle with it. `kms:GetPublicKey` is given to whoever exports it; restricting it protects nothing, the key is in no way secret. The one-bundle rule is what covers it. | [K25], "One bundle" |
+| `kms:Decrypt` is the only use of the private key and the only permission that matters. No other principal may have it. No account-root statement unless IAM policies in the account are trusted: it lets IAM policies grant any action [K22]. | 05a "Locking the policy" |
 | Debug mode: all PCRs are zero [K7]. AWS's tutorial uses `ImageSha384` = 96 zeros to let a debug enclave decrypt [K9 `docs/kmstool.md`]. Any enclave image in debug mode on that role then gets the key: throwaway key and test bundle only. | — |
 
 ### Sources
@@ -285,36 +334,41 @@ Fetched 2026-11-24.
 | K6 | AWS Nitro Enclaves, Using cryptographic attestation with AWS KMS — https://docs.aws.amazon.com/enclaves/latest/user/kms.html |
 | K7 | AWS Nitro Enclaves, Cryptographic attestation (PCR table, debug mode) — https://docs.aws.amazon.com/enclaves/latest/user/set-up-attestation.html; `nitro-cli run-enclave` — https://docs.aws.amazon.com/enclaves/latest/user/cmd-nitro-run-enclave.html |
 | K8 | AWS Nitro Enclaves, Verifying the root of trust (attestation document specification) — https://docs.aws.amazon.com/enclaves/latest/user/verify-root.html |
-| K9 | aws/aws-nitro-enclaves-sdk-c @ `f2dbc3fb1ab9b4496ff8ebc077d24e5f24265923`: `source/cms.c`, `source/kms.c`, `source/attestation.c`, `include/aws/nitro_enclaves/attestation.h`, `tests/kmstool-enclaves/cms_test.c`, `docs/kmstool.md` |
+| K9 | aws/aws-nitro-enclaves-sdk-c @ `f2dbc3fb1ab9b4496ff8ebc077d24e5f24265923`: `source/cms.c`, `source/kms.c`, `source/attestation.c`, `include/aws/nitro_enclaves/attestation.h`, `include/aws/nitro_enclaves/kms.h`, `tests/kmstool-enclaves/cms_test.c`, `tests/kmstool-enclaves/integration/test_kms.sh`, `bin/kmstool-enclave-cli/README.md`, `docs/kmstool.md` |
 | K10 | aws/aws-lc @ `5fd7db805da9`: `include/openssl/evp.h` ("`EVP_marshal_public_key` marshals `key` as a DER-encoded SubjectPublicKeyInfo structure (RFC 5280)"), `include/openssl/rsa.h` (`RSA_F4 0x10001`) |
 | K11 | RFC 5652, Cryptographic Message Syntax: §3 `ContentInfo`, §6.1 `EnvelopedData`, §6.2.1 `KeyTransRecipientInfo`, §6.3 content encryption and padding — https://www.rfc-editor.org/rfc/rfc5652.txt |
 | K12 | RFC 4055: §2.1 hash algorithm identifiers, §4.1 `RSAES-OAEP-params` — https://www.rfc-editor.org/rfc/rfc4055.txt |
 | K13 | RFC 3565: §4.1 `id-aes256-CBC`, `AES-IV` — https://www.rfc-editor.org/rfc/rfc3565.txt |
-| K14 | AWS KMS API, `Encrypt` — https://docs.aws.amazon.com/kms/latest/APIReference/API_Encrypt.html |
-| K15 | AWS KMS, Encryption context — https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html; `kms:EncryptionContext:context-key` — https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html |
+| K14 | AWS KMS API, `Encrypt` (plaintext size limits per RSA key spec and algorithm) — https://docs.aws.amazon.com/kms/latest/APIReference/API_Encrypt.html |
+| K15 | AWS KMS, Encryption context (not with asymmetric keys) — https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html |
 | K16 | AWS KMS, Key identifiers (key ARN, `mrk-`) — https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html |
 | K17 | AWS General Reference, AWS KMS endpoints — https://docs.aws.amazon.com/general/latest/gr/kms.html |
 | K18 | AWS KMS, Monitoring requests for Nitro enclaves (CloudTrail fields) — https://docs.aws.amazon.com/kms/latest/developerguide/ct-nitro-enclave.html |
-| K19 | AWS KMS API, `ReEncrypt` (`kms:ReEncryptTo` on the destination key) — https://docs.aws.amazon.com/kms/latest/APIReference/API_ReEncrypt.html; `GenerateDataKey` returns a plaintext and an encrypted copy [K4] |
-| K20 | AWS KMS, Create a KMS key: "You can distribute the public key of the asymmetric KMS key to allow these users to encrypt data" — https://docs.aws.amazon.com/kms/latest/developerguide/create-keys.html |
 | K21 | AWS IAM, Conditions with multiple context keys or values — https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-logic-multiple-context-keys-or-values.html |
 | K22 | AWS KMS, Default key policy — https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html; `CreateKey` (`BypassPolicyLockoutSafetyCheck`) — https://docs.aws.amazon.com/kms/latest/APIReference/API_CreateKey.html |
+| K24 | AWS KMS, Key spec reference (RSA key specs, encryption algorithms) — https://docs.aws.amazon.com/kms/latest/developerguide/symm-asymm-choose-key-spec.html |
+| K25 | AWS KMS API, `GetPublicKey` — https://docs.aws.amazon.com/kms/latest/APIReference/API_GetPublicKey.html; AWS CLI, `kms get-public-key` (output, DER conversion example) — https://docs.aws.amazon.com/cli/latest/reference/kms/get-public-key.html |
+| K26 | AWS KMS, Offline operations with public keys — https://docs.aws.amazon.com/kms/latest/developerguide/offline-operations.html |
+| K27 | AWS KMS, Download public key (console and API) — https://docs.aws.amazon.com/kms/latest/developerguide/download-public-key.html |
+| K28 | AWS KMS API, `DeriveSharedSecret` (asymmetric ECC or SM2 key, takes `Recipient`) — https://docs.aws.amazon.com/kms/latest/APIReference/API_DeriveSharedSecret.html |
 | K23 | aws/aws-nitro-enclaves-nsm-api @ `5378eca8694d` `nsm-lib/src/lib.rs`: `nsm_get_attestation_doc(fd, user_data, user_data_len, nonce_data, nonce_len, pub_key_data, pub_key_len, …)` |
 
 ## Memory handling
 
 - Data key and payload buffers zeroed after load.
 - `aws-kms-nitro`: the CMS content key and plaintext buffers are zeroed. The ephemeral RSA private key is a Node.js key object: never exported, dropped after the call; Node.js has no call to wipe it (freed with the object).
-- `aws-kms` on a trusted host and `bundle create`: the data key crosses the AWS SDK's JSON body as a base64 string, which cannot be zeroed.
+- `aws-kms` on a trusted host: the data key crosses the AWS SDK's JSON body as a base64 string, which cannot be zeroed.
 - Secret keys held only in the key map. Never logged, never serialized, never in errors.
 
 ## Tooling
 
 Run on an operator machine, not on the signer machine. Bundles are write-only for the operator: with an attestation-gated KMS key only a signer can decrypt, so tools create new bundles and never modify existing ones.
 
-`remote-signer bundle create` (06): takes keystores/passwords or raw keys + store config, generates data key, wraps via `KeyRelease.wrap`, writes bundle file. Wraps: `passphrase` (default), `aws-kms` (KMS `Encrypt`, above).
+`remote-signer bundle create` (06): takes keystores/passwords or raw keys + store config, generates data key, wraps via `KeyRelease.wrap`, writes bundle file. Wraps: `passphrase` (default), `aws-kms` (offline, to the KMS key's public key, above). No network in either case.
 
-`remote-signer bundle tls` (06): obtains a certificate + private key from a provider and writes a TLS bundle (payload = `api` only), wrapped with the same `KeyRelease` as the key bundles.
+`remote-signer bundle fingerprint <public key file>` (06): prints the SHA-256 fingerprint of a KMS public key file, to compare between the connected and the air-gapped machine.
+
+`remote-signer bundle tls` (06): obtains a certificate + private key from a provider and writes a TLS bundle (payload = `api` only), wrapped with the same `KeyRelease` as the key bundles. Not built. It needs a network, and a separate TLS bundle is refused under `aws-kms` ("One bundle"): there the certificate and key go into the one bundle with `--api.tls.cert` / `--api.tls.key`.
 
 ```ts
 interface TlsMaterial {

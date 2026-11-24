@@ -26,8 +26,8 @@ Nothing else listens on an IP address. The vsock ports between forwarder and enc
 | --- | --- | --- | --- |
 | Time operators, key exchange (NTS-KE) | TCP 4460 | The clock is a quorum of time sources: every TEE, and any bundle with `clock` (08) | Built |
 | Time operators, NTP | UDP 123. Netnod: UDP 4123. | Same | Built |
-| AWS KMS, `kms.<region>.amazonaws.com` | TCP 443 | A bundle with `keyRelease.type` `aws-kms` (04). `<region>` = the region in the bundle header. One connection per bundle, at boot only. | Built (2026-11-24). Reachable without internet through an interface VPC endpoint with its private DNS name enabled: "the standard AWS KMS DNS hostname resolves to your VPC endpoint" [F4]. The signer connects to that one name only: an endpoint-specific name (`vpce-…`) and the FIPS endpoints cannot be used. |
-| AWS KMS, from the operator machine | TCP 443 | `bundle create --keyRelease.type aws-kms`: one `Encrypt` call (06). Not the signer. | Built (2026-11-24) |
+| AWS KMS, `kms.<region>.amazonaws.com` | TCP 443 | A bundle with `keyRelease.type` `aws-kms` (04). `<region>` = the region in the bundle's key ARN. One connection, at boot only. | Built (2026-11-24). Reachable without internet through an interface VPC endpoint with its private DNS name enabled: "the standard AWS KMS DNS hostname resolves to your VPC endpoint" [F4]. The signer connects to that one name only: an endpoint-specific name (`vpce-…`) and the FIPS endpoints cannot be used. |
+| AWS KMS, from the operator's connected machine | TCP 443 | `aws kms create-key`, `get-public-key` with the AWS CLI. Not the signer, and not `bundle create`: that runs on an air-gapped machine and connects to nothing (04). | — |
 | Bundle location: S3, Secrets Manager | TCP 443 | `s3://`, `awssm://` bundle URIs (04) | Planned (TODO 16) |
 | PostgreSQL server | TCP 5432, or the port in the bundle | `store.type` `postgres` | Built, `feat/postgres-store` |
 | DynamoDB, S3 as store | TCP 443 | `store.type` `dynamodb`, `s3` | Planned (TODO 11) |
