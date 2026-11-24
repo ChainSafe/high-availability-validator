@@ -103,9 +103,10 @@ releases, refreshed runtime/toolchain image tags, and divergence between the sig
 image and tested Node 26 image. It fails on stale pins or unavailable metadata;
 it never edits pins or publishes an image. The weekly/PR
 [workflow](../../.github/workflows/nitro-kernel.yml) also boots both Node versions
-on both kernels, compares clean rebuilds, and runs signer tests on both Node
-versions and architectures. Native addon and Nitro hardware qualification remain
-separate release gates. Scheduled runs start on the repository's default branch.
+on both kernels, compares clean rebuilds, runs signer tests, and builds enclave
+userspace with its native addon on both Node versions and architectures. The full
+native-addon test suite and Nitro hardware qualification remain separate release
+gates. Scheduled runs start on the repository's default branch.
 If Docker Hub cannot be reached, `--images --mirror` queries the official AWS
 Public ECR mirror; it may lag Docker Hub, so CI uses Docker Hub directly.
 
@@ -120,6 +121,7 @@ when the Node and kernel version numbers stay the same.
 | Kernel release signer/key | Verify identity/fingerprint and key status; review `trusted-keys/`                                                                 |
 | Compiler snapshot         | `DEBIAN_IMAGE`, `DEBIAN_SNAPSHOT`; paired distro/security archives; repeat reproducibility                                         |
 | Node or runtime libraries | `NODE26_IMAGE` / `NODE24_IMAGE` tags and digests; root signer `Dockerfile` and engines where applicable; rerun signer/native tests |
+| Zig dependencies          | `build.zig.zon` package hashes and root `Dockerfile` archive commits/checksums; the offline native build must pass                 |
 | Configuration             | `nitro.config`, corresponding invariants in `required.config`, boot and Nitro tests                                                |
 
 Take whole stable patch releases. Rebuild immutable EIFs, qualify on Nitro, admit
@@ -159,11 +161,18 @@ vsock/NSM suites, addon build and Zig formatting passed; native-wrapper lint pas
 on the macOS host. These addon/signer tests use Docker's kernel, separately from
 the QEMU guest probes. No real NSM or vsock device was available.
 
-The plain production signer image builds and runs its CLI. The glibc-2.28-targeted
-addon also builds and loads on Node 26. Native checks used the pinned Zig
-dependencies already cached locally: a fresh `nitro` image build failed fetching
-them with `TlsInitializationFailed`, including an unrestricted retry. Repeat that
-clean image build in CI/on the parent; it is not recorded as passed here.
+The plain production signer image builds and runs its CLI. Both pinned Node
+versions' enclave userspace images build and load the addon. Fresh builds download
+checksum-pinned Zig dependency archives through
+BuildKit, then compile the glibc-2.28-targeted addon offline against the existing
+`build.zig.zon` content hashes. This avoids the observed `TlsInitializationFailed`
+from Zig's downloader while retaining both integrity checks. The image build
+checks that Node can load the addon.
+
+The separate Amazon Linux 2023 parent-runtime check did not finish: distribution
+metadata downloads timed out, including an unrestricted retry. Validate the
+exported Node binary and addon after installing the documented host libraries
+on the parent before using it.
 
 The root `Dockerfile` defaults to Node 26; `--build-arg NODE_IMAGE=...` selects
 the pinned Node 24 fallback. Its `test` target builds/types-checks the packages

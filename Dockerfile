@@ -80,8 +80,16 @@ WORKDIR /usr/app
 COPY build.zig build.zig.zon LICENSE ./
 COPY packages-zig packages-zig
 COPY bindings/napi bindings/napi
-# The Zig dependencies are fetched here; build.zig.zon pins each by hash
-RUN /opt/zig/zig build build-lib:bindings -Dtarget="${ZIG_TARGET}" -Doptimize=ReleaseSafe -Dcpu=baseline \
+# Use BuildKit's HTTPS downloader; Zig's TLS client can fail fetching these archives.
+# Keep these commits/checksums in sync with build.zig.zon. Zig verifies the package
+# content hashes independently; an offline build cannot silently fetch another input.
+ADD --checksum=sha256:646916ec05d39b74b10375467e67ae4ae88969d3184c0ddade99d099ffcc54ec \
+  https://github.com/chainsafe/zbuild/archive/f7d5f19de09f2808e54acf599605f9e18c9bd804.tar.gz /tmp/zig-deps/zbuild.tar.gz
+ADD --checksum=sha256:031bee6535123ea00439d87c1cff28239f6ee45f96d61a4ba27b88e6583217ec \
+  https://github.com/ChainSafe/zapi/archive/0cc6b2cd22e5a7be1a204bc4a1d13b0a368b3f69.tar.gz /tmp/zig-deps/zapi.tar.gz
+RUN --network=none /opt/zig/zig fetch /tmp/zig-deps/zbuild.tar.gz && \
+  /opt/zig/zig fetch /tmp/zig-deps/zapi.tar.gz && \
+  /opt/zig/zig build build-lib:bindings -Dtarget="${ZIG_TARGET}" -Doptimize=ReleaseSafe -Dcpu=baseline \
   --prefix bindings/zig-out
 
 # The signer with its native addon: what both sides of the vsock channel run

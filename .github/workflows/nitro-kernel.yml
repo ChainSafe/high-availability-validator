@@ -9,7 +9,10 @@ on:
       - .dockerignore
       - package.json
       - packages/*/package.json
-      - bindings/package.json
+      - bindings/**
+      - packages-zig/**
+      - build.zig
+      - build.zig.zon
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
   workflow_dispatch:
@@ -46,6 +49,11 @@ jobs:
           image=$(sed -n 's/^ARG NODE${{ matrix.node }}_IMAGE=//p' enclave/kernel/Dockerfile)
           test -n "$image"
           docker build --target test --build-arg NODE_IMAGE="$image" --progress plain .
+      - name: Build enclave userspace and load the native addon
+        run: |
+          image=$(sed -n 's/^ARG NODE${{ matrix.node }}_IMAGE=//p' enclave/kernel/Dockerfile)
+          test -n "$image"
+          docker build --target enclave --build-arg NODE_IMAGE="$image" --progress plain .
 
   kernel:
     strategy:
