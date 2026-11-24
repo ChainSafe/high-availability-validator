@@ -115,6 +115,34 @@ describe("NitroLauncher", () => {
     expect(calls).toContainEqual(["terminate-enclave", "--enclave-id", ENCLAVE_ID]);
   });
 
+  it("reports a clean stop when the enclave ended by itself just before terminate-enclave", async () => {
+    let terminated = false;
+    const cli: NitroCli = async (args) => {
+      if (args[0] === "run-enclave") return RUN_OUTPUT;
+      if (args[0] === "terminate-enclave") {
+        terminated = true;
+        throw new Error("nitro-cli terminate-enclave failed: no such enclave");
+      }
+      // Running at every look until terminate-enclave is tried; gone when looked at again
+      return terminated ? "[]" : describeOutput("RUNNING");
+    };
+    const launched = await new NitroLauncher({...launchOptions, pollMs: 10_000}, cli).start();
+    await launched.stop(0);
+    expect(terminated).toBe(true);
+    expect(await launched.exited).toBe(0);
+  });
+
+  it("fails the stop when terminate-enclave fails and the enclave is still running", async () => {
+    const cli: NitroCli = async (args) => {
+      if (args[0] === "run-enclave") return RUN_OUTPUT;
+      if (args[0] === "terminate-enclave") throw new Error("nitro-cli terminate-enclave failed: E11");
+      return describeOutput("RUNNING");
+    };
+    const launched = await new NitroLauncher({...launchOptions, pollMs: 10_000}, cli).start();
+    await expect(launched.stop(0)).rejects.toThrow("E11");
+    expect(await launched.exited).toBe(1);
+  });
+
   it("keeps watching when describe-enclaves itself fails", async () => {
     let polls = 0;
     const cli: NitroCli = async (args) => {

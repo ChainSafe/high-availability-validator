@@ -170,6 +170,9 @@ export class NitroLauncher implements Launcher {
           await this.cli(["terminate-enclave", "--enclave-id", enclaveId]);
           finish(0);
         } catch (e) {
+          // It may have ended by itself since the last look: then there was nothing to terminate
+          if (!done) await check();
+          if (done) return;
           finish(1);
           throw e;
         }
