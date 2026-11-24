@@ -54,7 +54,7 @@ describe("the KMS client and the AWS configuration files", () => {
   it("opens no AWS configuration file, on the first signed request or later", async () => {
     const platform = new UntrustedPlatform({routes: {[`${kms.host}:443`]: {host: "127.0.0.1", port: kms.port}}});
     const header = newAwsKmsHeader(kms.keyArn);
-    const wrapped = await new AwsKmsOfflineWrap(kms.publicKeyDer, kms.publicKeySha256).wrap(
+    const wrapped = await new AwsKmsOfflineWrap(Buffer.from(kms.getPublicKeyOutput())).wrap(
       header,
       new Uint8Array(32).fill(3)
     );

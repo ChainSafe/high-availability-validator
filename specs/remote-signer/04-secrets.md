@@ -152,10 +152,9 @@ flowchart LR
     U["upload bundle"]
   end
   subgraph airgap["Air-gapped machine"]
-    V["verify fingerprint"]
     B["generate keys, bundle create"]
   end
-  C -- "public key (removable medium) + fingerprint (read and typed)" --> V --> B
+  C -- "public key file (removable medium)" --> B
   B -- "bundle (removable medium)" --> U
   U --> S["signer: Decrypt with attestation"]
 ```
@@ -187,8 +186,8 @@ Header, all fields required, unknown fields refused:
 | Key spec | `RSA_4096`, key usage `ENCRYPT_DECRYPT` | As `feat/aws-infrastructure`. Other sizes are refused at `bundle create` and by the 512-byte check. |
 | Algorithm | `RSAES_OAEP_SHA_256`, in the header and sent on `Decrypt` | The stronger of the two KMS offers |
 | Wrapping | Offline: `node:crypto` RSA-OAEP with SHA-256 (hash and MGF1), empty label, to the public key from a file | No network, no AWS credentials (06) |
-| Public key file | The JSON output of `aws kms get-public-key` (then `KeyId` must equal `keyArn`, and `KeySpec`, `KeyUsage`, `EncryptionAlgorithms` are checked), or `PublicKey` alone as DER, PEM or base64 text. ≤ 64 KiB. Must be exactly one RSA-4096 `SubjectPublicKeyInfo`. | What `get-public-key` gives [K25] [K27] |
-| Fingerprint | SHA-256 of the DER `SubjectPublicKeyInfo`, lower-case hex. Required by `bundle create` (`--keyRelease.publicKeySha256`) and compared before the file is used. `bundle fingerprint <file>` prints it. | A bundle wrapped to the wrong public key is readable by whoever has that key's private half. The fingerprint travels separately from the file. |
+| Public key file | The JSON output of `aws kms get-public-key`, as printed, and no other form. `KeyId` (a key ARN) becomes the header's `keyArn`; `KeySpec`, `KeyUsage`, `EncryptionAlgorithms` are checked; `PublicKey` must be an RSA-4096 `SubjectPublicKeyInfo`. ≤ 64 KiB. | One file carries the key and names it: one flag on `bundle create` [K25] [K27] |
+| Public key authenticity | Not checked (decided 2026-11-24). The file is used as it arrives. | Simplicity. Accepted risk: whoever replaces the file between the connected and the air-gapped machine gets a bundle encrypted to a key of their own, and reads every validator key in it. Carrying the file safely is the operator's part. |
 | `KeyId` on `Decrypt` | Always sent; the response's `KeyId` must equal it | [K1] |
 | Bundles per start | One ("One bundle", above) | The release does not authenticate the maker |
 
@@ -366,7 +365,7 @@ Run on an operator machine, not on the signer machine. Bundles are write-only fo
 
 `remote-signer bundle create` (06): takes keystores/passwords or raw keys + store config, generates data key, wraps via `KeyRelease.wrap`, writes bundle file. Wraps: `passphrase` (default), `aws-kms` (offline, to the KMS key's public key, above). No network in either case.
 
-`remote-signer bundle fingerprint <public key file>` (06): prints the SHA-256 fingerprint of a KMS public key file, to compare between the connected and the air-gapped machine.
+`remote-signer aws-kms policy-json` (06): prints the key policy of the KMS key, from the image's measurements (the output of `nitro-cli build-enclave` or `describe-eif`), the parent's role ARN and the administrator's ARN. It computes PCR3 from the role ARN (05a). No network.
 
 `remote-signer bundle tls` (06): obtains a certificate + private key from a provider and writes a TLS bundle (payload = `api` only), wrapped with the same `KeyRelease` as the key bundles. Not built. It needs a network, and a separate TLS bundle is refused under `aws-kms` ("One bundle"): there the certificate and key go into the one bundle with `--api.tls.cert` / `--api.tls.key`.
 

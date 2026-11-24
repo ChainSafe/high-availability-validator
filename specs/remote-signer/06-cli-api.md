@@ -11,7 +11,7 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 | `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--clock.sources <file>` (JSON array of time sources, 04), `--api.generateTokens`, `--out`, `--force`, and the key release flags below. A bundle holds only the fields its flags describe. |
 | `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
-| `remote-signer bundle fingerprint <file>` | Print the SHA-256 fingerprint of an AWS KMS public key file (04). No network. |
+| `remote-signer aws-kms policy-json` | Print the key policy for `aws kms create-key --policy` (04, 05a). `--measurements <file>` (output of `nitro-cli build-enclave` or `describe-eif`), `--role <parent role ARN>`, `--admin <role or user ARN>`. No network. |
 | `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
 
 ## `start` options
@@ -84,10 +84,8 @@ Forwarder only (not passed to the signer). `--probe` and `--nitro.eif` are refus
 
 | Flag | Default | Notes |
 | --- | --- | --- |
-| `--keyRelease.type` | `passphrase` | `passphrase` \| `aws-kms` (04) |
-| `--keyRelease.keyArn` | required with `aws-kms` | Key ARN of the `RSA_4096` KMS key. No alias, no bare key ID. |
-| `--keyRelease.publicKey` | required with `aws-kms` | File with the key's public key: the output of `aws kms get-public-key`, or its `PublicKey` as DER, PEM or base64 (04) |
-| `--keyRelease.publicKeySha256` | required with `aws-kms` | SHA-256 of the DER public key, lower-case hex, read on the connected machine and typed here. The file is refused if it does not match. |
+| `--keyRelease.publicKey` | none | The file `aws kms get-public-key --key-id <key ARN>` printed for an `RSA_4096` KMS key. Selects `aws-kms`; the key ARN is read from the file (04). No network, no AWS credentials. |
+| `--keyRelease.type` | `aws-kms` with `--keyRelease.publicKey`, else `passphrase` | `passphrase` \| `aws-kms` (04). Optional: only to say it explicitly. |
 
 - `passphrase`: from the environment variable `REMOTE_SIGNER_PASSPHRASE`.
 - `aws-kms`: offline. The data key is encrypted to the public key in the file; no network call, no AWS credentials. The three flags are refused with `passphrase`, and all flags are checked before anything is read, generated or printed.

@@ -16,14 +16,16 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 | --- | --- | --- |
 | `cli/cli.ts`, `cli/run.ts` | yargs setup, executable | 06 |
 | `cli/cmds/start.ts` | Flags → `LaunchConfig` + `SignerConfig`; signals | 06 |
-| `cli/cmds/bundle.ts` | `bundle create`, `bundle inspect`, `bundle fingerprint` | 04, 06 |
+| `cli/cmds/bundle.ts` | `bundle create`, `bundle inspect` | 04, 06 |
+| `cli/cmds/awsKms.ts` | `aws-kms policy-json` | 04, 06 |
 | `cli/payloadArgs.ts` | Flags that describe payload content, shared by `start` (plaintext mode) and `bundle create` | 06 |
 | `bundle/envelope.ts` | AES-256-GCM seal / open, bundle file parsing | 04 |
 | `bundle/keyRelease.ts` | `KeyRelease` (with `authenticatesMaker`), `passphrase`, selection by header type, `hostTrusted` and evidence format | 04 |
 | `bundle/index.ts` | `loadBundles`: fetch, one-bundle rule for releases that do not authenticate the maker, unwrap, decrypt, merge; `createBundle` | 04 |
 | `bundle/awsKms.ts` | `aws-kms` header validation; KMS client on `platform.dial` with explicit credentials; `aws-kms-nitro` (attested `Decrypt`) and trusted-host `aws-kms` | 04, 05a |
 | `bundle/cms.ts` | Strict parser and decryption of KMS `CiphertextForRecipient` (CMS EnvelopedData) | 04 |
-| `bundle/awsKmsOffline.ts` | Tooling: reads a KMS public key file, checks its fingerprint, wraps the data key to it offline. No AWS client. | 04, 06 |
+| `bundle/awsKmsOffline.ts` | Tooling: reads the output of `aws kms get-public-key`, wraps the data key to that key offline. No AWS client. | 04, 06 |
+| `bundle/awsKmsPolicy.ts` | Tooling: the KMS key policy from image measurements and role ARNs; PCR3 from the role ARN | 04, 05a |
 | `bundle/secretSource.ts` | `SecretSource`, `file://` | 04 |
 | `bundle/payload.ts` | Payload validation, multi-bundle merge | 04 |
 | `keys.ts` | Keystore lookup and decryption | 04 |

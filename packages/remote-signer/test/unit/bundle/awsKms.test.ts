@@ -1,4 +1,4 @@
-import {constants, createHash, createPublicKey, generateKeyPairSync, privateDecrypt} from "node:crypto";
+import {constants, createPublicKey, generateKeyPairSync, privateDecrypt} from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -24,7 +24,7 @@ import {
   loadBundles,
   selectKeyRelease,
 } from "../../../src/bundle/index.js";
-import {BundleCreateArgs, bundleCreate, bundleFingerprint} from "../../../src/cli/cmds/bundle.js";
+import {BundleCreateArgs, bundleCreate} from "../../../src/cli/cmds/bundle.js";
 import {NonePlatform} from "../../../src/platform/none.js";
 import {encodeKmsEnvelope} from "../../utils/cms.js";
 import {FakeKms, FakeKmsOptions, createFakeKms, fakeKmsKeyPair} from "../../utils/fakeKms.js";
@@ -176,8 +176,6 @@ describe("selectKeyRelease", () => {
 describe("the public key file and offline wrapping", () => {
   const {publicKey, privateKey} = fakeKmsKeyPair();
   const der = publicKey.export({type: "spki", format: "der"});
-  const sha256 = createHash("sha256").update(der).digest("hex");
-  const pem = publicKey.export({type: "spki", format: "pem"}) as string;
   /** What `aws kms get-public-key` prints (AWS CLI reference, example 1) */
   const cliOutput = (overrides: Record<string, unknown> = {}): Buffer =>
     Buffer.from(
@@ -195,22 +193,12 @@ describe("the public key file and offline wrapping", () => {
       )
     );
 
-  it("reads all four forms to the same key and fingerprint", () => {
-    const forms: [string, Uint8Array][] = [
-      ["output of get-public-key", cliOutput()],
-      ["DER", der],
-      ["PEM", Buffer.from(pem)],
-      ["base64 text", Buffer.from(`${der.toString("base64")}\n`)],
-    ];
-    for (const [name, file] of forms) {
-      const read = readKmsPublicKey(file);
-      expect(read.sha256, name).toBe(sha256);
-      expect(read.publicKey.equals(publicKey), name).toBe(true);
-    }
-    expect(readKmsPublicKey(cliOutput()).keyArn).toBe(KEY_ARN);
-    expect(readKmsPublicKey(der).keyArn).toBeUndefined();
-    // The fingerprint is what `openssl dgst -sha256 public_key.der` prints
-    expect(sha256).toMatch(/^[0-9a-f]{64}$/);
+  it("reads the key and the key ARN from the output of get-public-key", () => {
+    const read = readKmsPublicKey(cliOutput());
+    expect(read.publicKey.equals(publicKey)).toBe(true);
+    expect(read.keyArn).toBe(KEY_ARN);
+    // Newer versions of the AWS CLI print KeySpec next to the deprecated CustomerMasterKeySpec
+    expect(readKmsPublicKey(cliOutput({KeySpec: "RSA_4096"})).keyArn).toBe(KEY_ARN);
   });
 
   it("refuses a key KMS could not decrypt with", () => {
@@ -221,26 +209,35 @@ describe("the public key file and offline wrapping", () => {
       "must support RSAES_OAEP_SHA_256"
     );
     const small = generateKeyPairSync("rsa", {modulusLength: 2048}).publicKey.export({type: "spki", format: "der"});
-    expect(() => readKmsPublicKey(small)).toThrow("must be RSA-4096");
+    expect(() => readKmsPublicKey(cliOutput({PublicKey: small.toString("base64")}))).toThrow("must be RSA-4096");
     const curve = generateKeyPairSync("ec", {namedCurve: "P-256"}).publicKey.export({type: "spki", format: "der"});
-    expect(() => readKmsPublicKey(curve)).toThrow("must be RSA-4096");
+    expect(() => readKmsPublicKey(cliOutput({PublicKey: curve.toString("base64")}))).toThrow("must be RSA-4096");
   });
 
-  it("refuses a file that is not exactly one public key", () => {
+  it("refuses a file that is not the output of get-public-key", () => {
     expect(() => readKmsPublicKey(new Uint8Array(0))).toThrow("1 to 65536 bytes");
     expect(() => readKmsPublicKey(new Uint8Array(65537))).toThrow("1 to 65536 bytes");
-    expect(() => readKmsPublicKey(Buffer.from("not a key"))).toThrow("does not hold a SubjectPublicKeyInfo");
-    expect(() => readKmsPublicKey(Buffer.from("-----BEGIN RSA PRIVATE KEY-----\nAAAA\n"))).toThrow("not the output of");
-    expect(() => readKmsPublicKey(Buffer.from("{"))).toThrow("not valid JSON");
+    // The key alone, in the forms it is often passed around in, names no KMS key
+    expect(() => readKmsPublicKey(der)).toThrow("is not JSON");
+    expect(() => readKmsPublicKey(Buffer.from(publicKey.export({type: "spki", format: "pem"})))).toThrow("is not JSON");
+    expect(() => readKmsPublicKey(Buffer.from("{"))).toThrow("is not JSON");
+    expect(() => readKmsPublicKey(Buffer.from("[]"))).toThrow("no base64 PublicKey field");
     expect(() => readKmsPublicKey(Buffer.from('{"KeyId": "x"}'))).toThrow("no base64 PublicKey field");
-    expect(() => readKmsPublicKey(Buffer.concat([der, Buffer.from([0])]))).toThrow(/more than, or another encoding/);
-    expect(() => readKmsPublicKey(der.subarray(0, der.length - 1))).toThrow("does not hold a SubjectPublicKeyInfo");
+    expect(() => readKmsPublicKey(cliOutput({KeyId: undefined}))).toThrow("no KeyId field");
+    expect(() => readKmsPublicKey(cliOutput({PublicKey: der.subarray(0, 100).toString("base64")}))).toThrow(
+      "not a SubjectPublicKeyInfo"
+    );
+    // An alias or a bare key ID does not say where the signer must call KMS
+    expect(() => new AwsKmsOfflineWrap(cliOutput({KeyId: "alias/signer"}))).toThrow("must be a key ARN");
+    expect(() => new AwsKmsOfflineWrap(cliOutput({KeyId: "1234abcd-12ab-34cd-56ef-1234567890ab"}))).toThrow(
+      "must be a key ARN"
+    );
   });
 
-  it("wraps only with the public key whose fingerprint was given", async () => {
-    const wrapper = new AwsKmsOfflineWrap(cliOutput(), sha256);
-    expect(wrapper.sha256).toBe(sha256);
-    const wrapped = await wrapper.wrap(newAwsKmsHeader(KEY_ARN), DATA_KEY);
+  it("wraps to the public key in the file, for the key the file names", async () => {
+    const wrapper = new AwsKmsOfflineWrap(cliOutput());
+    expect(wrapper.header).toEqual({type: "aws-kms", keyArn: KEY_ARN, encryptionAlgorithm: "RSAES_OAEP_SHA_256"});
+    const wrapped = await wrapper.wrap(wrapper.header, DATA_KEY);
     expect(wrapped).toHaveLength(512);
     // What KMS does with RSAES_OAEP_SHA_256: SHA-256 as the hash and in MGF1, empty label
     const unwrapped = privateDecrypt(
@@ -249,23 +246,14 @@ describe("the public key file and offline wrapping", () => {
     );
     expect(Buffer.from(unwrapped)).toEqual(Buffer.from(DATA_KEY));
     // Randomised: the same key wrapped twice gives two ciphertexts
-    expect(Buffer.from(await wrapper.wrap(newAwsKmsHeader(KEY_ARN), DATA_KEY))).not.toEqual(Buffer.from(wrapped));
-
-    const other = sha256.replace(/^./, sha256[0] === "0" ? "1" : "0");
-    expect(() => new AwsKmsOfflineWrap(der, other)).toThrow("not the expected one. Do not use this file");
-    expect(() => new AwsKmsOfflineWrap(der, sha256.toUpperCase())).toThrow("64 lower-case hex digits");
-    expect(() => new AwsKmsOfflineWrap(der, "")).toThrow("64 lower-case hex digits");
+    expect(Buffer.from(await wrapper.wrap(wrapper.header, DATA_KEY))).not.toEqual(Buffer.from(wrapped));
   });
 
   it("refuses to wrap for another key than the file names, or a key of the wrong length", async () => {
-    const wrapper = new AwsKmsOfflineWrap(cliOutput(), sha256);
+    const wrapper = new AwsKmsOfflineWrap(cliOutput());
     const otherArn = KEY_ARN.replace("1234abcd", "ffffffff");
     await expect(wrapper.wrap(newAwsKmsHeader(otherArn), DATA_KEY)).rejects.toThrow(`not of ${otherArn}`);
-    await expect(wrapper.wrap(newAwsKmsHeader(KEY_ARN), new Uint8Array(16))).rejects.toThrow("wrong length");
-    // A DER or PEM file names no key: the fingerprint alone ties it to one
-    await expect(new AwsKmsOfflineWrap(der, sha256).wrap(newAwsKmsHeader(otherArn), DATA_KEY)).resolves.toHaveLength(
-      512
-    );
+    await expect(wrapper.wrap(wrapper.header, new Uint8Array(16))).rejects.toThrow("wrong length");
   });
 
   it("opens no connection and reads no AWS credentials", async () => {
@@ -279,7 +267,7 @@ describe("the public key file and offline wrapping", () => {
       },
     });
     try {
-      await new AwsKmsOfflineWrap(cliOutput(), sha256).wrap(newAwsKmsHeader(KEY_ARN), DATA_KEY);
+      await new AwsKmsOfflineWrap(cliOutput()).wrap(newAwsKmsHeader(KEY_ARN), DATA_KEY);
     } finally {
       process.env = realEnv;
       connects.mockRestore();
@@ -311,7 +299,7 @@ describe("AWS KMS key release against a fake KMS", () => {
 
   /** What `bundle create` does on the machine without a network: wrap to the public key */
   function wrap(server: FakeKms, dataKey = DATA_KEY): Promise<Uint8Array> {
-    const wrapper = new AwsKmsOfflineWrap(Buffer.from(server.getPublicKeyOutput()), server.publicKeySha256);
+    const wrapper = new AwsKmsOfflineWrap(Buffer.from(server.getPublicKeyOutput()));
     return wrapper.wrap(newAwsKmsHeader(server.keyArn), dataKey);
   }
 
@@ -729,10 +717,8 @@ describe("AWS KMS key release against a fake KMS", () => {
       args = {
         out: "",
         force: false,
-        "keyRelease.type": "aws-kms",
-        "keyRelease.keyArn": kms.keyArn,
+        // Alone, it selects aws-kms
         "keyRelease.publicKey": publicKeyFile,
-        "keyRelease.publicKeySha256": kms.publicKeySha256,
         "api.generateTokens": false,
         network: "hoodi",
         "store.type": "file",
@@ -791,23 +777,6 @@ describe("AWS KMS key release against a fake KMS", () => {
       expect(fs.readdirSync(dir).sort()).toEqual(
         [path.basename(out), "keystores", "password.txt", "public-key.json"].sort()
       );
-    });
-
-    it("takes the public key in every form it can be carried in", async () => {
-      const {publicKey} = fakeKmsKeyPair();
-      const forms: Record<string, string | Buffer> = {
-        "key.der": kms.publicKeyDer,
-        "key.pem": publicKey.export({type: "spki", format: "pem"}),
-        "key.b64": kms.publicKeyDer.toString("base64"),
-      };
-      for (const [name, content] of Object.entries(forms)) {
-        const file = path.join(dir, name);
-        fs.writeFileSync(file, content);
-        const out = await createBundleFile({"keyRelease.publicKey": file});
-        expect(Buffer.from(JSON.parse(fs.readFileSync(out, "utf8")).encryptedDataKey, "base64")).toHaveLength(512);
-        fs.rmSync(file);
-        fs.rmSync(out);
-      }
     });
 
     it("opens the bundle on an untrusted platform with one attested Decrypt", async () => {
@@ -954,36 +923,23 @@ describe("AWS KMS key release against a fake KMS", () => {
 
     it("checks the key flags before it writes anything", async () => {
       const files = fs.readdirSync(dir);
-      for (const missing of ["keyRelease.keyArn", "keyRelease.publicKey", "keyRelease.publicKeySha256"] as const) {
-        await expect(createBundleFile({[missing]: undefined})).rejects.toThrow(
-          "needs --keyRelease.keyArn, --keyRelease.publicKey and --keyRelease.publicKeySha256"
-        );
-      }
-      await expect(createBundleFile({"keyRelease.keyArn": "alias/signer"})).rejects.toThrow("must be a key ARN");
-      // The file names the key it came from: a bundle for another key could never be opened
-      await expect(createBundleFile({"keyRelease.keyArn": kms.keyArn.replace("1234abcd", "ffffffff")})).rejects.toThrow(
-        "Public key file is of KMS key"
-      );
-      // The fingerprint that was typed in is not the file's: the file is not used
-      await expect(createBundleFile({"keyRelease.publicKeySha256": "00".repeat(32)})).rejects.toThrow(
-        "not the expected one. Do not use this file"
+      await expect(createBundleFile({"keyRelease.type": "aws-kms", "keyRelease.publicKey": undefined})).rejects.toThrow(
+        "--keyRelease.type aws-kms needs --keyRelease.publicKey"
       );
       await expect(createBundleFile({"keyRelease.type": "passphrase"})).rejects.toThrow(
-        "needs --keyRelease.type aws-kms"
+        "--keyRelease.publicKey needs --keyRelease.type aws-kms"
       );
+      // Not the output of get-public-key: the key alone names no KMS key
+      const der = path.join(dir, "key.der");
+      fs.writeFileSync(der, kms.publicKeyDer);
+      await expect(createBundleFile({"keyRelease.publicKey": der})).rejects.toThrow("Public key file is not JSON");
+      fs.rmSync(der);
       expect(fs.readdirSync(dir)).toEqual(files);
     });
 
-    it("prints the fingerprint to compare, from any form of the public key", async () => {
-      const log = vi.spyOn(console, "log").mockImplementation(() => {});
-      const der = path.join(dir, "fingerprint.der");
-      fs.writeFileSync(der, kms.publicKeyDer);
-      expect(await bundleFingerprint.handler?.({publicKey: publicKeyFile})).toEqual({sha256: kms.publicKeySha256});
-      expect(await bundleFingerprint.handler?.({publicKey: der})).toEqual({sha256: kms.publicKeySha256});
-      const printed = log.mock.calls.flat().join("\n");
-      expect(printed).toContain(`SHA-256 of the DER public key: ${kms.publicKeySha256}`);
-      expect(printed).toContain(kms.keyArn);
-      fs.rmSync(der);
+    it("says aws-kms explicitly with the same result", async () => {
+      const out = await createBundleFile({"keyRelease.type": "aws-kms"});
+      expect(JSON.parse(fs.readFileSync(out, "utf8")).keyRelease.keyArn).toBe(kms.keyArn);
     });
   });
 

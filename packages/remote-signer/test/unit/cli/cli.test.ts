@@ -291,24 +291,17 @@ describe("cli", () => {
       const keyArn = "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab";
       const argv = ["bundle", "create", "--out", out, "--network", "hoodi", "--store.type", "memory"];
       await expect(run([...argv, "--keyRelease.type", "aws-kms"])).rejects.toThrow(
-        "needs --keyRelease.keyArn, --keyRelease.publicKey and --keyRelease.publicKeySha256"
+        "--keyRelease.type aws-kms needs --keyRelease.publicKey"
       );
-      await expect(run([...argv, "--keyRelease.type", "aws-kms", "--keyRelease.keyArn", keyArn])).rejects.toThrow(
-        "needs --keyRelease.keyArn, --keyRelease.publicKey and --keyRelease.publicKeySha256"
-      );
-      // Not a public key: the certificate of the TLS fixture
-      const kmsFlags = ["--keyRelease.type", "aws-kms", "--keyRelease.publicKeySha256", "00".repeat(32)];
+      // Not the output of aws kms get-public-key: the keystore password file
+      await expect(run([...argv, "--keyRelease.publicKey", password])).rejects.toThrow("Public key file");
       await expect(
-        run([...argv, ...kmsFlags, "--keyRelease.keyArn", "alias/signer", "--keyRelease.publicKey", password])
-      ).rejects.toThrow("must be a key ARN");
-      await expect(
-        run([...argv, ...kmsFlags, "--keyRelease.keyArn", keyArn, "--keyRelease.publicKey", password])
-      ).rejects.toThrow("Public key file");
-      await expect(run([...argv, "--keyRelease.keyArn", keyArn])).rejects.toThrow(
-        "--keyRelease.keyArn needs --keyRelease.type aws-kms"
-      );
-      // The flags of the removed online wrapping are gone
-      await expect(run([...argv, "--keyRelease.keyId", keyArn])).rejects.toThrow("Unknown argument");
+        run([...argv, "--keyRelease.type", "passphrase", "--keyRelease.publicKey", password])
+      ).rejects.toThrow("--keyRelease.publicKey needs --keyRelease.type aws-kms");
+      // Flags of earlier designs are gone
+      await expect(run([...argv, "--keyRelease.keyArn", keyArn])).rejects.toThrow("Unknown argument");
+      await expect(run([...argv, "--keyRelease.publicKeySha256", "00".repeat(32)])).rejects.toThrow("Unknown argument");
+      await expect(run(["bundle", "fingerprint", password])).rejects.toThrow();
       await expect(run([...argv, "--keyRelease.type", "gcp-kms"])).rejects.toThrow("Invalid values");
       expect(fs.existsSync(out)).toBe(false);
     });

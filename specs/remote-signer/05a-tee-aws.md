@@ -399,8 +399,8 @@ Proposed build, to confirm in the image-build spec (TODO 27, 38):
 | Step | Who | Action |
 | --- | --- | --- |
 | 1 | Release CI | Build OCI image → EIF. Publish EIF, PCR0–2 per architecture. |
-| 2 | Operator, connected machine | Create an `RSA_4096` KMS key with the policy above; export its public key and note its fingerprint (`enclave/README.md`). |
-| 3 | Operator, air-gapped machine | Check the fingerprint; generate the validator keys; `remote-signer bundle create --keyRelease.type aws-kms …` → one bundle (04). Carry it back and upload it. |
+| 2 | Operator, connected machine | `remote-signer aws-kms policy-json` → key policy; `aws kms create-key` (`RSA_4096`); `aws kms get-public-key` → public key file (`enclave/README.md`). |
+| 3 | Operator, air-gapped machine | Generate the validator keys; `remote-signer bundle create --keyRelease.publicKey <file> …` → one bundle (04). Carry it back and upload it. |
 | 4 | Operator | Launch a parent instance with enclave support, the IAM role, and the allocator sized for the enclave. |
 | 5 | Parent | Download the EIF; `nitro-cli describe-eif` PCRs equal the published ones. |
 | 6 | Parent | `remote-signer start --tee nitro --nitro.eif … --bundle …` under a supervisor. |

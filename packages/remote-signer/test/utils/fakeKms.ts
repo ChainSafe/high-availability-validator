@@ -72,8 +72,6 @@ export interface FakeKms {
   keyArn: string;
   /** The key's public half as `GetPublicKey` returns it: DER SubjectPublicKeyInfo */
   publicKeyDer: Buffer;
-  /** SHA-256 of `publicKeyDer`, lower-case hex */
-  publicKeySha256: string;
   /** What `aws kms get-public-key --key-id <keyArn>` prints for this key */
   getPublicKeyOutput(): string;
   /** Every request with a valid signature, in order */
@@ -197,7 +195,6 @@ export async function createFakeKms(opts: FakeKmsOptions): Promise<FakeKms> {
     ca: tls.cert,
     keyArn,
     publicKeyDer,
-    publicKeySha256: createHash("sha256").update(publicKeyDer).digest("hex"),
     getPublicKeyOutput: () =>
       JSON.stringify(
         {
