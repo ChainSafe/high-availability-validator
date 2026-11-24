@@ -134,3 +134,19 @@ f6b8610c4de476e87f1729068d49e858b3fa6a96f5125bf44a9244bf62b9ca73  aarch64/Image
 
 These are local evidence, not Nitro qualification or a promise of identical
 output from a different build-host architecture.
+
+Signer validation on Linux arm64, with **each** pinned Node version: TypeScript
+build/type checks, **784 unit tests** (one existing skip), **40 end-to-end tests**,
+and **18 native-binding tests** (three vsock-device tests skipped). Zig 0.16.0
+vsock/NSM suites, addon build and Zig formatting passed; native-wrapper lint passed
+on the macOS host. These addon/signer tests use Docker's kernel, separately from
+the QEMU guest probes. No real NSM or vsock device was available.
+
+The root `Dockerfile` defaults to Node 26; `--build-arg NODE_IMAGE=...` selects
+the pinned Node 24 fallback. Its `test` target builds/types-checks the packages
+and runs unit/end-to-end tests as the unprivileged `node` user, with OpenSSL for
+the TLS fixtures:
+
+```bash
+docker build --target test -t signer-test .
+```

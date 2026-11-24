@@ -10,7 +10,7 @@
   "homepage": "https://github.com/ChainSafe/high-availability-validator#readme",
   "type": "module",
   "engines": {
-    "node": "^24.22.1"
+    "node": "^24.22.3 || ^26.13.1"
   },
   "exports": {
     ".": {
