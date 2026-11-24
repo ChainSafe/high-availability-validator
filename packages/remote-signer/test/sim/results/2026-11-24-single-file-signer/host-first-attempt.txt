@@ -3,7 +3,8 @@
 PASS: restricted container on expected persistent disk (1194.380542 ms)
 FAIL: bootstrap and deploy reruns preserve the running process (761504.969917 ms)
 The bootstrap subprocess completed. The deploy subprocess hit its 600000 ms controller
-deadline and was killed with SIGTERM while running "Install the approved encrypted bundle".
+deadline and was killed with SIGTERM. The last reported task was "Install the approved encrypted
+bundle"; Python's buffered stdout does not establish which task was running at termination.
 Every completed Ansible task reported ok. No application assertion failed. The dependent
 shutdown/remount and EC2 reboot stages did not run.
 

@@ -59,7 +59,11 @@ export async function playbook(
       timeout: 1200000,
       signal,
       maxBuffer: 4 * 1024 * 1024,
-      env: {...process.env, ANSIBLE_CONFIG: path.resolve(directory, "../../../ansible/ansible.cfg")},
+      env: {
+        ...process.env,
+        ANSIBLE_CONFIG: path.resolve(directory, "../../../ansible/ansible.cfg"),
+        PYTHONUNBUFFERED: "1",
+      },
     }
   );
   // Report task names, never module output (which may contain private runtime material).
