@@ -10,6 +10,7 @@ import {
   ListTablesCommand,
   PutItemCommand,
   QueryCommand,
+  ScanCommand,
   UpdateTableCommand,
 } from "@aws-sdk/client-dynamodb";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
@@ -26,6 +27,7 @@ import {
   DynamoDbFront,
   TEST_CREDENTIALS,
   TEST_REGION,
+  awsError,
   captureLogger,
   dynamoDbLocalBackend,
   frontStore,
@@ -103,13 +105,41 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
     admin?.destroy();
   });
 
-  /** A new table, made from what `dynamodb table-json` and `dynamodb meta-json` print */
-  async function createTable(opts: {meta?: boolean; root?: string} = {}): Promise<string> {
-    const table = `rs-test-${randomBytes(6).toString("hex")}`;
-    tables.push(table);
-    await admin.send(new CreateTableCommand(dynamoDbTableDefinition(table) as unknown as CreateTableCommandInput));
-    if (opts.meta !== false) await putMeta(table, opts.root ?? GVR_HEX);
-    return table;
+  /** The two tables of one store */
+  interface TestTables {
+    slashingTable: string;
+    historyTable: string;
+  }
+
+  function tableNames(): TestTables {
+    const id = randomBytes(6).toString("hex");
+    return {slashingTable: `rs-test-${id}-slashing`, historyTable: `rs-test-${id}-history`};
+  }
+
+  /** Two new tables, made from what `dynamodb table-json` and `dynamodb meta-json` print */
+  async function createTables(opts: {meta?: boolean; root?: string} = {}): Promise<TestTables> {
+    const names = tableNames();
+    tables.push(names.slashingTable, names.historyTable);
+    for (const [role, name] of [
+      ["slashing", names.slashingTable],
+      ["history", names.historyTable],
+    ] as const) {
+      await admin.send(
+        new CreateTableCommand(dynamoDbTableDefinition(role, name) as unknown as CreateTableCommandInput)
+      );
+    }
+    if (opts.meta !== false) await putMeta(names.slashingTable, opts.root ?? GVR_HEX);
+    return names;
+  }
+
+  /** What a bundle would carry for these tables behind the front */
+  function storeOf(names: TestTables, overrides: Partial<DynamoDbStorePayload> = {}): DynamoDbStorePayload {
+    return frontStore(front, {...names, ...overrides});
+  }
+
+  /** The same tables on DynamoDB Local itself, over plain HTTP */
+  function directStoreOf(names: TestTables): DynamoDbStorePayload {
+    return {type: "dynamodb", region: TEST_REGION, ...names, endpoint: local, credentials: TEST_CREDENTIALS};
   }
 
   async function putMeta(table: string, root: string): Promise<void> {
@@ -137,6 +167,12 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
     return {version: item.v.N as string, value: JSON.parse(Buffer.from(item.d.B as Uint8Array).toString())};
   }
 
+  /** Partition key and sort key of every item of a table */
+  async function allKeys(table: string): Promise<string[]> {
+    const {Items: items} = await admin.send(new ScanCommand({TableName: table, ConsistentRead: true}));
+    return (items ?? []).map((item) => `${item.pk.S} ${item.sk.S}`);
+  }
+
   async function historyNames(table: string): Promise<string[]> {
     const {Items: items} = await admin.send(
       new QueryCommand({
@@ -149,9 +185,13 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
     return (items ?? []).map((item) => item.sk.S as string);
   }
 
-  async function startNode(store: DynamoDbStorePayload, config: Partial<SignerConfig> = {}): Promise<SignerNode> {
+  async function startNode(
+    store: DynamoDbStorePayload,
+    config: Partial<SignerConfig> = {},
+    retentionDays = 0
+  ): Promise<SignerNode> {
     const node = await SignerNode.init({
-      launch: testLaunchConfig(),
+      launch: testLaunchConfig({history: {enabled: true, retentionDays}}),
       config: testSignerConfig({store, ...config}),
       logger: log.logger,
     });
@@ -164,9 +204,13 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
     await node.close();
   }
 
-  async function bootFailure(store: DynamoDbStorePayload, config: Partial<SignerConfig> = {}): Promise<Error> {
+  async function bootFailure(
+    store: DynamoDbStorePayload,
+    config: Partial<SignerConfig> = {},
+    retentionDays = 0
+  ): Promise<Error> {
     try {
-      await startNode(store, config);
+      await startNode(store, config, retentionDays);
     } catch (e) {
       return e as Error;
     }
@@ -178,9 +222,9 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
   }
 
   describe("signing", () => {
-    it("starts on a table an administrator prepared, signs, and writes the record and the history", async () => {
-      const table = await createTable();
-      const node = await startNode(frontStore(front, {slashingTable: table}));
+    it("starts on tables an administrator prepared, signs, and writes the record and the history apart", async () => {
+      const names = await createTables();
+      const node = await startNode(storeOf(names));
       const attestation = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
       const block = blockMessage(CURRENT_SLOT);
       for (const message of [attestation, block]) {
@@ -189,7 +233,7 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
         expect(verifySignature(pubkeys[0], message, res.json.signature)).toBe(true);
       }
 
-      const attested = await record(table, `attestation/${pubkeys[0]}`);
+      const attested = await record(names.slashingTable, `attestation/${pubkeys[0]}`);
       expect(attested?.version).toBe("1");
       expect(attested?.value.entries).toEqual([
         {
@@ -198,18 +242,26 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
           signingRoot: toHex(attestation.signingRoot),
         },
       ]);
-      expect((await record(table, `block/${pubkeys[0]}`))?.value.entries).toEqual([
+      expect((await record(names.slashingTable, `block/${pubkeys[0]}`))?.value.entries).toEqual([
         {slot: String(CURRENT_SLOT), signingRoot: toHex(block.signingRoot)},
       ]);
 
-      // History is flushed at shutdown, into the same table
+      // History is flushed at shutdown, into its own table
       await stop(node);
-      expect((await historyNames(table)).length).toBeGreaterThan(0);
+      expect((await historyNames(names.historyTable)).length).toBeGreaterThan(0);
+      // Neither table holds an item of the other kind
+      expect(await historyNames(names.slashingTable)).toEqual([]);
+      expect(await allKeys(names.historyTable)).toEqual(
+        (await historyNames(names.historyTable)).map((name) => `history ${name}`)
+      );
+      expect((await allKeys(names.slashingTable)).sort()).toEqual(
+        [`attestation/${pubkeys[0]} record`, `block/${pubkeys[0]} record`, "meta record"].sort()
+      );
     });
 
     it("after a restart refuses what conflicts and signs the identical message again without a write", async () => {
-      const table = await createTable();
-      const store = frontStore(front, {slashingTable: table});
+      const names = await createTables();
+      const store = storeOf(names);
       const attestation = attestationMessage(CURRENT_EPOCH - 3, CURRENT_EPOCH - 2);
       const block = blockMessage(CURRENT_SLOT);
 
@@ -236,13 +288,13 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       expect(again.status, again.text).toBe(200);
       expect(again.json.signature).toBe(signedAttestation.json.signature);
       expect((await sign(second, pubkeys[0], block)).json.signature).toBe(signedBlock.json.signature);
-      expect((await record(table, `attestation/${pubkeys[0]}`))?.version).toBe("1");
-      expect((await record(table, `block/${pubkeys[0]}`))?.version).toBe("1");
+      expect((await record(names.slashingTable, `attestation/${pubkeys[0]}`))?.version).toBe("1");
+      expect((await record(names.slashingTable, `block/${pubkeys[0]}`))?.version).toBe("1");
     });
 
-    it("two signers on one table sign at most one of many conflicting attestations and blocks", async () => {
-      const table = await createTable();
-      const store = frontStore(front, {slashingTable: table});
+    it("two signers on one store sign at most one of many conflicting attestations and blocks", async () => {
+      const names = await createTables();
+      const store = storeOf(names);
       const signers = [await startNode(store), await startNode(store)];
       for (const [kind, messages] of [
         [
@@ -258,16 +310,16 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
         expect(responses.filter((res) => res.status !== 200).every((res) => [412, 500].includes(res.status))).toBe(
           true
         );
-        const stored = await record(table, `${kind}/${pubkeys[1]}`);
+        const stored = await record(names.slashingTable, `${kind}/${pubkeys[1]}`);
         expect(stored?.value.entries.length).toBe(1);
         const winner = messages[responses.findIndex((res) => res.status === 200)];
         expect(stored?.value.entries[0].signingRoot).toBe(toHex(winner.signingRoot));
       }
     });
 
-    it("two signers on one table both sign the identical attestation, from one record", async () => {
-      const table = await createTable();
-      const store = frontStore(front, {slashingTable: table});
+    it("two signers on one store both sign the identical attestation, from one record", async () => {
+      const names = await createTables();
+      const store = storeOf(names);
       const signers = [await startNode(store), await startNode(store)];
       const message = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
       const responses = await Promise.all(
@@ -275,34 +327,47 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       );
       expect(responses.map((res) => res.status)).toEqual(new Array(10).fill(200));
       expect(new Set(responses.map((res) => res.json.signature)).size).toBe(1);
-      expect((await record(table, `attestation/${pubkeys[0]}`))?.version).toBe("1");
-    });
-
-    it("keeps the history in a table of its own when the bundle names one", async () => {
-      const table = await createTable();
-      const historyTable = await createTable({meta: false});
-      const node = await startNode(frontStore(front, {slashingTable: table, historyTable}));
-      expect((await sign(node, pubkeys[0], blockMessage(CURRENT_SLOT))).status).toBe(200);
-      await stop(node);
-      expect(await historyNames(table)).toEqual([]);
-      expect((await historyNames(historyTable)).length).toBe(1);
-      expect(await record(historyTable, `block/${pubkeys[0]}`)).toBeNull();
+      expect((await record(names.slashingTable, `attestation/${pubkeys[0]}`))?.version).toBe("1");
     });
 
     it("on a trusted host signs over plain HTTP to DynamoDB Local on a loopback address, without the front", async () => {
-      const table = await createTable();
+      const names = await createTables();
       const before = front.requests.length;
-      const node = await startNode({
-        type: "dynamodb",
-        region: TEST_REGION,
-        slashingTable: table,
-        endpoint: local,
-        credentials: TEST_CREDENTIALS,
-      });
+      const node = await startNode(directStoreOf(names));
       const res = await sign(node, pubkeys[0], attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH));
       expect(res.status, res.text).toBe(200);
-      expect((await record(table, `attestation/${pubkeys[0]}`))?.version).toBe("1");
+      expect((await record(names.slashingTable, `attestation/${pubkeys[0]}`))?.version).toBe("1");
       expect(front.requests.length).toBe(before);
+    });
+  });
+
+  describe("boot checks", () => {
+    it("change neither table, also when the signer will prune history and when history is there", async () => {
+      const names = await createTables();
+      const store = storeOf(names);
+      const first = await startNode(store);
+      expect((await sign(first, pubkeys[0], blockMessage(CURRENT_SLOT))).status).toBe(200);
+      await stop(first);
+      const before = [await allKeys(names.slashingTable), await allKeys(names.historyTable)];
+      expect(before[1].length).toBe(1);
+
+      // A retention makes the signer check the permission to delete as well.
+      // DynamoDB Local refuses both conditional writes for their condition, as the checks need.
+      const requestsBefore = front.requests.length;
+      const second = await startNode(store, {}, 30);
+      const checks = front.requests.slice(requestsBefore, requestsBefore + 7);
+      expect(checks.map((r) => `${r.operation} ${r.table} ${r.status}`)).toEqual([
+        `DescribeTable ${names.slashingTable} 200`,
+        `DescribeTable ${names.historyTable} 200`,
+        `GetItem ${names.slashingTable} 200`,
+        `PutItem ${names.slashingTable} 400`,
+        `Query ${names.historyTable} 200`,
+        `PutItem ${names.historyTable} 400`,
+        `DeleteItem ${names.historyTable} 400`,
+      ]);
+      expect([await allKeys(names.slashingTable), await allKeys(names.historyTable)]).toEqual(before);
+      expect((await record(names.slashingTable, "meta"))?.version).toBe("1");
+      await stop(second);
     });
   });
 
@@ -334,7 +399,7 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
     }
 
     it("a signer whose host is not trusted boots and signs, with every store connection dialled by the platform", async () => {
-      const table = await createTable();
+      const names = await createTables();
       // What a TEE's platform says of itself
       const platform = Object.assign(new NonePlatform(), {name: "nitro", hostTrusted: false});
       const dial = platform.dial.bind(platform);
@@ -345,7 +410,7 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       };
       const connectionsBefore = front.connections;
 
-      const node = await startInTee(frontStore(front, {slashingTable: table}), platform);
+      const node = await startInTee(storeOf(names), platform);
       const message = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
       const signRequest = (m: TestMessage): Promise<TestResponse> =>
         request(`https://127.0.0.1:${node.apiPort}/api/v1/eth2/sign/${pubkeys[0]}`, {
@@ -357,77 +422,101 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       expect(res.status, res.text).toBe(200);
       expect(verifySignature(pubkeys[0], message, res.json.signature)).toBe(true);
       expect((await signRequest(attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH, 0xcc))).status).toBe(412);
-      expect((await record(table, `attestation/${pubkeys[0]}`))?.version).toBe("1");
+      expect((await record(names.slashingTable, `attestation/${pubkeys[0]}`))?.version).toBe("1");
 
       expect(new Set(dialed)).toEqual(new Set([`127.0.0.1:${front.port}`]));
       expect(front.connections - connectionsBefore).toBe(dialed.length);
     });
 
     it("refuses the plaintext endpoint of DynamoDB Local itself", async () => {
-      const table = await createTable();
+      const names = await createTables();
       const platform = Object.assign(new NonePlatform(), {name: "nitro", hostTrusted: false});
-      const store: DynamoDbStorePayload = {
-        type: "dynamodb",
-        region: TEST_REGION,
-        slashingTable: table,
-        endpoint: local,
-        credentials: TEST_CREDENTIALS,
-      };
-      await expect(startInTee(store, platform)).rejects.toThrow(
+      await expect(startInTee(directStoreOf(names), platform)).rejects.toThrow(
         "Store type dynamodb needs an https endpoint with --tee nitro"
       );
     });
   });
 
   describe("refusing to start", () => {
-    it("without the table, and creates none", async () => {
-      const table = `rs-test-${randomBytes(6).toString("hex")}`;
-      const error = await bootFailure(frontStore(front, {slashingTable: table}));
-      expect(error.message).toContain(`DynamoDB table ${table} does not exist in ${TEST_REGION} at ${front.endpoint}`);
+    it("without the tables, and creates none", async () => {
+      const names = tableNames();
+      const error = await bootFailure(storeOf(names));
+      expect(error.message).toContain(
+        `DynamoDB table ${names.slashingTable} does not exist in ${TEST_REGION} at ${front.endpoint}`
+      );
       expect(error.message).toContain("remote-signer dynamodb table-json");
-      expect((await admin.send(new ListTablesCommand({}))).TableNames ?? []).not.toContain(table);
+      const existing = (await admin.send(new ListTablesCommand({}))).TableNames ?? [];
+      expect(existing).not.toContain(names.slashingTable);
+      expect(existing).not.toContain(names.historyTable);
     });
 
-    it("on a table with another key schema", async () => {
-      const table = `rs-test-${randomBytes(6).toString("hex")}`;
-      tables.push(table);
+    it("with the slashing table but no history table, and creates none", async () => {
+      const names = await createTables();
+      const missing = tableNames().historyTable;
+      const error = await bootFailure(storeOf(names, {historyTable: missing}));
+      expect(error.message).toContain(`DynamoDB table ${missing} does not exist`);
+      expect((await admin.send(new ListTablesCommand({}))).TableNames ?? []).not.toContain(missing);
+    });
+
+    it("with one table for both, under the same name or under two names DynamoDB Local takes for one", async () => {
+      const names = await createTables();
+      const same = await bootFailure({...storeOf(names), historyTable: names.slashingTable});
+      expect(same.message).toContain("The dynamodb store needs two tables");
+      // DynamoDB Local ignores letter case in table names; the service does not
+      const otherCase = await bootFailure({...storeOf(names), historyTable: names.slashingTable.toUpperCase()});
+      expect(otherCase.message).toContain("The dynamodb store needs two tables");
+    });
+
+    it("on a history table with another key schema", async () => {
+      const names = await createTables();
+      const wrong = `${names.historyTable}-wrong`;
+      tables.push(wrong);
       await admin.send(
         new CreateTableCommand({
-          TableName: table,
+          TableName: wrong,
           KeySchema: [{AttributeName: "id", KeyType: "HASH"}],
           AttributeDefinitions: [{AttributeName: "id", AttributeType: "S"}],
           BillingMode: "PAY_PER_REQUEST",
         })
       );
-      const error = await bootFailure(frontStore(front, {slashingTable: table}));
-      expect(error.message).toContain(`DynamoDB table ${table} has the key schema id (HASH, S)`);
+      const error = await bootFailure(storeOf(names, {historyTable: wrong}));
+      expect(error.message).toContain(`DynamoDB table ${wrong} has the key schema id (HASH, S)`);
+      const swapped = await bootFailure(storeOf(names, {slashingTable: wrong, historyTable: names.slashingTable}));
+      expect(swapped.message).toContain(`DynamoDB table ${wrong} has the key schema id (HASH, S)`);
     });
 
-    it("on a table without a network binding, and does not create one", async () => {
-      const table = await createTable({meta: false});
-      const error = await bootFailure(frontStore(front, {slashingTable: table}));
-      expect(error.message).toContain(`DynamoDB table ${table} has no meta record for a network`);
-      expect(await record(table, "meta")).toBeNull();
+    it("on a slashing table without a network binding, and does not create one", async () => {
+      const names = await createTables({meta: false});
+      const error = await bootFailure(storeOf(names));
+      expect(error.message).toContain(`DynamoDB table ${names.slashingTable} has no meta record for a network`);
+      expect(await record(names.slashingTable, "meta")).toBeNull();
+    });
+
+    it("with the two table names the wrong way round", async () => {
+      const names = await createTables();
+      const error = await bootFailure(
+        storeOf(names, {slashingTable: names.historyTable, historyTable: names.slashingTable})
+      );
+      // The table given as the slashing table has no network binding: it is the history table
+      expect(error.message).toContain(`DynamoDB table ${names.historyTable} has no meta record for a network`);
+      expect(await allKeys(names.historyTable)).toEqual([]);
     });
 
     it("on a store of another network", async () => {
-      const table = await createTable({root: `0x${"99".repeat(32)}`});
-      const error = await bootFailure(frontStore(front, {slashingTable: table}));
+      const names = await createTables({root: `0x${"99".repeat(32)}`});
+      const error = await bootFailure(storeOf(names));
       expect(error.message).toContain("different genesisValidatorsRoot");
     });
 
     it("with an access key the endpoint does not know or a wrong secret, without printing either secret", async () => {
-      const table = await createTable();
+      const names = await createTables();
       const wrongSecret = "not-the/Secret+Access/Key0123456789abcde";
       const unknown = await bootFailure(
-        frontStore(front, {
-          slashingTable: table,
-          credentials: {...TEST_CREDENTIALS, accessKeyId: "AKIAUNKNOWNKEY000000"},
-        })
+        storeOf(names, {credentials: {...TEST_CREDENTIALS, accessKeyId: "AKIAUNKNOWNKEY000000"}})
       );
       expect(unknown.message).toContain("DynamoDB refused the store's access key ...0000 (UnrecognizedClientException");
       const mismatch = await bootFailure(
-        frontStore(front, {slashingTable: table, credentials: {...TEST_CREDENTIALS, secretAccessKey: wrongSecret}})
+        storeOf(names, {credentials: {...TEST_CREDENTIALS, secretAccessKey: wrongSecret}})
       );
       expect(mismatch.message).toContain("(InvalidSignatureException");
       for (const text of [unknown.message, mismatch.message, mismatch.stack ?? "", log.text()]) {
@@ -436,37 +525,56 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       }
     });
 
-    it("when the key may read but not write: at start, not at the first signature", async () => {
-      const table = await createTable();
-      front.deny = new Set(["dynamodb:PutItem"]);
+    it("when the key lacks a permission: at start, not at the first signature or the first lost segment", async () => {
+      const names = await createTables();
+      const store = storeOf(names);
       try {
-        const error = await bootFailure(frontStore(front, {slashingTable: table}));
-        expect(error.message).toContain(`is not allowed dynamodb:PutItem on table ${table}`);
+        // May read but not write
+        front.deny = new Set(["dynamodb:PutItem"]);
+        const readOnly = await bootFailure(store);
+        expect(readOnly.message).toContain(`is not allowed dynamodb:PutItem on table ${names.slashingTable}`);
+
+        // May write records but not history
+        front.deny = new Set();
+        front.intercept = (operation, body) =>
+          operation === "PutItem" && body.includes(`"${names.historyTable}"`)
+            ? awsError(400, "AccessDeniedException", "User is not authorized to perform: dynamodb:PutItem")
+            : undefined;
+        const noHistory = await bootFailure(store);
+        expect(noHistory.message).toContain(`is not allowed dynamodb:PutItem on table ${names.historyTable}`);
+        front.intercept = null;
+
+        // May not delete history: only a signer that prunes it needs that
+        front.deny = new Set(["dynamodb:DeleteItem"]);
+        const noDelete = await bootFailure(store, {}, 30);
+        expect(noDelete.message).toContain(`is not allowed dynamodb:DeleteItem on table ${names.historyTable}`);
+        await startNode(store);
       } finally {
         front.deny = new Set();
+        front.intercept = null;
       }
-      // The check wrote nothing: DynamoDB Local refuses its condition when the front lets it through
-      expect((await record(table, "meta"))?.version).toBe("1");
-      await startNode(frontStore(front, {slashingTable: table}));
-      expect((await record(table, "meta"))?.version).toBe("1");
+      // None of the checks wrote anything
+      expect(await allKeys(names.slashingTable)).toEqual(["meta record"]);
+      expect((await record(names.slashingTable, "meta"))?.version).toBe("1");
+      expect(await allKeys(names.historyTable)).toEqual([]);
     });
 
     it("when the endpoint's certificate is not from the bundle's roots", async () => {
-      const table = await createTable();
+      const names = await createTables();
       const stranger = makeTlsFixture();
-      const error = await bootFailure(frontStore(front, {slashingTable: table, ca: stranger.cert}));
+      const error = await bootFailure(storeOf(names, {ca: stranger.cert}));
       fs.rmSync(stranger.dir, {recursive: true, force: true});
       expect(error.message).toMatch(/self-signed certificate|unable to verify/);
       // And without roots in the bundle the ones built into Node.js apply: they do not know the front either
-      const builtIn = await bootFailure(frontStore(front, {slashingTable: table, ca: undefined}));
+      const builtIn = await bootFailure(storeOf(names, {ca: undefined}));
       expect(builtIn.message).toMatch(/self-signed certificate|unable to verify/);
     });
   });
 
   describe("losing the endpoint", () => {
     it("fails the message, keeps running, and signs again when the endpoint is back", async () => {
-      const table = await createTable();
-      const node = await startNode(frontStore(front, {slashingTable: table}));
+      const names = await createTables();
+      const node = await startNode(storeOf(names));
       expect((await sign(node, pubkeys[0], attestationMessage(CURRENT_EPOCH - 3, CURRENT_EPOCH - 2))).status).toBe(200);
 
       front.block();
@@ -476,7 +584,7 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       expect(failed.json?.signature).toBeUndefined();
       expect((await request(`http://127.0.0.1:${node.apiPort}/upcheck`)).status).toBe(200);
       // Nothing was written for the message that failed
-      expect((await record(table, `attestation/${pubkeys[0]}`))?.value.entries.length).toBe(1);
+      expect((await record(names.slashingTable, `attestation/${pubkeys[0]}`))?.value.entries.length).toBe(1);
 
       front.unblock();
       const retried = await sign(node, pubkeys[0], lost);
@@ -486,10 +594,12 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
     }, 30_000);
 
     it("refuses to start while the endpoint cannot be reached", async () => {
-      const table = await createTable();
+      const names = await createTables();
       front.block();
-      const error = await bootFailure(frontStore(front, {slashingTable: table}));
-      expect(error.message).toContain(`DynamoDB store ${front.endpoint}, table ${table}: DescribeTable failed`);
+      const error = await bootFailure(storeOf(names));
+      expect(error.message).toContain(
+        `DynamoDB store ${front.endpoint}, table ${names.slashingTable}: DescribeTable failed`
+      );
     }, 30_000);
   });
 
@@ -517,21 +627,27 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       signer = undefined;
     });
 
-    /** Table and bundle made with the CLI's output only, as the administrator and the bundle builder would */
+    /** Tables and bundle made with the CLI's output only, as the administrator and the bundle builder would */
     async function provision(
       name: string,
       extra: string[] = []
-    ): Promise<{table: string; bundle: string; outputs: string}> {
-      const table = `rs-test-${randomBytes(6).toString("hex")}`;
-      tables.push(table);
-      const definition = await runCli(["dynamodb", "table-json", "--table", table]);
-      expect(definition.code, definition.output).toBe(0);
-      await admin.send(new CreateTableCommand(JSON.parse(definition.output)));
+    ): Promise<{names: TestTables; bundle: string; outputs: string}> {
+      const names = tableNames();
+      tables.push(names.slashingTable, names.historyTable);
+      let outputs = "";
+      for (const flag of ["--slashingTable", "--historyTable"] as const) {
+        const table = flag === "--slashingTable" ? names.slashingTable : names.historyTable;
+        const definition = await runCli(["dynamodb", "table-json", flag, table]);
+        expect(definition.code, definition.output).toBe(0);
+        expect(JSON.parse(definition.output).TableName).toBe(table);
+        await admin.send(new CreateTableCommand(JSON.parse(definition.output)));
+        outputs += definition.output;
+      }
       const meta = await runCli([
         "dynamodb",
         "meta-json",
-        "--table",
-        table,
+        "--slashingTable",
+        names.slashingTable,
         "--genesisStateFile",
         fixture.genesisStateFile,
       ]);
@@ -561,7 +677,9 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
           "--store.region",
           TEST_REGION,
           "--store.slashingTable",
-          table,
+          names.slashingTable,
+          "--store.historyTable",
+          names.historyTable,
           "--store.endpoint",
           front.endpoint,
           "--store.ca",
@@ -576,31 +694,64 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       );
       expect(created.code, created.output).toBe(0);
       expect(fs.readFileSync(bundle, "utf8")).not.toContain(TEST_CREDENTIALS.secretAccessKey);
-      return {table, bundle, outputs: definition.output + meta.output + created.output};
+      return {names, bundle, outputs: outputs + meta.output + created.output};
     }
 
-    it("--tee none: signs on a store prepared with the CLI and never prints the secret", async () => {
-      const {table, bundle, outputs} = await provision("none");
-      signer = await startSigner(["--bundle", bundle, "--port", "0", "--logLevel", "debug"], {env: ENV});
+    it("bundle create refuses one table for records and history", async () => {
+      const created = await runCli(
+        [
+          "bundle",
+          "create",
+          "--out",
+          path.join(fixture.dir, "one-table.bundle.json"),
+          "--store.type",
+          "dynamodb",
+          "--store.region",
+          TEST_REGION,
+          "--store.slashingTable",
+          "one-table",
+          "--store.historyTable",
+          "one-table",
+          "--store.accessKeyId",
+          TEST_CREDENTIALS.accessKeyId,
+          "--store.secretAccessKeyFile",
+          secretFile,
+        ],
+        ENV
+      );
+      expect(created.code).not.toBe(0);
+      expect(created.output).toContain("store.historyTable must be another table than store.slashingTable");
+      expect(created.output).not.toContain(TEST_CREDENTIALS.secretAccessKey);
+    });
+
+    it("--tee none: signs on a store prepared with the CLI, prunes history, and never prints the secret", async () => {
+      const {names, bundle, outputs} = await provision("none");
+      signer = await startSigner(
+        ["--bundle", bundle, "--port", "0", "--logLevel", "debug", "--history.retention", "30"],
+        {env: ENV}
+      );
       const message = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
       const res = await request(`http://127.0.0.1:${signer.port}/api/v1/eth2/sign/${pubkeys[0]}`, {
         body: message.body,
       });
       expect(res.status, res.text).toBe(200);
       expect(verifySignature(pubkeys[0], message, res.json.signature)).toBe(true);
-      expect((await record(table, `attestation/${pubkeys[0]}`))?.version).toBe("1");
+      expect((await record(names.slashingTable, `attestation/${pubkeys[0]}`))?.version).toBe("1");
       const stopped = await signer.stop();
       signer = undefined;
       expect(stopped.code, stopped.output).toBe(0);
       expect(stopped.output).toContain("store=dynamodb");
       expect(stopped.output).toContain(`storeEndpoint=${front.endpoint}`);
+      expect(stopped.output).toContain(`storeSlashingTable=${names.slashingTable}`);
+      expect(stopped.output).toContain(`storeHistoryTable=${names.historyTable}`);
       expect(stopped.output).toContain("DynamoDB store endpoint=");
+      expect((await historyNames(names.historyTable)).length).toBe(1);
       expect(outputs + stopped.output).not.toContain(TEST_CREDENTIALS.secretAccessKey);
     }, 60_000);
 
     it("--tee mock: reaches the store through the forwarder", async () => {
       const tls = makeTlsFixture();
-      const {table, bundle, outputs} = await provision("mock", [
+      const {names, bundle, outputs} = await provision("mock", [
         "--api.tls.cert",
         path.join(tls.dir, "cert.pem"),
         "--api.tls.key",
@@ -621,7 +772,7 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       fs.rmSync(tls.dir, {recursive: true, force: true});
       expect(res.status, res.text).toBe(200);
       expect(verifySignature(pubkeys[0], message, res.json.signature)).toBe(true);
-      expect((await record(table, `attestation/${pubkeys[0]}`))?.version).toBe("1");
+      expect((await record(names.slashingTable, `attestation/${pubkeys[0]}`))?.version).toBe("1");
       const stopped = await signer.stop();
       signer = undefined;
       expect(stopped.output).toContain("store=dynamodb");

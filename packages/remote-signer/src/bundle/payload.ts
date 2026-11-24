@@ -119,6 +119,14 @@ function validateDynamoDbStore(value: Record<string, unknown>): DynamoDbStorePay
   if (typeof slashingTable !== "string" || !DYNAMODB_TABLE.test(slashingTable)) {
     throw new Error("Bundle payload store.slashingTable must be a table name: 3 to 255 of A-Z a-z 0-9 _ . -");
   }
+  if (typeof historyTable !== "string" || !DYNAMODB_TABLE.test(historyTable)) {
+    throw new Error("Bundle payload store.historyTable must be a table name: 3 to 255 of A-Z a-z 0-9 _ . -");
+  }
+  // Slashing records and signing history are never kept in one table (03). Letter case is
+  // ignored here: DynamoDB Local treats names that differ only in case as one table.
+  if (historyTable.toLowerCase() === slashingTable.toLowerCase()) {
+    throw new Error("Bundle payload store.historyTable must be another table than store.slashingTable");
+  }
   if (!isObject(credentials)) throw new Error("Bundle payload store.credentials must be an object");
   assertKnownFields(credentials, ["accessKeyId", "secretAccessKey", "sessionToken"], "store.credentials");
   const {accessKeyId, secretAccessKey, sessionToken} = credentials;
@@ -132,6 +140,7 @@ function validateDynamoDbStore(value: Record<string, unknown>): DynamoDbStorePay
     type: "dynamodb",
     region,
     slashingTable,
+    historyTable,
     credentials: {accessKeyId, secretAccessKey},
   };
   if (sessionToken !== undefined) {
@@ -139,12 +148,6 @@ function validateDynamoDbStore(value: Record<string, unknown>): DynamoDbStorePay
       throw new Error("Bundle payload store.credentials.sessionToken must be printable ASCII without spaces");
     }
     store.credentials.sessionToken = sessionToken;
-  }
-  if (historyTable !== undefined) {
-    if (typeof historyTable !== "string" || !DYNAMODB_TABLE.test(historyTable)) {
-      throw new Error("Bundle payload store.historyTable must be a table name: 3 to 255 of A-Z a-z 0-9 _ . -");
-    }
-    store.historyTable = historyTable;
   }
   if (endpoint !== undefined) store.endpoint = validateEndpoint(endpoint);
   if (ca !== undefined) {

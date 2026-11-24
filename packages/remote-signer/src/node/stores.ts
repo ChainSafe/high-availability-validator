@@ -35,6 +35,11 @@ export interface CreateStoresOptions {
   /** A networked backend takes every connection from `platform.dial` (05) */
   platform: Pick<TeePlatform, "name" | "hostTrusted" | "dial">;
   dangerouslyInsecure: boolean;
+  /**
+   * The signer will delete old signing history (`--history.retention` above 0). A backend that
+   * checks its permissions at boot then also checks the one to delete.
+   */
+  pruneHistory: boolean;
   logger: Logger;
 }
 
@@ -86,7 +91,8 @@ export function describeStore(store: StorePayload): Record<string, string> {
       return {
         store: "dynamodb",
         storeEndpoint: resolveDynamoDbEndpoint(store).url,
-        storeTable: store.slashingTable,
+        storeSlashingTable: store.slashingTable,
+        storeHistoryTable: store.historyTable,
       };
   }
 }

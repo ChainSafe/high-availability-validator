@@ -101,13 +101,18 @@ describe("validatePayload, dynamodb store", () => {
     accessKeyId: "AKIATESTSIGNERSTORE0",
     secretAccessKey: "test/Secret+Access/Key0123456789abcdefgh",
   };
-  const store = {type: "dynamodb", region: "eu-west-1", slashingTable: "remote-signer", credentials};
+  const store = {
+    type: "dynamodb",
+    region: "eu-west-1",
+    slashingTable: "remote-signer-slashing",
+    historyTable: "remote-signer-history",
+    credentials,
+  };
 
   it("accepts the smallest and the fullest store", () => {
     expect(validatePayload({store}).store).toEqual(store);
     const full = {
       ...store,
-      historyTable: "remote-signer.history",
       endpoint: "https://vpce-0123-abcd.dynamodb.eu-west-1.vpce.amazonaws.com",
       ca: PEM_CERT,
       credentials: {...credentials, sessionToken: "IQoJb3JpZ2luX2Vj//token+with/base64=="},
@@ -136,7 +141,18 @@ describe("validatePayload, dynamodb store", () => {
       "store.slashingTable",
     ],
     ["a two-letter table", {...store, slashingTable: "ab"}, "store.slashingTable"],
+    ["no history table", {...store, historyTable: undefined}, "store.historyTable"],
     ["a history table with a slash", {...store, historyTable: "a/b"}, "store.historyTable"],
+    [
+      "one table for records and history",
+      {...store, historyTable: store.slashingTable},
+      "store.historyTable must be another table than store.slashingTable",
+    ],
+    [
+      "two names that differ in letter case only",
+      {...store, historyTable: store.slashingTable.toUpperCase()},
+      "store.historyTable must be another table than store.slashingTable",
+    ],
     ["an endpoint without a scheme", {...store, endpoint: "dynamodb.eu-west-1.amazonaws.com"}, "store.endpoint"],
     ["an endpoint of another scheme", {...store, endpoint: "ftp://example.org"}, "store.endpoint"],
     ["an endpoint with a path", {...store, endpoint: "https://example.org/prefix"}, "store.endpoint"],

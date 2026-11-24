@@ -322,7 +322,9 @@ describe("cli", () => {
         "--store.region",
         "eu-west-1",
         "--store.slashingTable",
-        "remote-signer",
+        "remote-signer-slashing",
+        "--store.historyTable",
+        "remote-signer-history",
         "--store.accessKeyId",
         "AKIATESTSIGNERSTORE0",
         "--store.secretAccessKeyFile",
@@ -337,8 +339,6 @@ describe("cli", () => {
       await run([
         ...base,
         ...required,
-        "--store.historyTable",
-        "remote-signer-history",
         "--store.endpoint",
         "https://localhost:8443/",
         "--store.ca",
@@ -354,7 +354,7 @@ describe("cli", () => {
       expect(config.store).toEqual({
         type: "dynamodb",
         region: "eu-west-1",
-        slashingTable: "remote-signer",
+        slashingTable: "remote-signer-slashing",
         historyTable: "remote-signer-history",
         endpoint: "https://localhost:8443",
         ca: tls.cert,
@@ -368,6 +368,7 @@ describe("cli", () => {
       for (const missing of [
         "--store.region",
         "--store.slashingTable",
+        "--store.historyTable",
         "--store.accessKeyId",
         "--store.secretAccessKeyFile",
       ]) {
@@ -378,6 +379,12 @@ describe("cli", () => {
       // The same strict checks as when the signer opens the bundle
       await expect(run([...base, ...required, "--store.endpoint", "https://example.org/path"])).rejects.toThrow(
         "store.endpoint"
+      );
+      // Records and history never share a table
+      const oneTable = [...required];
+      oneTable[oneTable.indexOf("--store.historyTable") + 1] = "remote-signer-slashing";
+      await expect(run([...base, ...oneTable])).rejects.toThrow(
+        "store.historyTable must be another table than store.slashingTable"
       );
       // No flag takes the secret itself
       await expect(run([...base, ...required, "--store.secretAccessKey", secret])).rejects.toThrow(/Unknown argument/);
@@ -453,9 +460,9 @@ describe("cli", () => {
       }
     }
 
-    it("table-json prints input for aws dynamodb create-table", async () => {
-      expect(await printed(["dynamodb", "table-json", "--table", "remote-signer"])).toEqual({
-        TableName: "remote-signer",
+    it("table-json prints input for aws dynamodb create-table, one table per run", async () => {
+      const definition = (name: string): unknown => ({
+        TableName: name,
         KeySchema: [
           {AttributeName: "pk", KeyType: "HASH"},
           {AttributeName: "sk", KeyType: "RANGE"},
@@ -467,20 +474,26 @@ describe("cli", () => {
         BillingMode: "PAY_PER_REQUEST",
         DeletionProtectionEnabled: true,
       });
-      await expect(run(["dynamodb", "table-json"])).rejects.toThrow(/table/);
-      await expect(run(["dynamodb", "table-json", "--table", "a/b"])).rejects.toThrow("table name");
+      expect(await printed(["dynamodb", "table-json", "--slashingTable", "remote-signer-slashing"])).toEqual(
+        definition("remote-signer-slashing")
+      );
+      expect(await printed(["dynamodb", "table-json", "--historyTable", "remote-signer-history"])).toEqual(
+        definition("remote-signer-history")
+      );
+      const one = "Exactly one of --slashingTable and --historyTable is required";
+      await expect(run(["dynamodb", "table-json"])).rejects.toThrow(one);
+      await expect(run(["dynamodb", "table-json", "--slashingTable", "aaa", "--historyTable", "bbb"])).rejects.toThrow(
+        one
+      );
+      await expect(run(["dynamodb", "table-json", "--slashingTable", "a/b"])).rejects.toThrow("table name");
+      // The flag of before the two tables is gone
+      await expect(run(["dynamodb", "table-json", "--table", "remote-signer"])).rejects.toThrow(/Unknown argument/);
     });
 
     it("meta-json prints the network binding as input for aws dynamodb put-item", async () => {
-      const item = await printed([
-        "dynamodb",
-        "meta-json",
-        "--table",
-        "remote-signer",
-        "--genesisValidatorsRoot",
-        GVR_HEX,
-      ]);
-      expect(item.TableName).toBe("remote-signer");
+      const argv = ["dynamodb", "meta-json", "--slashingTable", "remote-signer-slashing"];
+      const item = await printed([...argv, "--genesisValidatorsRoot", GVR_HEX]);
+      expect(item.TableName).toBe("remote-signer-slashing");
       expect(item.ConditionExpression).toBe("attribute_not_exists(pk)");
       expect(item.Item.pk).toEqual({S: "meta"});
       expect(item.Item.sk).toEqual({S: "record"});
@@ -491,40 +504,47 @@ describe("cli", () => {
         genesisValidatorsRoot: GVR_HEX,
       });
 
-      const hoodi = await printed(["dynamodb", "meta-json", "--table", "remote-signer", "--network", "hoodi"]);
+      const hoodi = await printed([...argv, "--network", "hoodi"]);
       expect(hoodi.Item.d.B).not.toBe(item.Item.d.B);
-      await expect(run(["dynamodb", "meta-json", "--table", "remote-signer"])).rejects.toThrow(
+      await expect(run(argv)).rejects.toThrow(
         "Exactly one of --network, --genesisValidatorsRoot and --genesisStateFile"
       );
-      await expect(
-        run(["dynamodb", "meta-json", "--table", "remote-signer", "--genesisValidatorsRoot", "0x1234"])
-      ).rejects.toThrow("32 bytes");
+      await expect(run([...argv, "--genesisValidatorsRoot", "0x1234"])).rejects.toThrow("32 bytes");
+      // The binding belongs to the slashing table: there is no flag to put it in the other
+      await expect(run(["dynamodb", "meta-json", "--historyTable", "x-history", "--network", "hoodi"])).rejects.toThrow(
+        /slashingTable|Unknown argument/
+      );
     });
 
-    it("policy-json prints the access key's policy", async () => {
+    it("policy-json prints the access key's policy for the two tables", async () => {
       const argv = ["dynamodb", "policy-json", "--region", "eu-west-1", "--account", "111122223333"];
-      const one = await printed([...argv, "--slashingTable", "remote-signer"]);
-      expect(one.Statement.map((s: {Action: string[]}) => s.Action)).toEqual([
-        ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
-        ["dynamodb:Query", "dynamodb:DeleteItem"],
+      const tables = ["--slashingTable", "remote-signer-slashing", "--historyTable", "remote-signer-history"];
+      const policy = await printed([...argv, ...tables]);
+      expect(policy.Statement).toEqual([
+        {
+          Sid: "SignerSlashingRecords",
+          Effect: "Allow",
+          Action: ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
+          Resource: "arn:aws:dynamodb:eu-west-1:111122223333:table/remote-signer-slashing",
+        },
+        {
+          Sid: "SignerHistory",
+          Effect: "Allow",
+          Action: ["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem"],
+          Resource: "arn:aws:dynamodb:eu-west-1:111122223333:table/remote-signer-history",
+        },
       ]);
-      expect(one.Statement[0].Resource).toBe("arn:aws:dynamodb:eu-west-1:111122223333:table/remote-signer");
+      // No condition is needed any more to keep the two kinds of item apart
+      expect(JSON.stringify(policy)).not.toContain("Condition");
 
-      const two = await printed([
-        ...argv,
-        "--slashingTable",
-        "records",
-        "--historyTable",
-        "history",
-        "--no-pruneHistory",
-      ]);
-      expect(two.Statement.map((s: {Action: string[]}) => s.Action)).toEqual([
-        ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
-        ["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query"],
-      ]);
-      await expect(run([...argv.slice(0, 4), "--account", "1234", "--slashingTable", "remote-signer"])).rejects.toThrow(
-        "12 digits"
-      );
+      const noPruning = await printed([...argv, ...tables, "--no-pruneHistory"]);
+      expect(noPruning.Statement[1].Action).toEqual(["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query"]);
+
+      await expect(run([...argv, "--slashingTable", "remote-signer-slashing"])).rejects.toThrow(/historyTable/);
+      await expect(
+        run([...argv, "--slashingTable", "remote-signer", "--historyTable", "remote-signer"])
+      ).rejects.toThrow("The history table must be another table than the slashing table");
+      await expect(run([...argv.slice(0, 4), "--account", "1234", ...tables])).rejects.toThrow("12 digits");
     });
   });
 });

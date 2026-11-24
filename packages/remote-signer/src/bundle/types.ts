@@ -43,8 +43,8 @@ export interface DynamoDbStorePayload {
   region: string;
   /** Table of the slashing records */
   slashingTable: string;
-  /** Table of the signing history. Default: the slashing table, which can hold both kinds of item. */
-  historyTable?: string;
+  /** Table of the signing history. Always another table than `slashingTable`: the two are never kept together. */
+  historyTable: string;
   /**
    * `https://host[:port]`, for a VPC endpoint or DynamoDB Local. Default: the Region's public
    * endpoint. `http://` is refused in a TEE (06).

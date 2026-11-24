@@ -1,6 +1,13 @@
-import {DescribeTableCommand, DynamoDBClient, TableDescription} from "@aws-sdk/client-dynamodb";
+import {
+  ConditionalCheckFailedException,
+  DeleteItemCommand,
+  DescribeTableCommand,
+  DynamoDBClient,
+  PutItemCommand,
+  TableDescription,
+} from "@aws-sdk/client-dynamodb";
 import {NodeHttpHandler} from "@smithy/node-http-handler";
-import {META_KEY, MemorySlashingStore, initSlashingStore} from "@lodestar/signer";
+import {HISTORY_PREFIX, META_KEY, MemorySlashingStore, initSlashingStore} from "@lodestar/signer";
 import {DynamoDbHistoryStore} from "@lodestar/signer/historyStore/stores/dynamodb";
 import {DYNAMODB_TABLE_SCHEMA, DynamoDbSlashingStore} from "@lodestar/signer/slashingStore/stores/dynamodb";
 import {Root} from "@lodestar/types";
@@ -36,17 +43,26 @@ const VALUE_ATTRIBUTE = "d";
 const VERSION_ATTRIBUTE = "v";
 /** Partition key shared by all signing history items */
 export const HISTORY_PARTITION_KEY = "history";
+/**
+ * Sort key of the history item the boot checks name and never write. No segment has this name:
+ * a segment name continues with an epoch number.
+ */
+export const HISTORY_PROBE_SORT_KEY = `${HISTORY_PREFIX}boot-check`;
 
 export interface DynamoDbStoresOptions {
   store: DynamoDbStorePayload;
   /** Every connection of the store is opened with this platform's `dial` (05) */
   platform: Pick<TeePlatform, "name" | "hostTrusted" | "dial">;
   dangerouslyInsecure: boolean;
+  /** The signer will delete old signing history: check at boot that it may */
+  pruneHistory: boolean;
   logger: Logger;
 }
 
 /**
  * Boot step 3 (06) for `store.type = dynamodb`. Nothing connects until `init`.
+ *
+ * Slashing records and signing history live in two tables, never in one (03).
  *
  * `init` refuses tables an administrator has not prepared: the signer never creates a table or
  * the `meta` record itself, so pointing it at a wrong, empty or re-created table cannot start a
@@ -59,8 +75,11 @@ export interface DynamoDbStoresOptions {
 export function createDynamoDbStores(opts: DynamoDbStoresOptions): Stores {
   const {store, platform, logger} = opts;
   const endpoint = resolveDynamoDbEndpoint(store);
-  const slashingTable = store.slashingTable;
-  const historyTable = store.historyTable ?? store.slashingTable;
+  const {slashingTable, historyTable} = store;
+  // The bundle validation refuses this already; the stores must not depend on who built the config
+  if (slashingTable.toLowerCase() === historyTable.toLowerCase()) {
+    throw new Error("The dynamodb store needs two tables: store.historyTable must not be store.slashingTable");
+  }
 
   if (!endpoint.tls) {
     // 06 "DynamoDB store": off a trusted host, the path to the endpoint is hostile
@@ -123,6 +142,9 @@ export function createDynamoDbStores(opts: DynamoDbStoresOptions): Stores {
     accountIdEndpointMode: "disabled",
     authSchemePreference: ["sigv4"],
     userAgentAppId: "remote-signer",
+    // Read when a request is signed, not when the client is built. False keeps the SDK's
+    // correction of its clock from the `Date` header of the responses.
+    disableClockSkewCorrection: false,
   });
 
   const slashing = new DynamoDbSlashingStore({client, tableName: slashingTable});
@@ -142,7 +164,16 @@ export function createDynamoDbStores(opts: DynamoDbStoresOptions): Stores {
         historyTable,
         accessKey: maskAccessKeyId(store.credentials.accessKeyId),
       });
-      await assertInitialised({client, slashing, history, slashingTable, historyTable, context, logger});
+      await assertInitialised({
+        client,
+        slashing,
+        history,
+        slashingTable,
+        historyTable,
+        pruneHistory: opts.pruneHistory,
+        context,
+        logger,
+      });
       // `Signer.init` checks that `meta` is for this network
     },
     release: async () => {
@@ -163,19 +194,21 @@ interface InitCheck {
   history: DynamoDbHistoryStore;
   slashingTable: string;
   historyTable: string;
+  pruneHistory: boolean;
   context: ErrorContext;
   logger: Logger;
 }
 
 /**
- * Boot checks (06 "DynamoDB store"). Each one makes the request the signer will make while
- * signing, so a wrong table, key or policy stops the start instead of the first signature.
+ * Boot checks (06 "DynamoDB store"). Each one makes a request of the kind the signer will make
+ * while signing, so a wrong table, key or policy stops the start instead of the first signature.
  * None of them changes the store.
  */
 async function assertInitialised(check: InitCheck): Promise<void> {
   const {client, slashing, history, slashingTable, historyTable, context, logger} = check;
 
-  for (const table of new Set([slashingTable, historyTable])) {
+  const identities: string[] = [];
+  for (const table of [slashingTable, historyTable]) {
     let description: TableDescription | undefined;
     try {
       description = (await client.send(new DescribeTableCommand({TableName: table}))).Table;
@@ -183,6 +216,14 @@ async function assertInitialised(check: InitCheck): Promise<void> {
       throw describeError(e, "DescribeTable", table, context);
     }
     assertTable(table, description, logger);
+    identities.push(description?.TableArn ?? description?.TableId ?? table);
+  }
+  // Two names for one table would put records and history together after all
+  if (identities[0] === identities[1]) {
+    throw new Error(
+      `DynamoDB tables ${slashingTable} and ${historyTable} are one table (${printable(identities[0])}): ` +
+        "the store needs two"
+    );
   }
 
   // The stores' own requests from here on: the wrappers of `Signer` are not in the way, so a
@@ -216,6 +257,46 @@ async function assertInitialised(check: InitCheck): Promise<void> {
   } catch (e) {
     throw describeError(e, "Query", historyTable, context);
   }
+
+  // Permission to append to the history and, where the signer will prune it, to delete from it.
+  // The history class has no request that leaves the table as it is, so these two are made
+  // here: on an item that is never written, with a condition that holds for no item at all.
+  // The partition key of an item under the history's partition key cannot equal another value.
+  const never = {
+    ConditionExpression: "pk = :never",
+    ExpressionAttributeValues: {":never": {S: "boot-check"}},
+  };
+  const probeKey = {pk: {S: HISTORY_PARTITION_KEY}, sk: {S: HISTORY_PROBE_SORT_KEY}};
+  await expectConditionFailure(
+    () => client.send(new PutItemCommand({TableName: historyTable, Item: probeKey, ...never})),
+    "PutItem",
+    historyTable,
+    context
+  );
+  if (check.pruneHistory) {
+    await expectConditionFailure(
+      () => client.send(new DeleteItemCommand({TableName: historyTable, Key: probeKey, ...never})),
+      "DeleteItem",
+      historyTable,
+      context
+    );
+  }
+}
+
+/** Run a conditional write that must lose its condition. Anything else is a boot error. */
+async function expectConditionFailure(
+  send: () => Promise<unknown>,
+  operation: string,
+  table: string,
+  context: ErrorContext
+): Promise<void> {
+  try {
+    await send();
+  } catch (e) {
+    if (e instanceof ConditionalCheckFailedException) return;
+    throw describeError(e, operation, table, context);
+  }
+  throw new Error(`DynamoDB table ${table}: a ${operation} that must be refused was accepted`);
 }
 
 /** What `DescribeTable` must say of a table before the signer relies on it */
@@ -356,12 +437,28 @@ function assertTableName(table: string): void {
   if (!TABLE_NAME.test(table)) throw new Error("A table name is 3 to 255 of A-Z a-z 0-9 _ . -");
 }
 
+/** The same rule as the bundle: records and history never share a table */
+function assertTwoTables(slashingTable: string, historyTable: string): void {
+  assertTableName(slashingTable);
+  assertTableName(historyTable);
+  if (slashingTable.toLowerCase() === historyTable.toLowerCase()) {
+    throw new Error("The history table must be another table than the slashing table");
+  }
+}
+
+/** Which of the store's two tables */
+export type DynamoDbTableRole = "slashing" | "history";
+
 /**
- * The table an administrator creates, as input of `aws dynamodb create-table --cli-input-json`
+ * A table an administrator creates, as input of `aws dynamodb create-table --cli-input-json`
  * (06 "DynamoDB store"). Key schema from the store classes. On-demand capacity, so no throughput
- * has to be guessed, and deletion protection, so one mistaken call cannot remove the records.
+ * has to be guessed, and deletion protection, so one mistaken call cannot remove the table.
+ *
+ * The two store classes use the same key schema today, so both roles give the same definition
+ * but for the name. The role is asked for so that the definitions can differ later without a
+ * change for whoever runs the command.
  */
-export function dynamoDbTableDefinition(table: string): Record<string, unknown> {
+export function dynamoDbTableDefinition(_role: DynamoDbTableRole, table: string): Record<string, unknown> {
   assertTableName(table);
   return {
     TableName: table,
@@ -373,19 +470,22 @@ export function dynamoDbTableDefinition(table: string): Record<string, unknown> 
 }
 
 /**
- * The item that binds a table to one network, as input of `aws dynamodb put-item --cli-input-json`.
- * An administrator writes it once per store. The condition makes a second run fail instead of
- * overwriting: the signer refuses a store of another network.
+ * The item that binds a store to one network, as input of `aws dynamodb put-item --cli-input-json`.
+ * An administrator writes it once, into the slashing table. The condition makes a second run
+ * fail instead of overwriting: the signer refuses a store of another network.
  */
-export async function dynamoDbMetaItem(table: string, genesisValidatorsRoot: Root): Promise<Record<string, unknown>> {
-  assertTableName(table);
+export async function dynamoDbMetaItem(
+  slashingTable: string,
+  genesisValidatorsRoot: Root
+): Promise<Record<string, unknown>> {
+  assertTableName(slashingTable);
   // The exact bytes `initSlashingStore` writes, taken from the signer package itself
   const memory = new MemorySlashingStore();
   await initSlashingStore(memory, genesisValidatorsRoot);
   const meta = (await memory.get(META_KEY)).record;
   if (meta === null) throw new Error("No meta record was created");
   return {
-    TableName: table,
+    TableName: slashingTable,
     Item: {
       pk: {S: META_KEY},
       sk: {S: RECORD_SORT_KEY},
@@ -402,65 +502,45 @@ export interface DynamoDbPolicyOptions {
   /** 12-digit AWS account ID that owns the tables */
   accountId: string;
   slashingTable: string;
-  /** Default: the slashing table */
-  historyTable?: string;
+  historyTable: string;
   /** Allow deleting history items. Only a signer started with `--history.retention` above 0 does. Default true. */
   pruneHistory?: boolean;
 }
 
 /**
  * The identity-based IAM policy of the store's access key: every action the signer calls and
- * no other (06 "DynamoDB store"). Slashing records can be read and written, never deleted.
- * Listing and deleting is confined to the signing history: to its table, or, when one table
- * holds both, to the history's partition key.
+ * no other (06 "DynamoDB store"). Slashing records can be read and written, never deleted or
+ * listed. Listing and deleting is granted on the history table alone.
  */
 export function dynamoDbStorePolicy(opts: DynamoDbPolicyOptions): Record<string, unknown> {
   if (!/^[0-9]{12}$/.test(opts.accountId)) throw new Error("The account ID is 12 digits");
-  assertTableName(opts.slashingTable);
-  const historyTable = opts.historyTable ?? opts.slashingTable;
-  assertTableName(historyTable);
+  assertTwoTables(opts.slashingTable, opts.historyTable);
   // The same `store.region` rule and endpoint table as the signer: an unknown Region fails here too
   resolveDynamoDbEndpoint({region: opts.region});
   const arn = (table: string): string =>
     `arn:${awsPartition(opts.region)}:dynamodb:${opts.region}:${opts.accountId}:table/${table}`;
-  const historyActions = ["dynamodb:Query", ...(opts.pruneHistory === false ? [] : ["dynamodb:DeleteItem"])];
-
-  const statements =
-    historyTable === opts.slashingTable
-      ? [
-          {
-            Sid: "SignerStore",
-            Effect: "Allow",
-            Action: ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
-            Resource: arn(opts.slashingTable),
-          },
-          {
-            Sid: "SignerHistory",
-            Effect: "Allow",
-            Action: historyActions,
-            Resource: arn(opts.slashingTable),
-            // `ForAllValues` alone is also true for a request without a partition key: `Null` closes that
-            Condition: {
-              "ForAllValues:StringEquals": {"dynamodb:LeadingKeys": [HISTORY_PARTITION_KEY]},
-              Null: {"dynamodb:LeadingKeys": "false"},
-            },
-          },
-        ]
-      : [
-          {
-            Sid: "SignerSlashingRecords",
-            Effect: "Allow",
-            Action: ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
-            Resource: arn(opts.slashingTable),
-          },
-          {
-            Sid: "SignerHistory",
-            Effect: "Allow",
-            Action: ["dynamodb:DescribeTable", "dynamodb:PutItem", ...historyActions],
-            Resource: arn(historyTable),
-          },
-        ];
-  return {Version: "2012-10-17", Statement: statements};
+  return {
+    Version: "2012-10-17",
+    Statement: [
+      {
+        Sid: "SignerSlashingRecords",
+        Effect: "Allow",
+        Action: ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
+        Resource: arn(opts.slashingTable),
+      },
+      {
+        Sid: "SignerHistory",
+        Effect: "Allow",
+        Action: [
+          "dynamodb:DescribeTable",
+          "dynamodb:PutItem",
+          "dynamodb:Query",
+          ...(opts.pruneHistory === false ? [] : ["dynamodb:DeleteItem"]),
+        ],
+        Resource: arn(opts.historyTable),
+      },
+    ],
+  };
 }
 
 /** Partition of a Region, as used in an ARN. From the partition table of the AWS SDK for JavaScript. */

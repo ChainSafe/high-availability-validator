@@ -250,14 +250,17 @@ export interface MemoryDynamoDb {
   tables: Map<string, MemoryTable>;
   /** A table with the store's key schema, as `dynamodb table-json` defines it */
   createTable(name: string): MemoryTable;
+  /** Every item of a table */
+  items(table: string): Item[];
   put(table: string, item: Item): void;
 }
 
 /**
  * DynamoDB in memory, for the operations the store and its boot checks send, as the DynamoDB
- * API reference describes them: DescribeTable, GetItem, PutItem with the store's two condition
- * expressions, Query on a partition (optional `begins_with` on the sort key, either direction,
- * `Limit`), DeleteItem. The integration test runs the same signer against DynamoDB Local.
+ * API reference describes them: DescribeTable, GetItem, PutItem and DeleteItem with the three
+ * condition expressions the signer sends, Query on a partition (optional `begins_with` on the
+ * sort key, either direction, `Limit`). The integration test runs the same signer against
+ * DynamoDB Local.
  */
 export function memoryDynamoDb(): MemoryDynamoDb {
   const tables = new Map<string, MemoryTable>();
@@ -265,6 +268,31 @@ export function memoryDynamoDb(): MemoryDynamoDb {
   const ok = (body: unknown): BackendResponse => ({status: 200, body: JSON.stringify(body)});
   const conditionFailed = (): BackendResponse =>
     awsError(400, "ConditionalCheckFailedException", "The conditional request failed");
+  /** Whether the write's condition holds for the item that is there now. null: not an expression the signer sends. */
+  const conditionHolds = (
+    input: {
+      ConditionExpression?: string;
+      ExpressionAttributeNames?: Record<string, string>;
+      ExpressionAttributeValues?: Record<string, Attr>;
+    },
+    current: Item | undefined
+  ): boolean | null => {
+    switch (input.ConditionExpression) {
+      case undefined:
+        return true;
+      case "attribute_not_exists(pk)":
+        return current === undefined;
+      case "#v = :expected":
+        return (
+          current?.[input.ExpressionAttributeNames?.["#v"] ?? ""]?.N ===
+          input.ExpressionAttributeValues?.[":expected"]?.N
+        );
+      case "pk = :never":
+        return current !== undefined && current.pk.S === input.ExpressionAttributeValues?.[":never"]?.S;
+      default:
+        return null;
+    }
+  };
 
   const memory: MemoryDynamoDb = {
     tables,
@@ -281,6 +309,7 @@ export function memoryDynamoDb(): MemoryDynamoDb {
             {AttributeName: "pk", AttributeType: "S"},
             {AttributeName: "sk", AttributeType: "S"},
           ],
+          TableArn: `arn:aws:dynamodb:${TEST_REGION}:111122223333:table/${name}`,
           DeletionProtectionEnabled: true,
         },
         items: new Map(),
@@ -291,6 +320,7 @@ export function memoryDynamoDb(): MemoryDynamoDb {
     put: (name, item) => {
       tables.get(name)?.items.set(idOf(item), item);
     },
+    items: (name) => Array.from(tables.get(name)?.items.values() ?? []),
     backend: async (operation, body) => {
       const input = JSON.parse(body);
       const table = tables.get(input.TableName);
@@ -305,15 +335,11 @@ export function memoryDynamoDb(): MemoryDynamoDb {
           return ok(item === undefined ? {} : {Item: item});
         }
         case "PutItem": {
-          const current = table.items.get(idOf(input.Item));
-          if (input.ConditionExpression === "attribute_not_exists(pk)") {
-            if (current !== undefined) return conditionFailed();
-          } else if (input.ConditionExpression === "#v = :expected") {
-            const attribute = input.ExpressionAttributeNames["#v"];
-            if (current?.[attribute]?.N !== input.ExpressionAttributeValues[":expected"].N) return conditionFailed();
-          } else {
+          const holds = conditionHolds(input, table.items.get(idOf(input.Item)));
+          if (holds === null) {
             return awsError(400, "ValidationException", `test: unsupported condition ${input.ConditionExpression}`);
           }
+          if (!holds) return conditionFailed();
           table.items.set(idOf(input.Item), input.Item);
           return ok({});
         }
@@ -328,9 +354,15 @@ export function memoryDynamoDb(): MemoryDynamoDb {
           const page = matches.slice(0, input.Limit ?? matches.length);
           return ok({Items: page.map((item) => ({sk: item.sk})), Count: page.length, ScannedCount: page.length});
         }
-        case "DeleteItem":
+        case "DeleteItem": {
+          const holds = conditionHolds(input, table.items.get(idOf(input.Key)));
+          if (holds === null) {
+            return awsError(400, "ValidationException", `test: unsupported condition ${input.ConditionExpression}`);
+          }
+          if (!holds) return conditionFailed();
           table.items.delete(idOf(input.Key));
           return ok({});
+        }
         default:
           return awsError(400, "UnknownOperationException", operation);
       }
@@ -373,7 +405,8 @@ export function frontStore(front: DynamoDbFront, overrides: Partial<DynamoDbStor
   return {
     type: "dynamodb",
     region: TEST_REGION,
-    slashingTable: "signer-test",
+    slashingTable: "signer-slashing",
+    historyTable: "signer-history",
     endpoint: front.endpoint,
     ...(front.endpoint.startsWith("https") ? {ca: front.ca} : {}),
     credentials: TEST_CREDENTIALS,

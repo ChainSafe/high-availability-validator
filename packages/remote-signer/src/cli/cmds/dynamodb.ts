@@ -6,40 +6,54 @@ import {readGenesisState} from "../payloadArgs.js";
 // What the people around a DynamoDB store run (06 "DynamoDB store"). No command here connects
 // to AWS: each prints JSON for the AWS CLI. The AWS SDK is loaded on demand, as in the signer.
 
-type TableJsonArgs = {table: string};
+type TableJsonArgs = {slashingTable?: string; historyTable?: string};
 
 const tableJsonOptions: CliCommandOptions<TableJsonArgs> = {
-  table: {description: "Name of the table to create", type: "string", demandOption: true},
+  slashingTable: {description: "Print the definition of the slashing records table, under this name", type: "string"},
+  historyTable: {description: "Print the definition of the signing history table, under this name", type: "string"},
 };
 
 /** Returns the JSON text, for tests. The CLI prints it. */
 export const dynamodbTableJson: CliCommand<TableJsonArgs, Record<never, never>, string> = {
   command: "table-json",
   describe:
-    "Print the definition of a store table, as input of `aws dynamodb create-table --cli-input-json`. " +
-    "An administrator creates the table once. The signer never creates one itself",
+    "Print the definition of one of the store's two tables, as input of `aws dynamodb create-table --cli-input-json`. " +
+    "Run it once with --slashingTable and once with --historyTable. An administrator creates the tables once. " +
+    "The signer never creates one itself",
   examples: [
     {
-      command: "dynamodb table-json --table remote-signer > table.json",
-      description: "Then: aws dynamodb create-table --region eu-west-1 --cli-input-json file://table.json",
+      command: "dynamodb table-json --slashingTable remote-signer-slashing > slashing-table.json",
+      description: "Then: aws dynamodb create-table --region eu-west-1 --cli-input-json file://slashing-table.json",
+    },
+    {
+      command: "dynamodb table-json --historyTable remote-signer-history > history-table.json",
+      description: "Then: aws dynamodb create-table --region eu-west-1 --cli-input-json file://history-table.json",
     },
   ],
   options: tableJsonOptions,
   handler: async (args) => {
+    // One definition per run: the AWS CLI takes one table per call
+    if ((args.slashingTable === undefined) === (args.historyTable === undefined)) {
+      throw new Error("Exactly one of --slashingTable and --historyTable is required: one table definition per run");
+    }
     const {dynamoDbTableDefinition} = await import("../../node/dynamodb.js");
-    return print(dynamoDbTableDefinition(args.table));
+    return print(
+      args.slashingTable !== undefined
+        ? dynamoDbTableDefinition("slashing", args.slashingTable)
+        : dynamoDbTableDefinition("history", args.historyTable as string)
+    );
   },
 };
 
 type MetaJsonArgs = {
-  table: string;
+  slashingTable: string;
   network?: string;
   genesisValidatorsRoot?: string;
   genesisStateFile?: string;
 };
 
 const metaJsonOptions: CliCommandOptions<MetaJsonArgs> = {
-  table: {description: "Name of the slashing records table", type: "string", demandOption: true},
+  slashingTable: {description: "Name of the slashing records table", type: "string", demandOption: true},
   network: {
     description: "Name of the Ethereum consensus network",
     type: "string",
@@ -64,10 +78,10 @@ export const dynamodbMetaJson: CliCommand<MetaJsonArgs, Record<never, never>, st
   command: "meta-json",
   describe:
     "Print the item that binds a store to one network, as input of `aws dynamodb put-item --cli-input-json`. " +
-    "An administrator writes it once, into a new table. Writing it again fails and changes nothing",
+    "An administrator writes it once, into a new slashing records table. Writing it again fails and changes nothing",
   examples: [
     {
-      command: "dynamodb meta-json --table remote-signer --network hoodi > meta.json",
+      command: "dynamodb meta-json --slashingTable remote-signer-slashing --network hoodi > meta.json",
       description: "Then: aws dynamodb put-item --region eu-west-1 --cli-input-json file://meta.json",
     },
   ],
@@ -90,7 +104,7 @@ export const dynamodbMetaJson: CliCommand<MetaJsonArgs, Record<never, never>, st
     if (!ROOT_HEX.test(root)) throw new Error("The genesis validators root must be 0x-prefixed hex of 32 bytes");
 
     const {dynamoDbMetaItem} = await import("../../node/dynamodb.js");
-    return print(await dynamoDbMetaItem(args.table, fromHex(root)));
+    return print(await dynamoDbMetaItem(args.slashingTable, fromHex(root)));
   },
 };
 
@@ -98,7 +112,7 @@ type PolicyJsonArgs = {
   region: string;
   account: string;
   slashingTable: string;
-  historyTable?: string;
+  historyTable: string;
   pruneHistory: boolean;
 };
 
@@ -106,7 +120,7 @@ const policyJsonOptions: CliCommandOptions<PolicyJsonArgs> = {
   region: {description: "AWS Region of the tables, e.g. eu-west-1", type: "string", demandOption: true},
   account: {description: "12-digit ID of the AWS account that owns the tables", type: "string", demandOption: true},
   slashingTable: {description: "Table of the slashing records", type: "string", demandOption: true},
-  historyTable: {description: "Table of the signing history. Default: the slashing table", type: "string"},
+  historyTable: {description: "Table of the signing history", type: "string", demandOption: true},
   pruneHistory: {
     description:
       "Allow the signer to delete signing history. It only does when started with --history.retention above 0",
@@ -121,7 +135,8 @@ export const dynamodbPolicyJson: CliCommand<PolicyJsonArgs, Record<never, never>
   examples: [
     {
       command:
-        "dynamodb policy-json --region eu-west-1 --account 111122223333 --slashingTable remote-signer > policy.json",
+        "dynamodb policy-json --region eu-west-1 --account 111122223333 " +
+        "--slashingTable remote-signer-slashing --historyTable remote-signer-history > policy.json",
       description:
         "Then: aws iam put-user-policy --user-name remote-signer-store --policy-name store --policy-document file://policy.json",
     },

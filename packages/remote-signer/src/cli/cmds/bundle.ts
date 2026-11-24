@@ -60,7 +60,7 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
   "store.region": {description: "dynamodb: AWS Region of the tables, e.g. eu-west-1", type: "string", group: "store"},
   "store.slashingTable": {description: "dynamodb: table of the slashing records", type: "string", group: "store"},
   "store.historyTable": {
-    description: "dynamodb: table of the signing history. Default: the slashing table",
+    description: "dynamodb: table of the signing history. Always another table than the slashing records'",
     type: "string",
     group: "store",
   },
@@ -189,6 +189,7 @@ function storeFromArgs(args: BundleCreateArgs): StorePayload | undefined {
       for (const name of [
         "store.region",
         "store.slashingTable",
+        "store.historyTable",
         "store.accessKeyId",
         "store.secretAccessKeyFile",
       ] as const) {

@@ -102,6 +102,7 @@ export class SignerNode {
     const stores = await createStores(config.store, {
       platform,
       dangerouslyInsecure: launch.dangerouslyInsecure,
+      pruneHistory: launch.history.enabled && launch.history.retentionDays > 0,
       logger,
     });
     // Set once the node exists: a takeover can only be acted on by a running node
