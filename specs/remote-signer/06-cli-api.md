@@ -9,7 +9,7 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 | `remote-signer start` | Run the signer. With `--tee nitro`: run the forwarder, which launches the signer (05). |
 | `remote-signer enclave` | Hidden. Entrypoint inside a forwarder-launched TEE (05). `--tee nitro`. Takes nothing else: everything arrives as `LaunchConfig`. |
 | `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, the `dynamodb` store flags ("DynamoDB store", below), `--clock.sources <file>` (JSON array of time sources, 04), `--api.generateTokens`, `--out`, `--force`. A bundle holds only the fields its flags describe. |
-| `remote-signer dynamodb table-json` \| `meta-json` \| `policy-json` | Print JSON for the AWS CLI: table definition, network binding item, IAM policy ("DynamoDB store"). Operator machine. Connect to nothing. |
+| `remote-signer dynamodb meta-json` | Print the application network-binding item for a one-time conditional AWS CLI write. Tables and IAM are provisioned with Terraform. |
 | `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
 | `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
@@ -120,14 +120,12 @@ Commands for the administrator. Each prints JSON to standard output:
 
 | Command | Flags | Output is the input of |
 | --- | --- | --- |
-| `dynamodb table-json` | Exactly one of `--slashingTable <name>`, `--historyTable <name>` | `aws dynamodb create-table --cli-input-json`, for that table: key schema of 03, `BillingMode` `PAY_PER_REQUEST`, `DeletionProtectionEnabled` true [D2]. Run once per table. |
 | `dynamodb meta-json` | `--slashingTable`; one of `--network`, `--genesisValidatorsRoot`, `--genesisStateFile` | `aws dynamodb put-item --cli-input-json`: the `meta` item for the slashing table, condition `attribute_not_exists(pk)`. Binary value as base64, the AWS CLI v2 default [D10]. |
-| `dynamodb policy-json` | `--region`, `--account`, `--slashingTable`, `--historyTable` (both required, different), `--pruneHistory` (default true) | `aws iam put-user-policy --policy-document` |
 
-- `table-json` takes the table's role, not a bare name: both definitions are the same today but for the name, and may differ later (03).
-- It prints one definition per run because the AWS CLI creates one table per call. It sees one name, so it cannot compare the two; `bundle create`, `policy-json` and the signer do.
-
-Checked: the three `dynamodb` table and item outputs were accepted by AWS CLI 2.42.1 against DynamoDB Local 3.3.2; a second `put-item` failed with `ConditionalCheckFailedException`.
+Tables and IAM policies are owned by `infrastructure/aws` on `feat/aws-terraform`. The metadata
+encoder remains with the application, and Terraform never recreates a missing network binding.
+The conditional `meta-json` item was accepted by AWS CLI 2.42.1 against DynamoDB Local 3.3.2;
+a repeated `put-item` failed with `ConditionalCheckFailedException`.
 
 Connection:
 
@@ -165,46 +163,25 @@ Every check also fails on a refused access key, a missing permission, an unverif
 | `IncompleteSignature` | Same | D4 |
 | `InvalidSignatureException` | Same | SDK source (`@smithy/core` 3.40.0, retry constants). Not in D3 or D4. |
 | `ExpiredTokenException` | Temporary credentials expired: new bundle | D4 |
-| `AccessDeniedException` | Which `dynamodb:` action on which table; points to `dynamodb policy-json` | D3, D4 |
+| `AccessDeniedException` | Which `dynamodb:` action on which table; points to the Terraform store user policy | D3, D4 |
 | other | Endpoint, table, operation, error name and message | |
 
 - Messages and logs show the access key ID's last 4 characters, never the secret or the session token.
 - Warnings, no refusal: table without deletion protection; temporary credentials; plaintext endpoint.
 - D3 and D4 disagree on the HTTP status of `AccessDeniedException` and `UnrecognizedClientException` (400 / 403). The signer matches the name only.
 
-IAM policy of the store's access key. Identity-based (`dynamodb policy-json`):
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Sid": "SignerSlashingRecords",
-      "Effect": "Allow",
-      "Action": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
-      "Resource": "arn:aws:dynamodb:<region>:<account>:table/<slashing table>"
-    },
-    {
-      "Sid": "SignerHistory",
-      "Effect": "Allow",
-      "Action": ["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem"],
-      "Resource": "arn:aws:dynamodb:<region>:<account>:table/<history table>"
-    }
-  ]
-}
-```
+Terraform owns the store user's identity policy. Required runtime operations:
 
 | Action [D5] | Slashing table | History table |
 | --- | --- | --- |
 | `dynamodb:DescribeTable` | Boot check 1 | Boot check 1 |
-| `dynamodb:GetItem` | Read a record; `meta` | Not granted: the signer never reads a segment back |
+| `dynamodb:GetItem` | Read a record; `meta` | Store library segment reads (not used by the running signer) |
 | `dynamodb:PutItem` | Conditional write of a record | Append a segment |
 | `dynamodb:Query` | Not granted | Highest sequence number before an append; list for pruning |
-| `dynamodb:DeleteItem` | Not granted: a record is never deleted | Pruning, only with `--history.retention` > 0. `--no-pruneHistory` leaves it out. |
+| `dynamodb:DeleteItem` | Not granted: a record is never deleted | Pruning, only with `--history.retention` > 0. Terraform `prune_history = false` leaves it out. |
 
 - No `UpdateItem`, `Scan`, batch or transaction action, no table management, on either table.
 - No condition keys: the tables themselves keep the key from deleting or listing records.
-- ARN partition by Region: `aws`, `aws-cn` (`cn-`), `aws-us-gov` (`us-gov-`), `aws-eusc` (`eusc-`) [S2 of 03].
 - Not verified: the policy has not been evaluated by IAM. Boot checks 1 to 6 fail with the missing action if it is too narrow.
 
 | # | Source. Fetched 2026-11-24. |

@@ -2,17 +2,11 @@ import fs from "node:fs";
 import {DynamoDBClient} from "@aws-sdk/client-dynamodb";
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest";
 import {META_KEY, initSlashingStore} from "@lodestar/signer";
-import {DYNAMODB_TABLE_SCHEMA} from "@lodestar/signer/slashingStore/stores/dynamodb";
 import {fromHex} from "@lodestar/utils";
 import {hashToken} from "../../../src/api/auth.js";
 import {DynamoDbStorePayload} from "../../../src/bundle/types.js";
-import {
-  HISTORY_PARTITION_KEY,
-  HISTORY_PROBE_SORT_KEY,
-  dynamoDbMetaItem,
-  dynamoDbStorePolicy,
-  dynamoDbTableDefinition,
-} from "../../../src/node/dynamodb.js";
+import {dynamoDbMetaItem} from "../../../src/cli/cmds/dynamodb.js";
+import {HISTORY_PARTITION_KEY, HISTORY_PROBE_SORT_KEY} from "../../../src/node/dynamodb.js";
 import {resolveDynamoDbEndpoint} from "../../../src/node/dynamodbEndpoint.js";
 import {SignerNode} from "../../../src/node/signerNode.js";
 import {Stores, createStores, describeStore} from "../../../src/node/stores.js";
@@ -158,24 +152,6 @@ describe("dynamodb store", () => {
   }
 
   describe("what the administrator's commands print", () => {
-    it("a table definition for each of the two tables, with the store classes' key schema", () => {
-      for (const [role, name] of [
-        ["slashing", SLASHING],
-        ["history", HISTORY],
-      ] as const) {
-        expect(dynamoDbTableDefinition(role, name)).toEqual({
-          TableName: name,
-          KeySchema: DYNAMODB_TABLE_SCHEMA.KeySchema,
-          AttributeDefinitions: DYNAMODB_TABLE_SCHEMA.AttributeDefinitions,
-          BillingMode: "PAY_PER_REQUEST",
-          DeletionProtectionEnabled: true,
-        });
-      }
-      expect(() => dynamoDbTableDefinition("slashing", "arn:aws:dynamodb:eu-west-1:111122223333:table/x")).toThrow(
-        "table name"
-      );
-    });
-
     it("the meta item is the item the store class itself writes on a new table", async () => {
       memory.createTable(SLASHING);
       memory.createTable(HISTORY);
@@ -186,42 +162,6 @@ describe("dynamodb store", () => {
       expect(printed.Item).toEqual(written);
       expect(printed.ConditionExpression).toBe("attribute_not_exists(pk)");
       expect(printed.TableName).toBe(SLASHING);
-    });
-
-    it("the policy: records can be read and written, never deleted or listed; the history table takes the rest", () => {
-      const options = {region: "eu-west-1", accountId: "111122223333", slashingTable: SLASHING, historyTable: HISTORY};
-      expect(dynamoDbStorePolicy(options)).toEqual({
-        Version: "2012-10-17",
-        Statement: [
-          {
-            Sid: "SignerSlashingRecords",
-            Effect: "Allow",
-            Action: ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
-            Resource: `arn:aws:dynamodb:eu-west-1:111122223333:table/${SLASHING}`,
-          },
-          {
-            Sid: "SignerHistory",
-            Effect: "Allow",
-            Action: ["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem"],
-            Resource: `arn:aws:dynamodb:eu-west-1:111122223333:table/${HISTORY}`,
-          },
-        ],
-      });
-
-      const noPruning = dynamoDbStorePolicy({...options, region: "us-gov-west-1", pruneHistory: false}) as {
-        Statement: {Action: string[]; Resource: string}[];
-      };
-      expect(noPruning.Statement[1].Action).toEqual(["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query"]);
-      expect(noPruning.Statement[1].Resource).toBe(
-        `arn:aws-us-gov:dynamodb:us-gov-west-1:111122223333:table/${HISTORY}`
-      );
-    });
-
-    it("the policy is refused for one table, and for an account ID that is not one", () => {
-      const options = {region: "eu-west-1", accountId: "111122223333", slashingTable: SLASHING, historyTable: HISTORY};
-      expect(() => dynamoDbStorePolicy({...options, historyTable: SLASHING})).toThrow("another table");
-      expect(() => dynamoDbStorePolicy({...options, historyTable: SLASHING.toUpperCase()})).toThrow("another table");
-      expect(() => dynamoDbStorePolicy({...options, accountId: "1234"})).toThrow("12 digits");
     });
   });
 
@@ -492,7 +432,7 @@ describe("dynamodb store", () => {
     it("refuse a table that does not exist, and create nothing", async () => {
       const none = await initFailure();
       expect(none.message).toContain(`DynamoDB table ${SLASHING} does not exist in eu-west-1 at ${front.endpoint}`);
-      expect(none.message).toContain("remote-signer dynamodb table-json");
+      expect(none.message).toContain("Terraform");
       expect(memory.tables.size).toBe(0);
       expect(front.requests.map((r) => r.operation)).toEqual(["DescribeTable"]);
 
@@ -600,7 +540,7 @@ describe("dynamodb store", () => {
         expect(error.message).toContain(
           `The store's access key ...ORE0 is not allowed dynamodb:${action} on table ${name}`
         );
-        expect(error.message).toContain("remote-signer dynamodb policy-json");
+        expect(error.message).toContain("AWS Terraform DynamoDB module");
       }
 
       // A key that may write records but not history: found at start, not at the first lost segment

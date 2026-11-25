@@ -17,76 +17,47 @@ Tested against DynamoDB Local 3.3.2, the emulator AWS publishes. **Not yet run a
 
 The signer never creates a table or the network binding: it refuses to start on tables nobody prepared, so a wrong, empty or re-created table cannot quietly become a new slashing history for keys that have signed before.
 
-The commands use AWS CLI version 2 and `jq`. `remote-signer dynamodb ...` only prints JSON. It connects to nothing.
+Provision the tables and dedicated store IAM user through the [AWS Terraform deployment](https://github.com/ChainSafe/high-availability-validator/blob/feat/aws-terraform/infrastructure/aws/deployments/BUNDLE-PROVISIONING.md).
+The signer does not generate table definitions or IAM policies. The following commands use AWS CLI v2
+and `jq`, from the applied deployment's admin directory:
 
 ```bash
-REGION=eu-west-1
-SLASHING_TABLE=remote-signer-hoodi-slashing
-HISTORY_TABLE=remote-signer-hoodi-history
-IAM_USER=remote-signer-store
-ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+terraform output -json application_config > application-config.json
+REGION=$(jq -r .region application-config.json)
+SLASHING_TABLE=$(jq -r .store.slashing_table application-config.json)
+HISTORY_TABLE=$(jq -r .store.history_table application-config.json)
+IAM_USER=$(terraform output -raw store_user_name)
 ```
 
-## 1. Tables and network binding
+## 1. Network binding
+
+Terraform creates two regional tables with string `pk`/`sk` keys, on-demand capacity, and deletion
+protection. It deliberately does not manage the network-binding item: ordinary infrastructure
+refreshes must not recreate metadata after a store is lost. Initialize it once, for a new store:
 
 ```bash
-remote-signer dynamodb table-json --slashingTable $SLASHING_TABLE > slashing-table.json
-remote-signer dynamodb table-json --historyTable $HISTORY_TABLE > history-table.json
-aws dynamodb create-table --region $REGION --cli-input-json file://slashing-table.json
-aws dynamodb create-table --region $REGION --cli-input-json file://history-table.json
-aws dynamodb wait table-exists --region $REGION --table-name $SLASHING_TABLE
-aws dynamodb wait table-exists --region $REGION --table-name $HISTORY_TABLE
-
 remote-signer dynamodb meta-json --slashingTable $SLASHING_TABLE --network hoodi > meta.json
 aws dynamodb put-item --region $REGION --cli-input-json file://meta.json
 ```
 
-- `table-json` prints one definition per run: `--slashingTable` for the one, `--historyTable` for the other.
-- Both tables have the partition key `pk` and the sort key `sk`, both strings, on-demand capacity, and deletion protection.
-- `meta.json` writes one item into the slashing table. Running `put-item` again fails with `ConditionalCheckFailedException` and changes nothing. The history table starts empty.
-- For a custom network use `--genesisValidatorsRoot 0x...` or `--genesisStateFile genesis.ssz` instead of `--network`.
-- Not global tables: the signer refuses a table that has replicas in other Regions.
+The encoder uses the application's canonical metadata format and makes no network call. Repeating
+the conditional `put-item` fails without overwriting the existing item. For a custom network use
+`--genesisValidatorsRoot` or `--genesisStateFile` instead of `--network`.
 
 ## 2. Access key
 
+Create the Terraform-managed store user's key on the trusted operator machine, outside Terraform:
+
 ```bash
-remote-signer dynamodb policy-json --region $REGION --account $ACCOUNT \
-  --slashingTable $SLASHING_TABLE --historyTable $HISTORY_TABLE > policy.json
-
-aws iam create-user --user-name $IAM_USER
-aws iam put-user-policy --user-name $IAM_USER --policy-name remote-signer-store \
-  --policy-document file://policy.json
-
 (umask 077; aws iam create-access-key --user-name $IAM_USER --output json > access-key.json)
 jq -r .AccessKey.AccessKeyId access-key.json
 (umask 077; jq -j .AccessKey.SecretAccessKey access-key.json > secret-access-key.txt)
 ```
 
-`policy.json`:
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Sid": "SignerSlashingRecords",
-      "Effect": "Allow",
-      "Action": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
-      "Resource": "arn:aws:dynamodb:eu-west-1:111122223333:table/remote-signer-hoodi-slashing"
-    },
-    {
-      "Sid": "SignerHistory",
-      "Effect": "Allow",
-      "Action": ["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem"],
-      "Resource": "arn:aws:dynamodb:eu-west-1:111122223333:table/remote-signer-hoodi-history"
-    }
-  ]
-}
-```
-
-- The key can read and write slashing records and can never delete or list them. Listing and deleting is granted on the history table only.
-- The signer deletes history only when started with `--history.retention` above `0`. Otherwise add `--no-pruneHistory` and the policy has no `dynamodb:DeleteItem`.
-- Give the key nothing else, and use it for nothing else.
+Terraform assigns table inspection and runtime permissions to this user. It never creates access
+keys or puts secrets in state. Parent instance roles have no table access. Slashing records cannot
+be deleted by the store user; set Terraform's `prune_history = false` to omit history deletion when
+retention is disabled. Carry the credentials to the bundle machine, never to the parent.
 
 ## 3. Bundle
 

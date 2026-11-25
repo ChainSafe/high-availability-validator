@@ -69,15 +69,12 @@ Exit codes: `0` after a clean stop on `SIGINT` / `SIGTERM`; `1` on any start or 
 
 Plus the key, network and API flags of plaintext mode (not `--dataDir`). Here `--network` has no default: a bundle only contains a network if you name one.
 
-## `dynamodb table-json`, `meta-json`, `policy-json`
+## `dynamodb meta-json`
 
-Print JSON for the AWS CLI that prepares a [DynamoDB store](./dynamodb-store.md). They connect to nothing.
-
-| Command       | Flags                                                                                      | Prints input of                              |
-| ------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| `table-json`  | One of `--slashingTable`, `--historyTable`: one table definition per run                   | `aws dynamodb create-table --cli-input-json` |
-| `meta-json`   | `--slashingTable`, and one of `--network`, `--genesisValidatorsRoot`, `--genesisStateFile` | `aws dynamodb put-item --cli-input-json`     |
-| `policy-json` | `--region`, `--account`, `--slashingTable`, `--historyTable`, `--no-pruneHistory`          | `aws iam put-user-policy --policy-document`  |
+Print the application-specific network binding for a new [DynamoDB store](./dynamodb-store.md),
+as input for `aws dynamodb put-item --cli-input-json`. It makes no network call. Use
+`--slashingTable` and one of `--network`, `--genesisValidatorsRoot`, or `--genesisStateFile`.
+Provision the tables and store IAM user/policy through the AWS Terraform deployment.
 
 ## `bundle inspect <bundle>`
 

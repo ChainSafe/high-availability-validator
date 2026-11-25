@@ -7,10 +7,9 @@ import {
   TableDescription,
 } from "@aws-sdk/client-dynamodb";
 import {NodeHttpHandler} from "@smithy/node-http-handler";
-import {HISTORY_PREFIX, META_KEY, MemorySlashingStore, initSlashingStore} from "@lodestar/signer";
+import {HISTORY_PREFIX, META_KEY} from "@lodestar/signer";
 import {DynamoDbHistoryStore} from "@lodestar/signer/historyStore/stores/dynamodb";
 import {DYNAMODB_TABLE_SCHEMA, DynamoDbSlashingStore} from "@lodestar/signer/slashingStore/stores/dynamodb";
-import {Root} from "@lodestar/types";
 import {Logger} from "@lodestar/utils";
 import {DynamoDbStorePayload} from "../bundle/types.js";
 import {TeePlatform} from "../platform/interface.js";
@@ -33,14 +32,6 @@ const MAX_ATTEMPTS = 3;
 /** Connections kept to the endpoint: the number the AWS SDK uses for its own agents */
 const MAX_SOCKETS = 50;
 
-// How the two store classes of `@lodestar/signer` lay out their items. They keep these names
-// private; a unit test checks them against what the classes really write.
-/** Sort key of every slashing record item */
-const RECORD_SORT_KEY = "record";
-/** Attribute that holds the record bytes */
-const VALUE_ATTRIBUTE = "d";
-/** Attribute that holds the record's version counter */
-const VERSION_ATTRIBUTE = "v";
 /** Partition key shared by all signing history items */
 export const HISTORY_PARTITION_KEY = "history";
 /**
@@ -321,7 +312,7 @@ function assertTable(table: string, description: TableDescription | undefined, l
       .join(" + ");
     throw new Error(
       `DynamoDB table ${table} has the key schema ${printable(found)}; the store needs pk (HASH, S) + sk (RANGE, S). ` +
-        "Create the table from `remote-signer dynamodb table-json`"
+        "Provision the tables with the AWS Terraform DynamoDB module"
     );
   }
 
@@ -342,7 +333,7 @@ function assertTable(table: string, description: TableDescription | undefined, l
 }
 
 const NOT_INITIALISED =
-  "An administrator prepares a new store with `remote-signer dynamodb table-json` and `dynamodb meta-json`. " +
+  "An administrator provisions the tables with Terraform and initializes the network with `remote-signer dynamodb meta-json`. " +
   "The signer does not: a store that is missing must not become a new signing history for keys that have signed before";
 
 interface ErrorContext {
@@ -395,7 +386,7 @@ function describeError(e: unknown, operation: string, table: string, context: Er
   if (name === "AccessDeniedException") {
     return new Error(
       `The store's ${accessKey} is not allowed dynamodb:${operation} on table ${table} (${detail}). ` +
-        "The policy it needs is printed by `remote-signer dynamodb policy-json`",
+        "Check the dedicated store user policy in the AWS Terraform DynamoDB module",
       cause
     );
   }
@@ -428,125 +419,4 @@ function printable(text: string): string {
 /** An access key ID is not a secret, but four characters are enough to tell two keys apart */
 export function maskAccessKeyId(accessKeyId: string): string {
   return `...${accessKeyId.slice(-4)}`;
-}
-
-/** DynamoDB table names: 3 to 255 of these characters (DynamoDB API, `TableName`) */
-const TABLE_NAME = /^[A-Za-z0-9_.-]{3,255}$/;
-
-function assertTableName(table: string): void {
-  if (!TABLE_NAME.test(table)) throw new Error("A table name is 3 to 255 of A-Z a-z 0-9 _ . -");
-}
-
-/** The same rule as the bundle: records and history never share a table */
-function assertTwoTables(slashingTable: string, historyTable: string): void {
-  assertTableName(slashingTable);
-  assertTableName(historyTable);
-  if (slashingTable.toLowerCase() === historyTable.toLowerCase()) {
-    throw new Error("The history table must be another table than the slashing table");
-  }
-}
-
-/** Which of the store's two tables */
-export type DynamoDbTableRole = "slashing" | "history";
-
-/**
- * A table an administrator creates, as input of `aws dynamodb create-table --cli-input-json`
- * (06 "DynamoDB store"). Key schema from the store classes. On-demand capacity, so no throughput
- * has to be guessed, and deletion protection, so one mistaken call cannot remove the table.
- *
- * The two store classes use the same key schema today, so both roles give the same definition
- * but for the name. The role is asked for so that the definitions can differ later without a
- * change for whoever runs the command.
- */
-export function dynamoDbTableDefinition(_role: DynamoDbTableRole, table: string): Record<string, unknown> {
-  assertTableName(table);
-  return {
-    TableName: table,
-    KeySchema: DYNAMODB_TABLE_SCHEMA.KeySchema.map((key) => ({...key})),
-    AttributeDefinitions: DYNAMODB_TABLE_SCHEMA.AttributeDefinitions.map((attribute) => ({...attribute})),
-    BillingMode: "PAY_PER_REQUEST",
-    DeletionProtectionEnabled: true,
-  };
-}
-
-/**
- * The item that binds a store to one network, as input of `aws dynamodb put-item --cli-input-json`.
- * An administrator writes it once, into the slashing table. The condition makes a second run
- * fail instead of overwriting: the signer refuses a store of another network.
- */
-export async function dynamoDbMetaItem(
-  slashingTable: string,
-  genesisValidatorsRoot: Root
-): Promise<Record<string, unknown>> {
-  assertTableName(slashingTable);
-  // The exact bytes `initSlashingStore` writes, taken from the signer package itself
-  const memory = new MemorySlashingStore();
-  await initSlashingStore(memory, genesisValidatorsRoot);
-  const meta = (await memory.get(META_KEY)).record;
-  if (meta === null) throw new Error("No meta record was created");
-  return {
-    TableName: slashingTable,
-    Item: {
-      pk: {S: META_KEY},
-      sk: {S: RECORD_SORT_KEY},
-      // Binary values are base64 in the AWS CLI's JSON input, as on the wire
-      [VALUE_ATTRIBUTE]: {B: Buffer.from(meta.value).toString("base64")},
-      [VERSION_ATTRIBUTE]: {N: "1"},
-    },
-    ConditionExpression: "attribute_not_exists(pk)",
-  };
-}
-
-export interface DynamoDbPolicyOptions {
-  region: string;
-  /** 12-digit AWS account ID that owns the tables */
-  accountId: string;
-  slashingTable: string;
-  historyTable: string;
-  /** Allow deleting history items. Only a signer started with `--history.retention` above 0 does. Default true. */
-  pruneHistory?: boolean;
-}
-
-/**
- * The identity-based IAM policy of the store's access key: every action the signer calls and
- * no other (06 "DynamoDB store"). Slashing records can be read and written, never deleted or
- * listed. Listing and deleting is granted on the history table alone.
- */
-export function dynamoDbStorePolicy(opts: DynamoDbPolicyOptions): Record<string, unknown> {
-  if (!/^[0-9]{12}$/.test(opts.accountId)) throw new Error("The account ID is 12 digits");
-  assertTwoTables(opts.slashingTable, opts.historyTable);
-  // The same `store.region` rule and endpoint table as the signer: an unknown Region fails here too
-  resolveDynamoDbEndpoint({region: opts.region});
-  const arn = (table: string): string =>
-    `arn:${awsPartition(opts.region)}:dynamodb:${opts.region}:${opts.accountId}:table/${table}`;
-  return {
-    Version: "2012-10-17",
-    Statement: [
-      {
-        Sid: "SignerSlashingRecords",
-        Effect: "Allow",
-        Action: ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
-        Resource: arn(opts.slashingTable),
-      },
-      {
-        Sid: "SignerHistory",
-        Effect: "Allow",
-        Action: [
-          "dynamodb:DescribeTable",
-          "dynamodb:PutItem",
-          "dynamodb:Query",
-          ...(opts.pruneHistory === false ? [] : ["dynamodb:DeleteItem"]),
-        ],
-        Resource: arn(opts.historyTable),
-      },
-    ],
-  };
-}
-
-/** Partition of a Region, as used in an ARN. From the partition table of the AWS SDK for JavaScript. */
-function awsPartition(region: string): string {
-  if (region.startsWith("cn-")) return "aws-cn";
-  if (region.startsWith("us-gov-")) return "aws-us-gov";
-  if (region.startsWith("eusc-")) return "aws-eusc";
-  return "aws";
 }

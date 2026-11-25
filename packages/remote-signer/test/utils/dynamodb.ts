@@ -248,7 +248,7 @@ export interface MemoryTable {
 export interface MemoryDynamoDb {
   backend: Backend;
   tables: Map<string, MemoryTable>;
-  /** A table with the store's key schema, as `dynamodb table-json` defines it */
+  /** A table with the store classes' key schema */
   createTable(name: string): MemoryTable;
   /** Every item of a table */
   items(table: string): Item[];

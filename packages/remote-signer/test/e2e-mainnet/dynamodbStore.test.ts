@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   CreateTableCommand,
-  CreateTableCommandInput,
   DeleteTableCommand,
   DynamoDBClient,
   GetItemCommand,
@@ -14,10 +13,11 @@ import {
   UpdateTableCommand,
 } from "@aws-sdk/client-dynamodb";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
+import {DYNAMODB_TABLE_SCHEMA} from "@lodestar/signer/slashingStore/stores/dynamodb";
 import {fromHex, toHex} from "@lodestar/utils";
 import {hashToken} from "../../src/api/auth.js";
 import {DynamoDbStorePayload, SignerConfig} from "../../src/bundle/types.js";
-import {dynamoDbMetaItem, dynamoDbTableDefinition} from "../../src/node/dynamodb.js";
+import {dynamoDbMetaItem} from "../../src/cli/cmds/dynamodb.js";
 import {SignerNode} from "../../src/node/signerNode.js";
 import {TeePlatform} from "../../src/platform/interface.js";
 import {NonePlatform} from "../../src/platform/none.js";
@@ -116,16 +116,19 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
     return {slashingTable: `rs-test-${id}-slashing`, historyTable: `rs-test-${id}-history`};
   }
 
-  /** Two new tables, made from what `dynamodb table-json` and `dynamodb meta-json` print */
+  /** Test infrastructure uses the store schema; metadata uses the application encoder. */
   async function createTables(opts: {meta?: boolean; root?: string} = {}): Promise<TestTables> {
     const names = tableNames();
     tables.push(names.slashingTable, names.historyTable);
-    for (const [role, name] of [
-      ["slashing", names.slashingTable],
-      ["history", names.historyTable],
-    ] as const) {
+    for (const name of [names.slashingTable, names.historyTable]) {
       await admin.send(
-        new CreateTableCommand(dynamoDbTableDefinition(role, name) as unknown as CreateTableCommandInput)
+        new CreateTableCommand({
+          TableName: name,
+          KeySchema: DYNAMODB_TABLE_SCHEMA.KeySchema.map((key) => ({...key})),
+          AttributeDefinitions: DYNAMODB_TABLE_SCHEMA.AttributeDefinitions.map((attribute) => ({...attribute})),
+          BillingMode: "PAY_PER_REQUEST",
+          DeletionProtectionEnabled: true,
+        })
       );
     }
     if (opts.meta !== false) await putMeta(names.slashingTable, opts.root ?? GVR_HEX);
@@ -444,7 +447,7 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       expect(error.message).toContain(
         `DynamoDB table ${names.slashingTable} does not exist in ${TEST_REGION} at ${front.endpoint}`
       );
-      expect(error.message).toContain("remote-signer dynamodb table-json");
+      expect(error.message).toContain("Terraform");
       const existing = (await admin.send(new ListTablesCommand({}))).TableNames ?? [];
       expect(existing).not.toContain(names.slashingTable);
       expect(existing).not.toContain(names.historyTable);
@@ -627,22 +630,12 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       signer = undefined;
     });
 
-    /** Tables and bundle made with the CLI's output only, as the administrator and the bundle builder would */
+    /** Prepared tables plus CLI metadata and bundle creation, as in the operator workflow. */
     async function provision(
       name: string,
       extra: string[] = []
     ): Promise<{names: TestTables; bundle: string; outputs: string}> {
-      const names = tableNames();
-      tables.push(names.slashingTable, names.historyTable);
-      let outputs = "";
-      for (const flag of ["--slashingTable", "--historyTable"] as const) {
-        const table = flag === "--slashingTable" ? names.slashingTable : names.historyTable;
-        const definition = await runCli(["dynamodb", "table-json", flag, table]);
-        expect(definition.code, definition.output).toBe(0);
-        expect(JSON.parse(definition.output).TableName).toBe(table);
-        await admin.send(new CreateTableCommand(JSON.parse(definition.output)));
-        outputs += definition.output;
-      }
+      const names = await createTables({meta: false});
       const meta = await runCli([
         "dynamodb",
         "meta-json",
@@ -694,7 +687,7 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       );
       expect(created.code, created.output).toBe(0);
       expect(fs.readFileSync(bundle, "utf8")).not.toContain(TEST_CREDENTIALS.secretAccessKey);
-      return {names, bundle, outputs: outputs + meta.output + created.output};
+      return {names, bundle, outputs: meta.output + created.output};
     }
 
     it("bundle create refuses one table for records and history", async () => {
@@ -724,7 +717,7 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
       expect(created.output).not.toContain(TEST_CREDENTIALS.secretAccessKey);
     });
 
-    it("--tee none: signs on a store prepared with the CLI, prunes history, and never prints the secret", async () => {
+    it("--tee none: signs on prepared tables with CLI metadata, prunes history, and never prints the secret", async () => {
       const {names, bundle, outputs} = await provision("none");
       signer = await startSigner(
         ["--bundle", bundle, "--port", "0", "--logLevel", "debug", "--history.retention", "30"],

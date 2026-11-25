@@ -460,36 +460,6 @@ describe("cli", () => {
       }
     }
 
-    it("table-json prints input for aws dynamodb create-table, one table per run", async () => {
-      const definition = (name: string): unknown => ({
-        TableName: name,
-        KeySchema: [
-          {AttributeName: "pk", KeyType: "HASH"},
-          {AttributeName: "sk", KeyType: "RANGE"},
-        ],
-        AttributeDefinitions: [
-          {AttributeName: "pk", AttributeType: "S"},
-          {AttributeName: "sk", AttributeType: "S"},
-        ],
-        BillingMode: "PAY_PER_REQUEST",
-        DeletionProtectionEnabled: true,
-      });
-      expect(await printed(["dynamodb", "table-json", "--slashingTable", "remote-signer-slashing"])).toEqual(
-        definition("remote-signer-slashing")
-      );
-      expect(await printed(["dynamodb", "table-json", "--historyTable", "remote-signer-history"])).toEqual(
-        definition("remote-signer-history")
-      );
-      const one = "Exactly one of --slashingTable and --historyTable is required";
-      await expect(run(["dynamodb", "table-json"])).rejects.toThrow(one);
-      await expect(run(["dynamodb", "table-json", "--slashingTable", "aaa", "--historyTable", "bbb"])).rejects.toThrow(
-        one
-      );
-      await expect(run(["dynamodb", "table-json", "--slashingTable", "a/b"])).rejects.toThrow("table name");
-      // The flag of before the two tables is gone
-      await expect(run(["dynamodb", "table-json", "--table", "remote-signer"])).rejects.toThrow(/Unknown argument/);
-    });
-
     it("meta-json prints the network binding as input for aws dynamodb put-item", async () => {
       const argv = ["dynamodb", "meta-json", "--slashingTable", "remote-signer-slashing"];
       const item = await printed([...argv, "--genesisValidatorsRoot", GVR_HEX]);
@@ -514,37 +484,6 @@ describe("cli", () => {
       await expect(run(["dynamodb", "meta-json", "--historyTable", "x-history", "--network", "hoodi"])).rejects.toThrow(
         /slashingTable|Unknown argument/
       );
-    });
-
-    it("policy-json prints the access key's policy for the two tables", async () => {
-      const argv = ["dynamodb", "policy-json", "--region", "eu-west-1", "--account", "111122223333"];
-      const tables = ["--slashingTable", "remote-signer-slashing", "--historyTable", "remote-signer-history"];
-      const policy = await printed([...argv, ...tables]);
-      expect(policy.Statement).toEqual([
-        {
-          Sid: "SignerSlashingRecords",
-          Effect: "Allow",
-          Action: ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem"],
-          Resource: "arn:aws:dynamodb:eu-west-1:111122223333:table/remote-signer-slashing",
-        },
-        {
-          Sid: "SignerHistory",
-          Effect: "Allow",
-          Action: ["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem"],
-          Resource: "arn:aws:dynamodb:eu-west-1:111122223333:table/remote-signer-history",
-        },
-      ]);
-      // No condition is needed any more to keep the two kinds of item apart
-      expect(JSON.stringify(policy)).not.toContain("Condition");
-
-      const noPruning = await printed([...argv, ...tables, "--no-pruneHistory"]);
-      expect(noPruning.Statement[1].Action).toEqual(["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Query"]);
-
-      await expect(run([...argv, "--slashingTable", "remote-signer-slashing"])).rejects.toThrow(/historyTable/);
-      await expect(
-        run([...argv, "--slashingTable", "remote-signer", "--historyTable", "remote-signer"])
-      ).rejects.toThrow("The history table must be another table than the slashing table");
-      await expect(run([...argv.slice(0, 4), "--account", "1234", ...tables])).rejects.toThrow("12 digits");
     });
   });
 });

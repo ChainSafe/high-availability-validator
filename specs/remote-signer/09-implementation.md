@@ -17,7 +17,7 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 | `cli/cli.ts`, `cli/run.ts` | yargs setup, executable | 06 |
 | `cli/cmds/start.ts` | Flags → `LaunchConfig` + `SignerConfig`; signals | 06 |
 | `cli/cmds/bundle.ts` | `bundle create`, `bundle inspect` | 04, 06 |
-| `cli/cmds/dynamodb.ts` | `dynamodb table-json`, `meta-json`, `policy-json` | 06 |
+| `cli/cmds/dynamodb.ts` | `dynamodb meta-json`; AWS resources and IAM are owned by Terraform | 06 |
 | `cli/payloadArgs.ts` | Flags that describe payload content, shared by `start` (plaintext mode) and `bundle create` | 06 |
 | `bundle/envelope.ts` | AES-256-GCM seal / open, bundle file parsing | 04 |
 | `bundle/keyRelease.ts` | `KeyRelease`, `passphrase`, selection by header type + `--tee` | 04 |
