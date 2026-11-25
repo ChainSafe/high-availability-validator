@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {kernelLog} from "../../../src/probe/kernel.js";
+import {kernelLog, rawVsockLog} from "../../../src/probe/kernel.js";
 
 describe("kernel log snapshot", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -40,6 +40,16 @@ describe("kernel log snapshot", () => {
     const read = vi.spyOn(fs, "readSync").mockReturnValue(64 * 1024);
     expect(kernelLog()).toMatchObject({truncated: true});
     expect(read).toHaveBeenCalledTimes(128);
+    expect(close).toHaveBeenCalledWith(42);
+  });
+
+  it("bounds the raw write log and reports truncation", () => {
+    vi.spyOn(fs, "openSync").mockReturnValue(42);
+    const close = vi.spyOn(fs, "closeSync").mockReturnValue(undefined);
+    const read = vi.spyOn(fs, "readSync").mockReturnValue(1024 * 1024);
+    vi.spyOn(fs, "fstatSync").mockReturnValue({size: 2 * 1024 * 1024} as fs.Stats);
+    expect(rawVsockLog()).toMatchObject({truncated: true});
+    expect(read).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledWith(42);
   });
 });

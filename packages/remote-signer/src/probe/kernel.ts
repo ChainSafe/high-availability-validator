@@ -10,6 +10,21 @@ function read(file: string): {text: string} | {error: string} {
   }
 }
 
+/** The raw helper's log is a regular tmpfs file, capped here during pressure tests. */
+export function rawVsockLog(): unknown {
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync("/tmp/raw-vsock.jsonl", "r");
+    const buffer = Buffer.alloc(1024 * 1024);
+    const length = fs.readSync(fd, buffer);
+    return {text: buffer.toString("utf8", 0, length), truncated: fs.fstatSync(fd).size > length};
+  } catch (e) {
+    return {error: (e as NodeJS.ErrnoException).code ?? String(e)};
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 export function kernelState(): unknown {
   const symbols = read("/proc/kallsyms");
   const iomem = read("/proc/iomem");
@@ -19,6 +34,7 @@ export function kernelState(): unknown {
     timeMs: Date.now(),
     randomBytesMs: performance.now() - started,
     startup: read("/tmp/kernel-facts.json"),
+    rawVsock: rawVsockLog(),
     exists: Object.fromEntries(
       ["/proc/kcore", "/dev/mem", "/dev/port", "/proc/modules", "/dev/ptp0"].map((path) => [path, fs.existsSync(path)])
     ),
