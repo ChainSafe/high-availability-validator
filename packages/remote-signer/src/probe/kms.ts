@@ -1,6 +1,8 @@
 import {spawn} from "node:child_process";
 import crypto from "node:crypto";
-import type {Writable} from "node:stream";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {TeePlatform} from "../platform/interface.js";
 
 /** Test-only recipient. Its private key and released plaintext never leave this process. */
@@ -36,17 +38,21 @@ export function createKmsProbe(platform: TeePlatform): {
       busy = true;
       const pem = Buffer.from(privateKey.export({format: "pem", type: "pkcs8"}));
       privateKey = undefined;
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), "probe-recipient-"));
       try {
+        // Linux cannot reopen Node's socket-backed extra stdio pipe through /dev/fd/3.
+        // This file exists only in the enclave's tmpfs, mode 0600, and is removed below.
+        const keyPath = path.join(directory, "key.pem");
+        fs.writeFileSync(keyPath, pem, {mode: 0o600});
         const plaintext = await new Promise<Buffer>((resolve, reject) => {
-          const child = spawn("openssl", ["cms", "-decrypt", "-binary", "-inform", "DER", "-inkey", "/dev/fd/3"], {
-            stdio: ["pipe", "pipe", "pipe", "pipe"],
+          const child = spawn("openssl", ["cms", "-decrypt", "-binary", "-inform", "DER", "-inkey", keyPath], {
+            stdio: ["pipe", "pipe", "pipe"],
           });
           const chunks: Buffer[] = [];
           let bytes = 0;
           const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
           child.on("error", reject);
           child.stdin.on("error", () => {});
-          (child.stdio[3] as Writable).on("error", () => {});
           child.stdout.on("data", (chunk: Buffer) => {
             bytes += chunk.length;
             if (bytes > 1024) child.kill("SIGKILL");
@@ -59,7 +65,6 @@ export function createKmsProbe(platform: TeePlatform): {
             if (code !== 0 || bytes > 1024) reject(new Error(`CMS decryption failed (exit ${code})`));
             else resolve(Buffer.concat(chunks));
           });
-          (child.stdio[3] as Writable).end(pem);
           child.stdin.end(ciphertext);
         });
         const result = {
@@ -71,6 +76,7 @@ export function createKmsProbe(platform: TeePlatform): {
         return result;
       } finally {
         pem.fill(0);
+        fs.rmSync(directory, {recursive: true, force: true});
         busy = false;
       }
     },
