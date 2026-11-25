@@ -367,7 +367,7 @@ Run on an operator machine, not on the signer machine. Bundles are write-only fo
 
 `remote-signer bundle create` (06): takes keystores/passwords or raw keys + store config, generates data key, wraps via `KeyRelease.wrap`, writes bundle file. Wraps: `passphrase` (default), `aws-kms` (offline, to the KMS key's public key, above). No network in either case.
 
-`remote-signer aws-kms policy-json` (06): prints the key policy of the KMS key, from the image's measurements (the output of `nitro-cli build-enclave` or `describe-eif`), the parent's role ARN and the administrator's ARN. It computes PCR3 from the role ARN (05a). No network.
+The `infrastructure/aws/resources/kms-key-release` Terraform module on `feat/aws-terraform` owns the RSA-4096 key and its policy. It consumes the approved image measurements, binds each parent principal to its own computed PCR3 (05a), and requires an independent administrator. Image updates change the policy without replacing the key. The signer only wraps bundles offline and performs key release; no signer command generates infrastructure policies.
 
 `remote-signer bundle tls` (06): obtains a certificate + private key from a provider and writes a TLS bundle (payload = `api` only), wrapped with the same `KeyRelease` as the key bundles. Not built. It needs a network, and a separate TLS bundle is refused under `aws-kms` ("One bundle"): there the certificate and key go into the one bundle with `--api.tls.cert` / `--api.tls.key`.
 

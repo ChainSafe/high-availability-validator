@@ -2,7 +2,6 @@
 import yargs, {Argv} from "yargs";
 import {hideBin} from "yargs/helpers";
 import {registerCommandToYargs} from "@lodestar/utils";
-import {awsKms} from "./cmds/awsKms.js";
 import {bundle} from "./cmds/bundle.js";
 import {createEnclaveCommand} from "./cmds/enclave.js";
 import {createEnclaveProbeCommand} from "./cmds/enclaveProbe.js";
@@ -11,7 +10,7 @@ import {TEES, Tee} from "./tee.js";
 
 /** Factory shared by the executable and the tests. `tees`: the platforms `--tee` accepts besides `none`. */
 export function getRemoteSignerCli(argv: string[] = hideBin(process.argv), tees: readonly Tee[] = TEES): Argv {
-  const cmds = [createStartCommand(tees), bundle, awsKms, createEnclaveCommand(tees), createEnclaveProbeCommand(tees)];
+  const cmds = [createStartCommand(tees), bundle, createEnclaveCommand(tees), createEnclaveProbeCommand(tees)];
   const cli = yargs(argv)
     .parserConfiguration({
       // As of yargs v16.1.0 dot-notation breaks strictOptions()

@@ -86,20 +86,25 @@ docker build --target enclave -t remote-signer-enclave .
 nitro-cli build-enclave --docker-uri remote-signer-enclave:latest --output-file signer.eif > measurements.json
 ```
 
-### 2. Create the KMS key
+### 2. Provision KMS with Terraform and export its public key
 
-On a connected machine, as the administrator of the key, in the parent's region:
+Use the [AWS Terraform deployment](https://github.com/ChainSafe/high-availability-validator/blob/feat/aws-terraform/infrastructure/aws/deployments/BUNDLE-PROVISIONING.md) on `feat/aws-terraform`. Terraform creates the
+RSA-4096 encryption key and owns its policy. Each parent role may decrypt only with the approved
+image's PCR0/PCR1/PCR2 and that role's PCR3. The key administrator must be independent of the parent.
+Run Terraform as the configured administrator; the signer CLI does not provision AWS resources.
+
+In the deployment's admin directory, provide the approved measurements and apply the reviewed plan
+using the deployment's resource-log procedure. Then export the public key on the connected machine:
 
 ```bash
-remote-signer aws-kms policy-json --measurements measurements.json \
-  --role arn:aws:iam::<account>:role/<parent instance role> \
-  --admin arn:aws:iam::<account>:role/<your role> > key-policy.json
-
-aws kms create-key --region <region> --key-spec RSA_4096 --key-usage ENCRYPT_DECRYPT --policy file://key-policy.json
-aws kms get-public-key --region <region> --key-id <key ARN that create-key printed> > public-key.json
+jq '{enclave_measurements: .Measurements}' measurements.json > enclave.auto.tfvars.json
+# Follow the deployment's documented Terraform plan/apply procedure.
+aws kms get-public-key --region <region> --key-id "$(terraform output -raw kms_key_arn)" > public-key.json
 ```
 
-`--role` is the role itself, with its path if it has one: not its instance profile and not the ARN of a session. `--admin` is the role or user that runs `create-key`. For either, `aws iam get-role --role-name <name> --query Role.Arn --output text` prints the right form; `aws sts get-caller-identity` does not.
+Carry the exact `public-key.json` output to the offline bundle machine. Terraform never receives
+validator keys, bundle plaintext, or store access-key secrets. The key is retained across image
+upgrades; approve new measurements by updating Terraform's inputs and applying the policy change.
 
 ### 3. Make the bundle
 
@@ -133,10 +138,10 @@ Run it from the directory that holds `signer.eif` and the bundle. `Opened the bu
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The public key file is used as it arrives                          | `bundle create` does not check where it came from. Whoever replaces it on the way gets a bundle encrypted to their own key. Carry it yourself.                                      |
 | Anyone with the public key can make a bundle the enclave will open | So the signer takes exactly one bundle per start: with two it could not tell yours from one the parent added.                                                                       |
-| A new image has new measurements                                   | Run step 1 and `policy-json` again, then `aws kms put-key-policy --key-id <key ARN> --policy-name default --policy file://key-policy.json`. The bundle stays as it is.              |
+| A new image has new measurements                                   | Run step 1, update the approved measurements in Terraform and apply its policy change. Retain the existing KMS key and bundle.              |
 | Changing anything in the bundle                                    | Make the whole bundle again (step 3). An older bundle stays valid until the key or its policy changes.                                                                              |
 | Whoever can change the key policy can read the bundle              | The administrator can give themselves `kms:Decrypt`. Locking that down is decision D-m (05a).                                                                                       |
-| Debug mode                                                         | `start` never launches the enclave in debug mode, and `policy-json` refuses a debug enclave's all-zero measurements. The enclave's log reaches the forwarder's terminal either way. |
+| Debug mode                                                         | `start` never launches the enclave in debug mode, and Terraform rejects a debug enclave's all-zero measurements. The enclave's log reaches the forwarder's terminal either way. |
 
 ### When key release fails
 
@@ -151,7 +156,7 @@ Every message starts with `Bundle <uri>:`.
 | `AWS KMS Decrypt failed: InvalidCiphertextException: UnknownError`                                          | The bundle was made with another public key                                                                                                     | Make the bundle again from this key's `public-key.json`                                                                                                                                                                                            |
 | `AWS KMS Decrypt failed: NotFoundException` / `DisabledException` / `KMSInvalidStateException`              | The key in the bundle's header does not exist in that region, is disabled or pending deletion                                                   | `remote-signer bundle inspect`; the key's state                                                                                                                                                                                                    |
 | `AWS KMS Decrypt failed: … certificate …`, `ExpiredTokenException`, or a message about the signature's time | The enclave's clock is off, or the credentials are old                                                                                          | Restart the forwarder; probe check 4                                                                                                                                                                                                               |
-| `AWS KMS returned the data key in plaintext to an attested request`                                         | The key policy lets the role decrypt without attestation: the parent can read the bundle                                                        | Use the policy from `policy-json`, with no other statement that grants `kms:Decrypt`                                                                                                                                                               |
+| `AWS KMS returned the data key in plaintext to an attested request`                                         | The key policy lets the role decrypt without attestation: the parent can read the bundle                                                        | Review the Terraform-managed policy; no other statement may grant unconditional `kms:Decrypt`                                                                                                                                                               |
 | `KMS recipient envelope … Structure: …`                                                                     | KMS's answer is not in the format the signer parses                                                                                             | Keep the whole line and report it                                                                                                                                                                                                                  |
 | `Bundle decryption failed: wrong key or modified bundle`                                                    | Key release worked; the bundle file was changed after it was made                                                                               | Make the bundle again                                                                                                                                                                                                                              |
 

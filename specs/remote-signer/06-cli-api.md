@@ -11,7 +11,6 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 | `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--clock.sources <file>` (JSON array of time sources, 04), `--api.generateTokens`, `--out`, `--force`, and the key release flags below. A bundle holds only the fields its flags describe. |
 | `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
-| `remote-signer aws-kms policy-json` | Print the key policy for `aws kms create-key --policy` (04, 05a). `--measurements <file>` (output of `nitro-cli build-enclave` or `describe-eif`), `--role <parent role ARN>`, `--admin <role or user ARN>`. No network. |
 | `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
 
 ## `start` options
