@@ -1,0 +1,58 @@
+ WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+bindings                                 |  WARN  Unsupported platform: wanted: {"cpu":["any"],"os":["linux"],"libc":["any"]} (current: {"os":"darwin","cpu":"arm64","libc":"unknown"})
+packages/clock                           |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+packages/ha-validator                    |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+packages/remote-signer                   |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+packages/signer                          |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+ WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+ WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+bindings                                 |  WARN  Unsupported platform: wanted: {"cpu":["any"],"os":["linux"],"libc":["any"]} (current: {"os":"darwin","cpu":"arm64","libc":"unknown"})
+packages/clock                           |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+packages/ha-validator                    |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+packages/remote-signer                   |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+packages/signer                          |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+[33m[MIXED_EXPORTS] [0mEntry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (config/vitest/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (config/vitest/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[33m[MIXED_EXPORTS] [0mEntry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+[33m[MIXED_EXPORTS] [0mEntry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+[33m[MIXED_EXPORTS] [0mEntry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+[33m[MIXED_EXPORTS] [0mEntry module "vitest.config.ts" is using named (including "default", "getReporters") and default exports together. Consumers of your bundle will have to use `chunk.default` to access the default export, which may not be what you want. Use `output.exports: "named"` to disable this warning.
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (config/vitest/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (config/vitest/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (config/vitest/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (config/vitest/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (config/vitest/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (config/vitest/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (config/vitest/vitest.config.unit.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+  - ESM syntax in a file loaded as CommonJS (config/vitest/vitest.config.e2e.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /Users/matthewkeil/dev/chainsafe/high-availability-validator/.worktrees/nitro-hardware-test
+
+··································
+
+ Test Files  3 passed (3)
+      Tests  34 passed (34)
+   Start at  07:27:31
+   Duration  604ms (transform 111ms, setup 90ms, import 340ms, tests 389ms, environment 0ms)
+

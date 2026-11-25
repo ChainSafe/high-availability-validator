@@ -1,0 +1,590 @@
+ WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+bindings                                 |  WARN  Unsupported platform: wanted: {"cpu":["any"],"os":["linux"],"libc":["any"]} (current: {"os":"darwin","cpu":"arm64","libc":"unknown"})
+packages/clock                           |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+packages/ha-validator                    |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+packages/remote-signer                   |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+packages/signer                          |  WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+ WARN  Unsupported engine: wanted: {"node":"^24.22.3 || ^26.13.1"} (current: {"node":"v24.22.1","pnpm":"11.0.0"})
+$ biome check --max-diagnostics=50
+/Users/matthewkeil/dev/chainsafe/high-availability-validator/.worktrees/nitro-hardware-test/node_modules/.pnpm/@chainsafe+biomejs-config@1.0.0_@biomejs+biome@2.6.6/node_modules/@chainsafe/biomejs-config/src/index.jsonc:87:13 deserialize  DEPRECATED  ━━━━━━━━━━
+
+  i The use of the recommended field has been deprecated, and will removed in the next major version of Biome. Use preset instead.
+  
+    85 │     }
+    86 │   },
+  > 87 │   "linter": {
+       │             ^
+  > 88 │     "enabled": true,
+  > 89 │     "rules": {
+  > 90 │       "recommended": true
+  > 91 │     }
+  > 92 │   },
+       │   ^
+    93 │   "root": false,
+    94 │   "vcs": {
+  
+  i Migrate the configuration with the proper command
+  
+  $ biome migrate
+  
+
+infrastructure/aws/README.md format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+     38  38 │   ```
+     39  39 │   
+     40     │ - |·Module·|·What·it·provides·|
+     41     │ - |·---·|·---·|
+     42     │ - |·[rds-postgres](./resources/postgres/rds-postgres/README.md)·|·RDS·Multi-AZ·PostgreSQL·cluster,·with·three·AWS-managed·instances·|
+     43     │ - |·[aurora-postgres](./resources/postgres/aurora-postgres/README.md)·|·Aurora·PostgreSQL·cluster·and·three·instances·with·explicit·AZ·placement·|
+     44     │ - |·[ec2-postgres](./resources/postgres/ec2-postgres/README.md)·|·Three-AZ·topology·checks,·database·network·access,·and·root-only·administrator·secret·|
+     45     │ - |·[ec2](./resources/ec2/README.md)·|·One·private·enclave-capable·host·and·optional·retained·encrypted·data·disk·|
+     46     │ - |·[dynamodb](./resources/dynamodb/README.md)·|·Two·protected·regional·tables·and·a·dedicated·bundle-only·store·user·|
+     47     │ - |·[kms-key-release](./resources/kms-key-release/README.md)·|·RSA-4096·bundle·key·with·image·and·parent-role·attestation·conditions·|
+     48     │ - |·[test-network](./resources/test-network/README.md)·|·One/three-AZ·test·networking·and·private·SSM·transfer·bucket·|
+     49     │ - |·[host-maintenance](./resources/host-maintenance/README.md)·|·Dedicated·maintenance·role·limited·to·a·fixed·service-status·operation·|
+         40 │ + |·Module····························································|·What·it·provides······································································|
+         41 │ + |·-----------------------------------------------------------------·|·-------------------------------------------------------------------------------------·|
+         42 │ + |·[rds-postgres](./resources/postgres/rds-postgres/README.md)·······|·RDS·Multi-AZ·PostgreSQL·cluster,·with·three·AWS-managed·instances·····················|
+         43 │ + |·[aurora-postgres](./resources/postgres/aurora-postgres/README.md)·|·Aurora·PostgreSQL·cluster·and·three·instances·with·explicit·AZ·placement··············|
+         44 │ + |·[ec2-postgres](./resources/postgres/ec2-postgres/README.md)·······|·Three-AZ·topology·checks,·database·network·access,·and·root-only·administrator·secret·|
+         45 │ + |·[ec2](./resources/ec2/README.md)··································|·One·private·enclave-capable·host·and·optional·retained·encrypted·data·disk············|
+         46 │ + |·[dynamodb](./resources/dynamodb/README.md)························|·Two·protected·regional·tables·and·a·dedicated·bundle-only·store·user··················|
+         47 │ + |·[kms-key-release](./resources/kms-key-release/README.md)··········|·RSA-4096·bundle·key·with·image·and·parent-role·attestation·conditions·················|
+         48 │ + |·[test-network](./resources/test-network/README.md)················|·One/three-AZ·test·networking·and·private·SSM·transfer·bucket··························|
+         49 │ + |·[host-maintenance](./resources/host-maintenance/README.md)········|·Dedicated·maintenance·role·limited·to·a·fixed·service-status·operation················|
+     50  50 │   
+     51  51 │   Deployment types live under [deployments/](./deployments/README.md). Each installed deployment owns
+  
+
+infrastructure/aws/RESOURCE-LOG.md format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+     15  15 │   requires reconciling its partial state before cleanup. Keep this file after every resource is gone.
+     16  16 │   
+     17     │ - |·UTC·time·|·Deployment·|·Action·|·Resource·|·AWS·ID·/·details·|
+     18     │ - |·---·|·---·|·---·|·---·|·---·|
+     19     │ - |·2026-11-24T05:55:42+00:00·|·single-file-signer·|·begin·|·Terraform·saved·plan·|·account=304817156294;·profile=lodestar-stage;·plan=test.tfplan·|
+     20     │ - |·2026-11-24T05:55:47+00:00·|·single-file-signer·|·create·|·aws_ecr_repository.signer·|·test-file-20261124-signer·|
+     21     │ - |·2026-11-24T05:55:49+00:00·|·single-file-signer·|·create·|·module.network.aws_vpc.test·|·vpc-014bf0a34244b6a2d·|
+     22     │ - |·2026-11-24T05:55:50+00:00·|·single-file-signer·|·create·|·module.network.aws_s3_bucket.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     23     │ - |·2026-11-24T05:55:51+00:00·|·single-file-signer·|·create·|·module.network.aws_internet_gateway.test·|·igw-0a386663889ab25b0·|
+     24     │ - |·2026-11-24T05:55:51+00:00·|·single-file-signer·|·create·|·module.network.aws_subnet.test["us-east-2a"]·|·subnet-0535b4fbbf1d9e9d5·|
+     25     │ - |·2026-11-24T05:55:51+00:00·|·single-file-signer·|·create·|·module.network.aws_route_table.test·|·rtb-00da81c95acc81927·|
+     26     │ - |·2026-11-24T05:55:51+00:00·|·single-file-signer·|·create·|·module.network.aws_s3_bucket_public_access_block.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     27     │ - |·2026-11-24T05:55:51+00:00·|·single-file-signer·|·create·|·module.network.aws_s3_bucket_ownership_controls.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     28     │ - |·2026-11-24T05:55:52+00:00·|·single-file-signer·|·create·|·module.network.aws_s3_bucket_server_side_encryption_configuration.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     29     │ - |·2026-11-24T05:55:52+00:00·|·single-file-signer·|·create·|·module.network.aws_route_table_association.test["us-east-2a"]·|·rtbassoc-05598753589a7281e·|
+     30     │ - |·2026-11-24T05:55:52+00:00·|·single-file-signer·|·create·|·module.network.aws_s3_bucket_policy.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     31     │ - |·2026-11-24T05:55:52+00:00·|·single-file-signer·|·create·|·aws_security_group.signer·|·sg-06f66bda931c00958·|
+     32     │ - |·2026-11-24T05:55:52+00:00·|·single-file-signer·|·create·|·aws_vpc_security_group_ingress_rule.api·|·sgr-04a4971a695fb935c·|
+     33     │ - |·2026-11-24T05:55:52+00:00·|·single-file-signer·|·create·|·aws_vpc_security_group_egress_rule.https·|·sgr-08c42f2ca07c76f94·|
+     34     │ - |·2026-11-24T05:55:53+00:00·|·single-file-signer·|·create·|·module.network.aws_s3_bucket_versioning.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     35     │ - |·2026-11-24T05:55:53+00:00·|·single-file-signer·|·create·|·module.network.aws_route.internet·|·r-rtb-00da81c95acc819271080289494·|
+     36     │ - |·2026-11-24T05:55:53+00:00·|·single-file-signer·|·read·|·module.host["us-east-2a"].data.aws_security_group.host["0"]·|·sg-06f66bda931c00958·|
+     37     │ - |·2026-11-24T05:55:53+00:00·|·single-file-signer·|·read·|·module.host["us-east-2a"].data.aws_subnet.host·|·subnet-0535b4fbbf1d9e9d5·|
+     38     │ - |·2026-11-24T05:55:54+00:00·|·single-file-signer·|·create·|·module.host["us-east-2a"].aws_iam_role.host·|·test-file-20261124-a-host·|
+     39     │ - |·2026-11-24T05:55:55+00:00·|·single-file-signer·|·create·|·module.host["us-east-2a"].aws_iam_role_policy.ssm·|·test-file-20261124-a-host:ssm-transport·|
+     40     │ - |·2026-11-24T05:55:57+00:00·|·single-file-signer·|·create·|·aws_ebs_volume.data·|·vol-0d9172713d21bde74·|
+     41     │ - |·2026-11-24T05:56:02+00:00·|·single-file-signer·|·create·|·module.host["us-east-2a"].aws_iam_instance_profile.host·|·test-file-20261124-a-host·|
+     42     │ - |·2026-11-24T05:56:21+00:00·|·single-file-signer·|·create·|·module.host["us-east-2a"].aws_instance.host·|·i-03645c3ec57b38ae0·|
+     43     │ - |·2026-11-24T05:56:22+00:00·|·single-file-signer·|·create·|·aws_iam_role_policy.image_pull["us-east-2a"]·|·test-file-20261124-a-host:pull-test-signer-image·|
+     44     │ - |·2026-11-24T05:56:25+00:00·|·single-file-signer·|·create·|·aws_eip.host["us-east-2a"]·|·eipalloc-0701c9329ed97c8c8·|
+     45     │ - |·2026-11-24T05:56:43+00:00·|·single-file-signer·|·create·|·aws_volume_attachment.data·|·vai-4166493524·|
+     46     │ - |·2026-11-24T05:56:50+00:00·|·single-file-signer·|·create·|·module.network.aws_s3_bucket_lifecycle_configuration.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     47     │ - |·2026-11-24T05:56:52+00:00·|·single-file-signer·|·create·with·parent·|·module.host["us-east-2a"].aws_instance.host:·root·EBS·volume·|·vol-030a72de13269829c·|
+     48     │ - |·2026-11-24T05:56:52+00:00·|·single-file-signer·|·create·with·parent·|·module.host["us-east-2a"].aws_instance.host:·primary·network·interface·|·eni-092e8eda6f5566fd3·|
+     49     │ - |·2026-11-24T05:56:52+00:00·|·single-file-signer·|·create·with·parent·|·module.network.aws_vpc.test:·default_network_acl_id·|·acl-04fb7d86dfc58a366·|
+     50     │ - |·2026-11-24T05:56:52+00:00·|·single-file-signer·|·create·with·parent·|·module.network.aws_vpc.test:·default_route_table_id·|·rtb-003b03feefac429f1·|
+     51     │ - |·2026-11-24T05:56:52+00:00·|·single-file-signer·|·create·with·parent·|·module.network.aws_vpc.test:·default_security_group_id·|·sg-0bbbee7fae17ed119·|
+     52     │ - |·2026-11-24T05:56:52+00:00·|·single-file-signer·|·end·|·Terraform·saved·plan·|·exit=0;·managed·resources·remaining=25·|
+     53     │ - |·2026-11-24T06:10:42+00:00·|·single-file-signer·|·publish·|·ECR·image·|·304817156294.dkr.ecr.us-east-2.amazonaws.com/test-file-20261124-signer@sha256:8ad1d74437f14c6c8a560ef2ffea68b908470c8a2f705381db4f162acbe3f96c;·source=70589d27ad9e396a071f50728af32c9f1cf6c0bb·|
+     54     │ - |·2026-11-24T06:29:51+00:00·|·single-file-signer·|·implicit·creation·discovered·|·AWS-managed·EBS·KMS·key·|·arn:aws:kms:us-east-2:304817156294:key/abed1eb2-0ea6-4692-b383-c5d7d30326bc;·AWS·CreationDate=2026-11-24T05:55:47.783Z;·created·automatically·with·encrypted·EBS;·not·customer-deletable·|
+     55     │ - |·2026-11-24T06:29:51+00:00·|·single-file-signer·|·implicit·creation·discovered·|·AWS-managed·EBS·KMS·alias·|·arn:aws:kms:us-east-2:304817156294:alias/aws/ebs;·AWS·CreationDate=2026-11-24T05:55:47.875Z;·retained·with·AWS-managed·key·|
+     56     │ - |·2026-11-24T06:46:27+00:00·|·single-file-signer·|·transient·object·uploads·|·Ansible·SSM·transfer·objects·(workflow·group)·|·s3://test-file-20261124-ansible-8903b68faa9844a5b601f7ba37/i-03645c3ec57b38ae0/;·bootstrap,·deploy·and·lifecycle·playbooks;·plugin·deletes·completed·transfers;·final·bucket·cleanup·pending;·individual·transient·object·keys·not·retained·|
+     57     │ - |·2026-11-24T06:54:40+00:00·|·single-file-signer·|·begin·|·Terraform·saved·plan·|·account=304817156294;·profile=lodestar-stage;·plan=destroy.tfplan·|
+     58     │ - |·2026-11-24T06:54:44+00:00·|·single-file-signer·|·delete·|·module.network.aws_s3_bucket_versioning.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     59     │ - |·2026-11-24T06:54:44+00:00·|·single-file-signer·|·delete·|·aws_iam_role_policy.image_pull["us-east-2a"]·|·test-file-20261124-a-host:pull-test-signer-image·|
+     60     │ - |·2026-11-24T06:54:44+00:00·|·single-file-signer·|·delete·|·module.network.aws_s3_bucket_lifecycle_configuration.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     61     │ - |·2026-11-24T06:54:44+00:00·|·single-file-signer·|·delete·|·aws_vpc_security_group_egress_rule.https·|·sgr-08c42f2ca07c76f94·|
+     62     │ - |·2026-11-24T06:54:44+00:00·|·single-file-signer·|·delete·|·module.network.aws_s3_bucket_server_side_encryption_configuration.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     63     │ - |·2026-11-24T06:54:44+00:00·|·single-file-signer·|·delete·|·aws_vpc_security_group_ingress_rule.api·|·sgr-04a4971a695fb935c·|
+     64     │ - |·2026-11-24T06:54:45+00:00·|·single-file-signer·|·delete·|·module.network.aws_s3_bucket_policy.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     65     │ - |·2026-11-24T06:54:45+00:00·|·single-file-signer·|·delete·|·aws_ecr_repository.signer·|·test-file-20261124-signer·|
+     66     │ - |·2026-11-24T06:54:45+00:00·|·single-file-signer·|·delete·|·module.network.aws_s3_bucket_public_access_block.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     67     │ - |·2026-11-24T06:54:46+00:00·|·single-file-signer·|·delete·|·aws_eip.host["us-east-2a"]·|·eipalloc-0701c9329ed97c8c8·|
+     68     │ - |·2026-11-24T06:54:46+00:00·|·single-file-signer·|·delete·|·module.network.aws_s3_bucket_ownership_controls.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     69     │ - |·2026-11-24T06:54:48+00:00·|·single-file-signer·|·delete·|·module.network.aws_s3_bucket.transfer·|·test-file-20261124-ansible-8903b68faa9844a5b601f7ba37·|
+     70     │ - |·2026-11-24T06:54:55+00:00·|·single-file-signer·|·delete·|·aws_volume_attachment.data·|·vai-4166493524·|
+     71     │ - |·2026-11-24T06:55:05+00:00·|·single-file-signer·|·delete·|·aws_ebs_volume.data·|·vol-0d9172713d21bde74·|
+     72     │ - |·2026-11-24T06:55:25+00:00·|·single-file-signer·|·delete·|·module.host["us-east-2a"].aws_instance.host·|·i-03645c3ec57b38ae0·|
+     73     │ - |·2026-11-24T06:55:25+00:00·|·single-file-signer·|·delete·with·parent·|·module.host["us-east-2a"].aws_instance.host:·root·EBS·volume·|·vol-030a72de13269829c·|
+     74     │ - |·2026-11-24T06:55:25+00:00·|·single-file-signer·|·delete·with·parent·|·module.host["us-east-2a"].aws_instance.host:·primary·network·interface·|·eni-092e8eda6f5566fd3·|
+     75     │ - |·2026-11-24T06:55:26+00:00·|·single-file-signer·|·delete·|·module.host["us-east-2a"].aws_iam_role_policy.ssm·|·test-file-20261124-a-host:ssm-transport·|
+     76     │ - |·2026-11-24T06:55:26+00:00·|·single-file-signer·|·delete·|·module.host["us-east-2a"].aws_iam_instance_profile.host·|·test-file-20261124-a-host·|
+     77     │ - |·2026-11-24T06:55:26+00:00·|·single-file-signer·|·delete·|·aws_security_group.signer·|·sg-06f66bda931c00958·|
+     78     │ - |·2026-11-24T06:55:27+00:00·|·single-file-signer·|·delete·|·module.host["us-east-2a"].aws_iam_role.host·|·test-file-20261124-a-host·|
+     79     │ - |·2026-11-24T06:55:27+00:00·|·single-file-signer·|·delete·|·module.network.aws_route_table_association.test["us-east-2a"]·|·rtbassoc-05598753589a7281e·|
+     80     │ - |·2026-11-24T06:55:28+00:00·|·single-file-signer·|·delete·|·module.network.aws_route.internet·|·r-rtb-00da81c95acc819271080289494·|
+     81     │ - |·2026-11-24T06:55:28+00:00·|·single-file-signer·|·delete·|·module.network.aws_subnet.test["us-east-2a"]·|·subnet-0535b4fbbf1d9e9d5·|
+     82     │ - |·2026-11-24T06:55:29+00:00·|·single-file-signer·|·delete·|·module.network.aws_internet_gateway.test·|·igw-0a386663889ab25b0·|
+     83     │ - |·2026-11-24T06:55:29+00:00·|·single-file-signer·|·delete·|·module.network.aws_route_table.test·|·rtb-00da81c95acc81927·|
+     84     │ - |·2026-11-24T06:55:30+00:00·|·single-file-signer·|·delete·|·module.network.aws_vpc.test·|·vpc-014bf0a34244b6a2d·|
+     85     │ - |·2026-11-24T06:55:30+00:00·|·single-file-signer·|·delete·with·parent·|·module.network.aws_vpc.test:·default_network_acl_id·|·acl-04fb7d86dfc58a366·|
+     86     │ - |·2026-11-24T06:55:30+00:00·|·single-file-signer·|·delete·with·parent·|·module.network.aws_vpc.test:·default_route_table_id·|·rtb-003b03feefac429f1·|
+     87     │ - |·2026-11-24T06:55:30+00:00·|·single-file-signer·|·delete·with·parent·|·module.network.aws_vpc.test:·default_security_group_id·|·sg-0bbbee7fae17ed119·|
+     88     │ - |·2026-11-24T06:55:31+00:00·|·single-file-signer·|·end·|·Terraform·saved·plan·|·exit=0;·managed·resources·remaining=0·|
+     89     │ - |·2026-11-24T06:57:12+00:00·|·single-file-signer·|·delete·with·repository·|·ECR·image·|·304817156294.dkr.ecr.us-east-2.amazonaws.com/test-file-20261124-signer@sha256:8ad1d74437f14c6c8a560ef2ffea68b908470c8a2f705381db4f162acbe3f96c;·repository·absence·verified·via·ECR·|
+     90     │ - |·2026-11-24T06:57:12+00:00·|·single-file-signer·|·all·remaining·objects·removed·with·bucket·|·Ansible·SSM·transfer·objects·(workflow·group)·|·s3://test-file-20261124-ansible-8903b68faa9844a5b601f7ba37/i-03645c3ec57b38ae0/;·bucket·absence·verified·via·S3·|
+     91     │ - |·2026-11-24T06:57:12+00:00·|·single-file-signer·|·cleanup·verified·|·AWS·resources·and·Terraform·state·|·instance·terminated;·disks,·EIP,·ENI,·VPC,·SGs,·subnet,·route·tables,·ACLs,·IGW,·ECR·repository,·S3·bucket,·IAM·role·and·profile·absent;·Terraform·managed·resources=0;·evidence=packages/remote-signer/test/sim/results/2026-11-24-single-file-signer/cleanup.json·|
+     92     │ - |·2026-11-24T06:57:12+00:00·|·single-file-signer·|·retained·by·AWS·|·AWS-managed·EBS·KMS·key·and·alias·|·abed1eb2-0ea6-4692-b383-c5d7d30326bc;·alias/aws/ebs;·AWS-managed·keys·cannot·be·deleted·by·customers;·original·creation·entries·preserved·|
+     93     │ - |·2026-11-25T10:11:13+00:00·|·nitro-hardware·|·begin·|·Terraform·saved·plan·|·account=304817156294;·profile=lodestar-stage;·plan=create.tfplan·|
+     94     │ - |·2026-11-25T10:11:14+00:00·|·nitro-hardware·|·end·|·Terraform·saved·plan·|·exit=1;·managed·resources·remaining=0·|
+     95     │ - |·2026-11-25T10:13:23+00:00·|·nitro-hardware·|·begin·|·Terraform·saved·plan·|·account=304817156294;·profile=lodestar-stage;·plan=create.tfplan·|
+     96     │ - |·2026-11-25T10:13:49+00:00·|·nitro-hardware·|·create·|·aws_iam_role.parent·|·test-nitro-1125-x86-parent·|
+     97     │ - |·2026-11-25T10:13:54+00:00·|·nitro-hardware·|·create·|·aws_iam_role_policy.ssm·|·test-nitro-1125-x86-parent:ssm-transport·|
+     98     │ - |·2026-11-25T10:13:56+00:00·|·nitro-hardware·|·create·|·module.network.aws_vpc.test·|·vpc-024c2dc90d9d97b36·|
+     99     │ - |·2026-11-25T10:14:03+00:00·|·nitro-hardware·|·create·|·module.network.aws_subnet.test["us-east-2a"]·|·subnet-0459e46653d5f791c·|
+    100     │ - |·2026-11-25T10:14:04+00:00·|·nitro-hardware·|·create·|·module.network.aws_internet_gateway.test·|·igw-068e45a85e235c23b·|
+    101     │ - |·2026-11-25T10:14:04+00:00·|·nitro-hardware·|·create·|·module.network.aws_route_table.test·|·rtb-0bf6f6a686db0f264·|
+    102     │ - |·2026-11-25T10:14:05+00:00·|·nitro-hardware·|·create·|·aws_iam_instance_profile.parent·|·test-nitro-1125-x86-parent·|
+    103     │ - |·2026-11-25T10:14:06+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket.transfer·|·test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1·|
+    104     │ - |·2026-11-25T10:14:08+00:00·|·nitro-hardware·|·create·|·module.network.aws_route_table_association.test["us-east-2a"]·|·rtbassoc-0b4c0135b98b95efe·|
+    105     │ - |·2026-11-25T10:14:10+00:00·|·nitro-hardware·|·create·|·module.network.aws_route.internet·|·r-rtb-0bf6f6a686db0f2641080289494·|
+    106     │ - |·2026-11-25T10:14:11+00:00·|·nitro-hardware·|·create·|·aws_security_group.parent·|·sg-0e7da02634692b928·|
+    107     │ - |·2026-11-25T10:14:11+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket_ownership_controls.transfer·|·test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1·|
+    108     │ - |·2026-11-25T10:14:11+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket_public_access_block.transfer·|·test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1·|
+    109     │ - |·2026-11-25T10:14:13+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket_server_side_encryption_configuration.transfer·|·test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1·|
+    110     │ - |·2026-11-25T10:14:15+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket_versioning.transfer·|·test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1·|
+    111     │ - |·2026-11-25T10:14:15+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket_policy.transfer·|·test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1·|
+    112     │ - |·2026-11-25T10:14:40+00:00·|·nitro-hardware·|·create·|·aws_instance.parent·|·i-0bb6cdbaf9ea5ce1c·|
+    113     │ - |·2026-11-25T10:14:50+00:00·|·nitro-hardware·|·create·|·aws_eip.parent·|·eipalloc-0a9e8334a678c3274·|
+    114     │ - |·2026-11-25T10:15:21+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket_lifecycle_configuration.transfer·|·test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1·|
+    115     │ - |·2026-11-25T10:15:23+00:00·|·nitro-hardware·|·create·with·parent·|·aws_instance.parent:·root·EBS·volume·|·vol-08c76508daaa50e83·|
+    116     │ - |·2026-11-25T10:15:23+00:00·|·nitro-hardware·|·create·with·parent·|·aws_instance.parent:·primary·network·interface·|·eni-00b3425aa0e2ca3e9·|
+    117     │ - |·2026-11-25T10:15:23+00:00·|·nitro-hardware·|·create·with·parent·|·module.network.aws_vpc.test:·default_network_acl_id·|·acl-052f8d05dc12f712e·|
+    118     │ - |·2026-11-25T10:15:23+00:00·|·nitro-hardware·|·create·with·parent·|·module.network.aws_vpc.test:·default_route_table_id·|·rtb-071fc2e2c8dcbd37b·|
+    119     │ - |·2026-11-25T10:15:23+00:00·|·nitro-hardware·|·create·with·parent·|·module.network.aws_vpc.test:·default_security_group_id·|·sg-02236267d6009a9a4·|
+    120     │ - |·2026-11-25T10:15:32+00:00·|·nitro-hardware·|·end·|·Terraform·saved·plan·|·exit=0;·managed·resources·remaining=19·|
+    121     │ - |·2026-11-25T10:17:27+00:00·|·test-nitro-1125-x86·|·execute·|·SSM·Run·Command·|·cca09d16-0f67-427b-8ba7-b20cea3467a5;·instance=i-0bb6cdbaf9ea5ce1c;·script_sha256=4c3bce621083cced6fe013e732cb24996107335c19095f24261e7f604cf2f70b·|
+    122     │ - |·2026-11-25T10:18:21+00:00·|·test-nitro-1125-x86·|·create·with·group·|·Security·group·rule·|·sgr-0aae6c9af00aff201;·group=sg-02236267d6009a9a4;·egress=False;·protocol=-1;·port=-1·|
+    123     │ - |·2026-11-25T10:18:21+00:00·|·test-nitro-1125-x86·|·create·with·group·|·Security·group·rule·|·sgr-0ec5c30c4f1fc748e;·group=sg-0e7da02634692b928;·egress=True;·protocol=udp;·port=123·|
+    124     │ - |·2026-11-25T10:18:21+00:00·|·test-nitro-1125-x86·|·create·with·group·|·Security·group·rule·|·sgr-028cf96750ad90c18;·group=sg-0e7da02634692b928;·egress=True;·protocol=tcp;·port=80·|
+    125     │ - |·2026-11-25T10:18:21+00:00·|·test-nitro-1125-x86·|·create·with·group·|·Security·group·rule·|·sgr-0301ae3d7b563df05;·group=sg-02236267d6009a9a4;·egress=True;·protocol=-1;·port=-1·|
+    126     │ - |·2026-11-25T10:18:21+00:00·|·test-nitro-1125-x86·|·create·with·group·|·Security·group·rule·|·sgr-0382237aa9c96c86d;·group=sg-0e7da02634692b928;·egress=True;·protocol=tcp;·port=443·|
+    127     │ - |·2026-11-25T10:18:21+00:00·|·test-nitro-1125-x86·|·create·with·group·|·Security·group·rule·|·sgr-05c9fce97d10655b9;·group=sg-0e7da02634692b928;·egress=True;·protocol=tcp;·port=4460·|
+    128     │ - |·2026-11-25T10:18:22+00:00·|·test-nitro-1125-x86·|·create·with·EIP·|·Elastic·IP·association·|·eipassoc-033aef8081a2e6419·|
+    129     │ - |·2026-11-25T10:19:27+00:00·|·test-nitro-1125-x86·|·transfer·attempt·|·S3·object·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/53f43dcd757f480e98ae2d01e9dfff2f/source-483414d.tar.gz·|
+    130     │ - |·2026-11-25T10:19:30+00:00·|·test-nitro-1125-x86·|·execute·|·SSM·Run·Command·|·36aaeb1f-19f8-4081-91b1-cdbd1b7e554b;·instance=i-0bb6cdbaf9ea5ce1c;·script_sha256=638155e7b6e52f95706f99e4bea9cc589d449181c5a7c93ca4cdb892d6d3998c·|
+    131     │ - |·2026-11-25T10:19:40+00:00·|·test-nitro-1125-x86·|·create·|·S3·artifact·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/53f43dcd757f480e98ae2d01e9dfff2f/source-483414d.tar.gz;·bytes=1063175·|
+    132     │ - |·2026-11-25T10:19:45+00:00·|·test-nitro-1125-x86·|·execute·|·SSM·Run·Command·|·e58d3229-4062-41ae-9dfb-235d65e4031b;·instance=i-0bb6cdbaf9ea5ce1c;·script_sha256=12c7258262a10725e468c145c62274c5fdbfc7d52af1af0b55952fe755cdf17e·|
+    133     │ - |·2026-11-25T10:19:48+00:00·|·test-nitro-1125-x86·|·delete·verified·|·S3·transfer·object·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/53f43dcd757f480e98ae2d01e9dfff2f/source-483414d.tar.gz·|
+    134     │ - |·2026-11-25T10:21:42+00:00·|·test-nitro-1125-x86·|·execute·|·SSM·Run·Command·|·94746317-aefb-4c91-bdc5-a87d389ffeab;·instance=i-0bb6cdbaf9ea5ce1c;·script_sha256=db74e8a50c2dbdc791ea962d1c7af96fa3068558cdcaec84669ff20c1d8c419a·|
+    135     │ - |·2026-11-25T10:23:10+00:00·|·test-nitro-1125-x86·|·execute·|·SSM·Run·Command·|·d27c6db5-de8b-48a9-b798-040345931406;·instance=i-0bb6cdbaf9ea5ce1c;·script_sha256=06ea1e3fc063926c99209fb56c35376cb8ead3799c6cf8533a736a3c2e8e5a18·|
+    136     │ - |·2026-11-25T10:27:30+00:00·|·test-nitro-1125-x86·|·transfer·attempt·|·S3·object·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/5e72542998254c5ab653fcc130dd1de5/source-483414d.tar.gz·|
+    137     │ - |·2026-11-25T10:27:36+00:00·|·test-nitro-1125-x86·|·create·|·S3·artifact·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/5e72542998254c5ab653fcc130dd1de5/source-483414d.tar.gz;·bytes=1063175·|
+    138     │ - |·2026-11-25T10:27:38+00:00·|·test-nitro-1125-x86·|·execute·|·SSM·Run·Command·|·6d8f5107-80af-4f15-ab71-819d13f6a039;·instance=i-0bb6cdbaf9ea5ce1c;·script_sha256=d577c2f6d5f8ac9e00068108cf3bba60a3ccd251ba9f0ad45fa8b98d23fac595·|
+    139     │ - |·2026-11-25T10:27:39+00:00·|·test-nitro-1125-x86·|·delete·verified·|·S3·transfer·object·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/5e72542998254c5ab653fcc130dd1de5/source-483414d.tar.gz·|
+    140     │ - |·2026-11-25T10:28:00+00:00·|·test-nitro-1125-x86·|·transfer·attempt·|·S3·object·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/762c40f02a6e4d949d187e0e2b51f28e/source-current.tar.gz·|
+    141     │ - |·2026-11-25T10:28:01+00:00·|·test-nitro-1125-x86·|·transfer·attempt·|·S3·object·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/63b1783916db4936bbec028e4966728a/kernels-ci.tar.gz·|
+    142     │ - |·2026-11-25T10:28:09+00:00·|·test-nitro-1125-x86·|·create·|·S3·artifact·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/762c40f02a6e4d949d187e0e2b51f28e/source-current.tar.gz;·bytes=1072096·|
+    143     │ - |·2026-11-25T10:28:12+00:00·|·test-nitro-1125-x86·|·execute·|·SSM·Run·Command·|·30ed8a6b-d413-40e4-a245-b59d378dab82;·instance=i-0bb6cdbaf9ea5ce1c;·script_sha256=63c4099664171aa6c48ae3d7c5cf0b6360147aaba376c2d0967a51b31c1b82af·|
+    144     │ - |·2026-11-25T10:28:14+00:00·|·test-nitro-1125-x86·|·delete·verified·|·S3·transfer·object·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/762c40f02a6e4d949d187e0e2b51f28e/source-current.tar.gz·|
+    145     │ - |·2026-11-25T10:28:49+00:00·|·test-nitro-1125-x86·|·execute·|·SSM·Run·Command·|·5de584db-77aa-4f0c-8cab-c074f6ca4ca3;·instance=i-0bb6cdbaf9ea5ce1c;·script_sha256=847af80a8336490effc78263dc3177aca66112d541fc70887ee2fdad18d7a8fb·|
+    146     │ - |·2026-11-25T10:29:12+00:00·|·test-nitro-1125-x86·|·create·|·S3·artifact·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/63b1783916db4936bbec028e4966728a/kernels-ci.tar.gz;·bytes=14088272·|
+    147     │ - |·2026-11-25T10:29:12+00:00·|·test-nitro-1125-x86·|·execute·|·SSM·Run·Command·|·4fe1d27b-b5a3-4913-ad73-5921f69522ac;·instance=i-0bb6cdbaf9ea5ce1c;·script_sha256=5ac5299e9b6b24e8600d26697508cde1961ad167b6ab91c1cce6441b647ba827·|
+    148     │ - |·2026-11-25T10:29:14+00:00·|·test-nitro-1125-x86·|·execute·|·SSM·Run·Command·|·b9196298-bf14-47e5-a658-4a3fad81d4b9;·instance=i-0bb6cdbaf9ea5ce1c;·script_sha256=bac06e86dc63781bc97f340049c702eddb1cb3015e5f9996f738ceeaa28af3e7·|
+    149     │ - |·2026-11-25T10:29:15+00:00·|·test-nitro-1125-x86·|·delete·verified·|·S3·transfer·object·|·s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/63b1783916db4936bbec028e4966728a/kernels-ci.tar.gz·|
+    150     │ - |·2026-11-25T10:30:19+00:00·|·nitro-hardware·|·begin·|·Terraform·saved·plan·|·account=304817156294;·profile=lodestar-stage;·plan=create.tfplan·|
+    151     │ - |·2026-11-25T10:30:23+00:00·|·nitro-hardware·|·create·|·aws_iam_role.parent·|·test-nitro-1125-g3-parent·|
+    152     │ - |·2026-11-25T10:30:24+00:00·|·nitro-hardware·|·create·|·aws_iam_role_policy.ssm·|·test-nitro-1125-g3-parent:ssm-transport·|
+    153     │ - |·2026-11-25T10:30:26+00:00·|·nitro-hardware·|·create·|·module.network.aws_vpc.test·|·vpc-0ea471e378593dc77·|
+    154     │ - |·2026-11-25T10:30:27+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket.transfer·|·test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099·|
+    155     │ - |·2026-11-25T10:30:27+00:00·|·nitro-hardware·|·create·|·module.network.aws_route_table.test·|·rtb-07aab96c8fc5b3fc3·|
+    156     │ - |·2026-11-25T10:30:27+00:00·|·nitro-hardware·|·create·|·module.network.aws_subnet.test["us-east-2a"]·|·subnet-0c290c98492c222ac·|
+    157     │ - |·2026-11-25T10:30:27+00:00·|·nitro-hardware·|·create·|·module.network.aws_internet_gateway.test·|·igw-0661bb56bf05043be·|
+    158     │ - |·2026-11-25T10:30:28+00:00·|·nitro-hardware·|·create·|·module.network.aws_route_table_association.test["us-east-2a"]·|·rtbassoc-0d394fa6f3757f859·|
+    159     │ - |·2026-11-25T10:30:28+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket_ownership_controls.transfer·|·test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099·|
+    160     │ - |·2026-11-25T10:30:28+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket_server_side_encryption_configuration.transfer·|·test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099·|
+    161     │ - |·2026-11-25T10:30:28+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket_public_access_block.transfer·|·test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099·|
+    162     │ - |·2026-11-25T10:30:28+00:00·|·nitro-hardware·|·create·|·module.network.aws_route.internet·|·r-rtb-07aab96c8fc5b3fc31080289494·|
+    163     │ - |·2026-11-25T10:30:29+00:00·|·nitro-hardware·|·create·|·aws_security_group.parent·|·sg-053d0225aff77eddf·|
+    164     │ - |·2026-11-25T10:30:29+00:00·|·nitro-hardware·|·create·|·module.network.aws_s3_bucket_policy.transfer·|·test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099·|
+  861 more lines truncated
+  
+
+infrastructure/aws/ansible/README.md format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+     10  10 │   entry point and reuses these roles; the `bootstrap.yml` here continues to enforce three hosts/AZs.
+     11  11 │   
+     12     │ - |·Step·|·Identity·|·Authority·|
+     13     │ - |·---·|·---·|·---·|
+     14     │ - |·Terraform·host·provisioning·|·Infrastructure·administrator·|·EC2,·storage,·IAM·and·network·resources·|
+     15     │ - |·Terraform·administrator-secret·management/publication·|·Account·root·|·Existing·root-only·secret·and·policy·boundary·|
+     16     │ - |·`bootstrap.yml`·|·Explicit·infrastructure·admin·role·or·the·same·account's·root·|·Privileged·SSM·sessions·for·initial·configuration·|
+     17     │ - |·`maintenance-status.yml`·|·Dedicated·maintenance·role·|·Only·the·fixed·SSM·status·document·on·listed·instances·|
+     18     │ - |·Software·updates·|·A·separately·authorized·operational·role·|·Must·have·a·reviewed·operation·and·rollout·checks·before·access·is·granted·|
+         12 │ + |·Step··················································|·Identity······················································|·Authority··································································|
+         13 │ + |·-----------------------------------------------------·|·-------------------------------------------------------------·|·--------------------------------------------------------------------------·|
+         14 │ + |·Terraform·host·provisioning···························|·Infrastructure·administrator··································|·EC2,·storage,·IAM·and·network·resources····································|
+         15 │ + |·Terraform·administrator-secret·management/publication·|·Account·root··················································|·Existing·root-only·secret·and·policy·boundary······························|
+         16 │ + |·`bootstrap.yml`·······································|·Explicit·infrastructure·admin·role·or·the·same·account's·root·|·Privileged·SSM·sessions·for·initial·configuration··························|
+         17 │ + |·`maintenance-status.yml`······························|·Dedicated·maintenance·role····································|·Only·the·fixed·SSM·status·document·on·listed·instances·····················|
+         18 │ + |·Software·updates······································|·A·separately·authorized·operational·role······················|·Must·have·a·reviewed·operation·and·rollout·checks·before·access·is·granted·|
+     19  19 │   
+     20  20 │   Bootstrap uses a caller identity preflight, but IAM is the security boundary. The maintenance role
+  
+
+infrastructure/aws/ansible/maintenance-status.yml format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+    27 27 │             - "{{ maintenance_document_name }}"
+    28 28 │             - --document-version
+    29    │ - ··········-·'1'
+       29 │ + ··········-·"1"
+    30 30 │             - --document-hash
+    31 31 │             - "{{ maintenance_document_sha256 }}"
+  
+
+infrastructure/aws/ansible/roles/file-signer/tasks/main.yml format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+     11  11 │       owner: root
+     12  12 │       group: root
+     13     │ - ····mode:·'0700'
+         13 │ + ····mode:·"0700"
+     14  14 │   
+     15  15 │   - name: Compare existing runtime files before any replacement
+    ······· │ 
+     39  39 │       owner: root
+     40  40 │       group: root
+     41     │ - ····mode:·'0644'
+         41 │ + ····mode:·"0644"
+     42  42 │     check_mode: true
+     43  43 │     register: proposed_service
+    ······· │ 
+     52  52 │       path: /var/lib/signer-postgres/signer
+     53  53 │       state: directory
+     54     │ - ····owner:·'1000'
+     55     │ - ····group:·'1000'
+     56     │ - ····mode:·'0700'
+         54 │ + ····owner:·"1000"
+         55 │ + ····group:·"1000"
+         56 │ + ····mode:·"0700"
+     57  57 │   
+     58  58 │   - name: Install the approved encrypted bundle
+    ······· │ 
+     60  60 │       src: "{{ runtime_directory }}/bundle.json"
+     61  61 │       dest: /etc/remote-signer-file/bundle.json
+     62     │ - ····owner:·'1000'
+     63     │ - ····group:·'1000'
+     64     │ - ····mode:·'0400'
+         62 │ + ····owner:·"1000"
+         63 │ + ····group:·"1000"
+         64 │ + ····mode:·"0400"
+     65  65 │     no_log: true
+     66  66 │   
+    ······· │ 
+     71  71 │       owner: root
+     72  72 │       group: root
+     73     │ - ····mode:·'0600'
+         73 │ + ····mode:·"0600"
+     74  74 │     no_log: true
+     75  75 │   
+    ······· │ 
+    100 100 │       - name: Authenticate Docker without putting the token in arguments
+    101 101 │         ansible.builtin.command:
+    102     │ - ········argv:·[docker,·--config,·"{{·docker_credentials.path·}}",·login,·--username,·AWS,·--password-stdin,
+    103     │ - ··········"{{·signer_image_repository.split('/')[0]·}}"]
+        102 │ + ········argv:
+        103 │ + ··········[
+        104 │ + ············docker,
+        105 │ + ············--config,
+        106 │ + ············"{{·docker_credentials.path·}}",
+        107 │ + ············login,
+        108 │ + ············--username,
+        109 │ + ············AWS,
+        110 │ + ············--password-stdin,
+        111 │ + ············"{{·signer_image_repository.split('/')[0]·}}",
+        112 │ + ··········]
+    104 113 │           stdin: "{{ registry_token.stdout }}"
+    105 114 │         no_log: true
+    ······· │ 
+    124 133 │       owner: root
+    125 134 │       group: root
+    126     │ - ····mode:·'0444'
+        135 │ + ····mode:·"0444"
+    127 136 │   
+    128 137 │   - name: Validate persistent file storage, TLS and signing authentication before launch
+    ······· │ 
+    153 162 │       owner: root
+    154 163 │       group: root
+    155     │ - ····mode:·'0644'
+        164 │ + ····mode:·"0644"
+    156 165 │     register: service_definition
+    157 166 │   
+  
+
+infrastructure/aws/ansible/roles/host/tasks/main.yml format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+    20 20 │           owner: root
+    21 21 │           group: root
+    22    │ - ········mode:·'0755'
+       22 │ + ········mode:·"0755"
+    23 23 │       - name: Identify the exact EBS volume and prepare a blank disk only
+    24 24 │         ansible.builtin.command:
+    ····· │ 
+    33 33 │           owner: root
+    34 34 │           group: root
+    35    │ - ········mode:·'0755'
+       35 │ + ········mode:·"0755"
+    36 36 │       - name: Mount by UUID and persist the mount through reboot
+    37 37 │         ansible.posix.mount:
+  
+
+infrastructure/aws/ansible/roles/postgres/tasks/main.yml format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+     14  14 │       owner: root
+     15  15 │       group: root
+     16     │ - ····mode:·'0755'
+         16 │ + ····mode:·"0755"
+     17  17 │     loop: [/etc/signer-postgres, /etc/signer-postgres/tls, /usr/local/libexec]
+     18  18 │   
+    ······· │ 
+     23  23 │       owner: root
+     24  24 │       group: root
+     25     │ - ····mode:·'0755'
+         25 │ + ····mode:·"0755"
+     26  26 │     loop:
+     27     │ - ····-·{·src:·install-dependencies.sh,·dest:·install-signer-postgres-dependencies·}
+     28     │ - ····-·{·src:·start.sh,·dest:·start-signer-postgres·}
+     29     │ - ····-·{·src:·check-host.sh,·dest:·check-signer-postgres-host·}
+     30     │ - ····-·{·src:·create-database.sh,·dest:·create-signer-database·}
+         27 │ + ····-·{src:·install-dependencies.sh,·dest:·install-signer-postgres-dependencies}
+         28 │ + ····-·{src:·start.sh,·dest:·start-signer-postgres}
+         29 │ + ····-·{src:·check-host.sh,·dest:·check-signer-postgres-host}
+         30 │ + ····-·{src:·create-database.sh,·dest:·create-signer-database}
+     31  31 │   
+     32  32 │   - name: Install and verify database dependencies
+    ······· │ 
+     58  58 │       owner: root
+     59  59 │       group: root
+     60     │ - ····mode:·'0644'
+         60 │ + ····mode:·"0644"
+     61  61 │     loop: [etcd, patroni]
+     62  62 │   
+    ······· │ 
+     70  70 │       force: false
+     71  71 │     loop:
+     72     │ - ····-·{·path:·credentials.env,·owner:·root,·mode:·'0600'·}
+     73     │ - ····-·{·path:·admin-password.scram,·owner:·postgres,·mode:·'0400'·}
+     74     │ - ····-·{·path:·tls/ca.crt,·owner:·root,·mode:·'0644'·}
+     75     │ - ····-·{·path:·tls/node.crt,·owner:·root,·mode:·'0644'·}
+     76     │ - ····-·{·path:·tls/node.key,·owner:·postgres,·mode:·'0600'·}
+         72 │ + ····-·{path:·credentials.env,·owner:·root,·mode:·"0600"}
+         73 │ + ····-·{path:·admin-password.scram,·owner:·postgres,·mode:·"0400"}
+         74 │ + ····-·{path:·tls/ca.crt,·owner:·root,·mode:·"0644"}
+         75 │ + ····-·{path:·tls/node.crt,·owner:·root,·mode:·"0644"}
+         76 │ + ····-·{path:·tls/node.key,·owner:·postgres,·mode:·"0600"}
+     77  77 │     no_log: true
+     78  78 │     diff: false
+    ······· │ 
+     84  84 │       owner: root
+     85  85 │       group: root
+     86     │ - ····mode:·'0644'
+         86 │ + ····mode:·"0644"
+     87  87 │     loop: [signer-etcd.service, signer-postgres.service]
+     88  88 │   
+    ······· │ 
+     93  93 │       owner: root
+     94  94 │       group: root
+     95     │ - ····mode:·'0644'
+         95 │ + ····mode:·"0644"
+     96  96 │     loop:
+     97     │ - ····-·{·path:·/etc/modules-load.d/signer-postgres.conf,·content:·"softdog\n"·}
+     98     │ - ····-·{·path:·/etc/modprobe.d/signer-postgres.conf,·content:·"options·softdog·soft_noboot=0·soft_panic=0·nowayout=0\n"·}
+     99     │ - ····-·{·path:·/etc/udev/rules.d/99-signer-watchdog.rules,·content:·'KERNEL=="watchdog*",·OWNER="postgres",·GROUP="postgres",·MODE="0600"'·}
+         97 │ + ····-·{path:·/etc/modules-load.d/signer-postgres.conf,·content:·"softdog\n"}
+         98 │ + ····-·{path:·/etc/modprobe.d/signer-postgres.conf,·content:·"options·softdog·soft_noboot=0·soft_panic=0·nowayout=0\n"}
+         99 │ + ····-·{
+        100 │ + ········path:·/etc/udev/rules.d/99-signer-watchdog.rules,
+        101 │ + ········content:·'KERNEL=="watchdog*",·OWNER="postgres",·GROUP="postgres",·MODE="0600"',
+        102 │ + ······}
+    100 103 │   
+    101 104 │   - name: Start the cluster without restarting healthy services
+  
+
+infrastructure/aws/ansible/roles/signer/tasks/main.yml format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+    30 30 │       owner: root
+    31 31 │       group: root
+    32    │ - ····mode:·'0644'
+       32 │ + ····mode:·"0644"
+    33 33 │   
+    34 34 │   - name: Enable the allocator without restarting an active service
+  
+
+infrastructure/aws/ansible/test-signer-bootstrap.yml format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+    59 59 │           owner: root
+    60 60 │           group: root
+    61    │ - ········mode:·'0644'
+       61 │ + ········mode:·"0644"
+    62 62 │           force: false
+    63 63 │       - name: Verify the host belongs to this deployment
+  
+
+infrastructure/aws/deployments/README.md format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+     5  5 │   resources; Ansible is always invoked manually.
+     6  6 │   
+     7    │ - |·Directory·|·Responsibility·|
+     8    │ - |·---·|·---·|
+     9    │ - |·`admin/`·|·Provision·infrastructure,·perform·initial·host/application·setup,·and·tear·down·the·deployment·|
+    10    │ - |·`secrets-uploader/`·|·Publish·encrypted·application·secrets·and·approve·exact·enclave·measurements·|
+    11    │ - |·`devops/`·|·Perform·subsequent·approved·software·upgrades·and·scoped·health·checks·|
+        7 │ + |·Directory···········|·Responsibility·················································································|
+        8 │ + |·-------------------·|·----------------------------------------------------------------------------------------------·|
+        9 │ + |·`admin/`············|·Provision·infrastructure,·perform·initial·host/application·setup,·and·tear·down·the·deployment·|
+       10 │ + |·`secrets-uploader/`·|·Publish·encrypted·application·secrets·and·approve·exact·enclave·measurements···················|
+       11 │ + |·`devops/`···········|·Perform·subsequent·approved·software·upgrades·and·scoped·health·checks·························|
+    12 12 │   
+    13 13 │   Each installed deployment has its own infrastructure Terraform state. A role directory is an operator
+    ····· │ 
+    15 15 │   remain a separate responsibility from application secret publication.
+    16 16 │   
+    17    │ - |·Deployment·|·Hosts·|·Backend·/·application·status·|
+    18    │ - |·---·|·---·|·---·|
+    19    │ - |·[single-colocated-postgres-signer](./single-colocated-postgres-signer/README.md)·|·1·|·PostgreSQL·and·Nitro·prerequisites;·application·separate·|
+    20    │ - |·[single-file-signer](./single-file-signer/README.md)·|·1·|·File·store·outside·a·TEE;·manual·image/bundle·launch·|
+    21    │ - |·[single-dynamodb-signer](./single-dynamodb-signer/README.md)·|·1·|·DynamoDB·+·Nitro·prerequisites;·application·integration·separate·|
+    22    │ - |·[ha-dynamodb-signer](./ha-dynamodb-signer/README.md)·|·3·AZs·|·DynamoDB·+·Nitro·+·NLB·TCP·passthrough;·application·integration·separate·|
+       17 │ + |·Deployment·······································································|·Hosts·|·Backend·/·application·status·············································|
+       18 │ + |·--------------------------------------------------------------------------------·|·-----·|·------------------------------------------------------------------------·|
+       19 │ + |·[single-colocated-postgres-signer](./single-colocated-postgres-signer/README.md)·|·1·····|·PostgreSQL·and·Nitro·prerequisites;·application·separate·················|
+       20 │ + |·[single-file-signer](./single-file-signer/README.md)·····························|·1·····|·File·store·outside·a·TEE;·manual·image/bundle·launch·····················|
+       21 │ + |·[single-dynamodb-signer](./single-dynamodb-signer/README.md)·····················|·1·····|·DynamoDB·+·Nitro·prerequisites;·application·integration·separate·········|
+       22 │ + |·[ha-dynamodb-signer](./ha-dynamodb-signer/README.md)·····························|·3·AZs·|·DynamoDB·+·Nitro·+·NLB·TCP·passthrough;·application·integration·separate·|
+    23 23 │   
+    24 24 │   These are disposable AWS test installations. See the [application branch handoff](./DYNAMODB-HANDOFF.md).
+  
+
+infrastructure/aws/deployments/single-colocated-postgres-signer/README.md format ━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+     6  6 │   work is described in the [separate-branch prompt](./APPLICATION-HANDOFF.md).
+     7  7 │   
+     8    │ - |·Entry·point·|·Current·scope·|
+     9    │ - |·---·|·---·|
+    10    │ - |·[admin](./admin/README.md)·|·Create·resources,·prepare·database·runtime·material,·manually·bootstrap,·check·readiness,·and·clean·up·|
+    11    │ - |·[secrets-uploader](./secrets-uploader/README.md)·|·Application·publication/approval·contract·for·the·integration·branch·|
+    12    │ - |·[devops](./devops/README.md)·|·Subsequent·approved·software·upgrade·contract;·no·initial·deployment·|
+        8 │ + |·Entry·point······································|·Current·scope··························································································|
+        9 │ + |·------------------------------------------------·|·------------------------------------------------------------------------------------------------------·|
+       10 │ + |·[admin](./admin/README.md)·······················|·Create·resources,·prepare·database·runtime·material,·manually·bootstrap,·check·readiness,·and·clean·up·|
+       11 │ + |·[secrets-uploader](./secrets-uploader/README.md)·|·Application·publication/approval·contract·for·the·integration·branch···································|
+       12 │ + |·[devops](./devops/README.md)·····················|·Subsequent·approved·software·upgrade·contract;·no·initial·deployment···································|
+    13 13 │   
+    14 14 │   The deployment creates its own VPC, subnet, internet gateway, route, security group, public Elastic
+  
+
+infrastructure/aws/deployments/single-colocated-postgres-signer/admin/bootstrap.yml format ━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+    36 36 │           owner: root
+    37 37 │           group: root
+    38    │ - ········mode:·'0644'
+       38 │ + ········mode:·"0644"
+    39 39 │       - name: Check the local test database accepts durable writes
+    40 40 │         become_user: postgres
+  
+
+packages/remote-signer/test/sim/README.md format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+     47  47 │   | `fileSigner`        | CA/SAN verification; no plaintext API; health; missing/wrong tokens; key listing; malformed messages; unknown key; forged signing root; signing/admin separation; block/attestation/RANDAO BLS verification; retries; double-sign, double-vote and surround-vote refusal |
+     48  48 │   | `fileSignerHost`    | AWS administrator identity; deployment marker; expected EBS volume; XFS mount; container UID/read-only root/capabilities; disabled metrics; systemd service; idempotent bootstrap/deploy; graceful stop/remount; EC2 reboot and recovery                                 |
+     49     │ - |·`fileSignerCrash`···|·SIGKILL·of·the·signer·container;·systemd·automatic·replacement;·healthy·service·and·retained·block/attestation·history·before·retries·|
+         49 │ + |·`fileSignerCrash`···|·SIGKILL·of·the·signer·container;·systemd·automatic·replacement;·healthy·service·and·retained·block/attestation·history·before·retries····································································································································|
+     50  50 │   | `fileSignerRestart` | Conflicting blocks and attestations rejected **before** retries; original signatures unchanged                                                                                                                                                                           |
+     51  51 │   
+  
+
+packages/remote-signer/test/sim/results/2026-11-24-single-file-signer/README.md format ━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+     7  7 │   fresh, unregistered Hoodi validator key. No signatures were broadcast.
+     8  8 │   
+     9    │ - |·Input·|·Revision·or·configuration·|
+    10    │ - |·---·|·---·|
+    11    │ - |·Main·used·for·rebase·|·`7497d51b351e5f42762ca625468446dc6037af20`·|
+    12    │ - |·Application·image·source·|·`70589d27ad9e396a071f50728af32c9f1cf6c0bb`·|
+    13    │ - |·Image·digest·|·`sha256:8ad1d74437f14c6c8a560ef2ffea68b908470c8a2f705381db4f162acbe3f96c`·|
+    14    │ - |·API·simulation·source·|·`9cbe03d`·(application·source·unchanged·since·image·build)·|
+    15    │ - |·Passing·host·lifecycle·source·|·`dd6e803`·|
+    16    │ - |·Crash,·final·persistence·and·performance·source·|·`89bab6d`·|
+    17    │ - |·Terraform·/·AWS·provider·|·`1.13.5`·/·`6.73.0`·|
+    18    │ - |·Controller·|·macOS·Arm64,·Node·`24.22.1`,·Python·`3.11.4`,·Ansible·Core·`2.19.7`·|
+    19    │ - |·Host·|·2·vCPUs,·1·GiB·instance·RAM,·encrypted·8·GiB·root·and·1·GiB·data·disks·|
+        9 │ + |·Input···········································|·Revision·or·configuration·················································|
+       10 │ + |·-----------------------------------------------·|·-------------------------------------------------------------------------·|
+       11 │ + |·Main·used·for·rebase····························|·`7497d51b351e5f42762ca625468446dc6037af20`································|
+       12 │ + |·Application·image·source························|·`70589d27ad9e396a071f50728af32c9f1cf6c0bb`································|
+       13 │ + |·Image·digest····································|·`sha256:8ad1d74437f14c6c8a560ef2ffea68b908470c8a2f705381db4f162acbe3f96c`·|
+       14 │ + |·API·simulation·source···························|·`9cbe03d`·(application·source·unchanged·since·image·build)················|
+       15 │ + |·Passing·host·lifecycle·source···················|·`dd6e803`·································································|
+       16 │ + |·Crash,·final·persistence·and·performance·source·|·`89bab6d`·································································|
+       17 │ + |·Terraform·/·AWS·provider························|·`1.13.5`·/·`6.73.0`·······················································|
+       18 │ + |·Controller······································|·macOS·Arm64,·Node·`24.22.1`,·Python·`3.11.4`,·Ansible·Core·`2.19.7`·······|
+       19 │ + |·Host············································|·2·vCPUs,·1·GiB·instance·RAM,·encrypted·8·GiB·root·and·1·GiB·data·disks····|
+    20 20 │   
+    21 21 │   The captured API output is in [api.txt](./api.txt). It covers TLS trust and hostname checks,
+    ····· │ 
+    33 33 │   ## Live outcomes
+    34 34 │   
+    35    │ - |·Check·|·Result·|·Evidence·|
+    36    │ - |·---·|·---·|·---·|
+    37    │ - |·HTTPS·API·behavior·|·9·passed·|·[API·output](./api.txt)·|
+    38    │ - |·Container/disk·configuration,·idempotent·bootstrap/deploy,·graceful·stop/remount,·EC2·reboot·|·All·4·stages·passed;·14m·23s·overall·|·[Host·TAP](./host.tap)·|
+    39    │ - |·SIGKILL·and·automatic·systemd·replacement·|·Passed;·19.2s·test·including·observations·|·[Crash·TAP](./crash.tap)·|
+    40    │ - |·Final·retained-history·check·|·Passed·|·[Persistence·TAP](./restart.tap)·|
+    41    │ - |·Protected·retry·performance·baseline·|·249·successes,·0·failures·|·[Performance·JSON](./performance.json),·[TAP](./performance.tap)·|
+       35 │ + |·Check························································································|·Result····································|·Evidence·························································|
+       36 │ + |·--------------------------------------------------------------------------------------------·|·-----------------------------------------·|·----------------------------------------------------------------·|
+       37 │ + |·HTTPS·API·behavior···········································································|·9·passed··································|·[API·output](./api.txt)··········································|
+       38 │ + |·Container/disk·configuration,·idempotent·bootstrap/deploy,·graceful·stop/remount,·EC2·reboot·|·All·4·stages·passed;·14m·23s·overall······|·[Host·TAP](./host.tap)···········································|
+       39 │ + |·SIGKILL·and·automatic·systemd·replacement····················································|·Passed;·19.2s·test·including·observations·|·[Crash·TAP](./crash.tap)·········································|
+       40 │ + |·Final·retained-history·check·································································|·Passed····································|·[Persistence·TAP](./restart.tap)·································|
+       41 │ + |·Protected·retry·performance·baseline·························································|·249·successes,·0·failures·················|·[Performance·JSON](./performance.json),·[TAP](./performance.tap)·|
+    42 42 │   
+    43 43 │   Every recovery check rejected conflicting blocks, double votes and surround votes before retrying
+  
+
+Checked 319 files in 298ms. No fixes applied.
+Found 14 errors.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while running checks.
+  
+
+ ELIFECYCLE  Command failed with exit code 1.

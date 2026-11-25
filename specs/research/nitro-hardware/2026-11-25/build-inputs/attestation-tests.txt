@@ -1,0 +1,7 @@
+Command: /tmp/remote-signer-ansible-venv/bin/python enclave/hardware/test_attestation.py
+Captured during qualification, exit 0:
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.033s
+
+OK

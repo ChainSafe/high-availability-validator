@@ -1,0 +1,37 @@
+{
+  "final-lint": {
+    "command": [
+      "pnpm",
+      "lint",
+      "--max-diagnostics=50"
+    ],
+    "exitCode": 1
+  },
+  "final-probe-tests": {
+    "command": [
+      "pnpm",
+      "vitest",
+      "run",
+      "--project",
+      "unit",
+      "packages/remote-signer/test/unit/probe",
+      "--reporter=dot"
+    ],
+    "exitCode": 0
+  },
+  "final-probe-lint": {
+    "command": [
+      "pnpm",
+      "exec",
+      "biome",
+      "check",
+      "packages/remote-signer/src/probe",
+      "packages/remote-signer/test/unit/probe",
+      "enclave/README.md",
+      "enclave/kernel/README.md",
+      "enclave/kernel/HARDWARE-VALIDATION.md",
+      "enclave/hardware/README.md"
+    ],
+    "exitCode": 0
+  }
+}

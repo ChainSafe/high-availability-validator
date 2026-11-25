@@ -1,0 +1,11 @@
+{
+  "checkedAt": "2026-11-25T11:20:41.721635+00:00",
+  "account": "304817156294",
+  "region": "us-east-2",
+  "activeQualificationInstances": [],
+  "activeSessions": {
+    "x86": [],
+    "g3": [],
+    "g4": []
+  }
+}

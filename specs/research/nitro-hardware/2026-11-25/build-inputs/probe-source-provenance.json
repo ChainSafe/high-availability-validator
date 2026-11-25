@@ -1,0 +1,55 @@
+{
+  "x86ExtractionCommands": [
+    {
+      "id": "5de584db-77aa-4f0c-8cab-c074f6ca4ca3",
+      "time": "2026-11-25 06:28:50.519000-04:00",
+      "status": "Failed",
+      "scriptSha256": "847af80a8336490effc78263dc3177aca66112d541fc70887ee2fdad18d7a8fb",
+      "scriptLines": [
+        "cd /opt/nitro-hw/repo",
+        "tar -xzf /opt/nitro-hw/source.tar.gz",
+        "printf '%s\\n' 671ab69 > /opt/nitro-hw/evidence/probe-source.txt"
+      ]
+    }
+  ],
+  "archives": {
+    "source-current.tar.gz": {
+      "bytes": 1076666,
+      "sha256": "1539303ef514960dd86e21527bfce3816f1df574a4a7a29f32770ea06b151082",
+      "gitCommit": "b1ed5e16008242c4dfdef4e46c4a0ed9aa7e4037"
+    },
+    "tooling-update.tar.gz": {
+      "bytes": 36695,
+      "sha256": "fe1910037fac94360a4dd233ea1b47355c93015399f2cd0672f685b9942294e3",
+      "gitCommit": "6a8603b8ca55bec742c714a999362060c2895a26"
+    }
+  },
+  "x86SourceCommands": [
+    {
+      "id": "841a5515-212c-4a4e-82c9-fca2a88ae8af",
+      "time": "2026-11-25 06:33:09.439000-04:00",
+      "status": "Success",
+      "scriptSha256": "3d5af00ac097491adb5f4af8c249eacd093ccf9d4519a41ff5e96c774cc189a8",
+      "script": "#!/bin/bash\nset -euo pipefail\ncd /opt/nitro-hw/repo\ntar -xzf /opt/nitro-hw/source-updated.tar.gz\ndocker run --rm --mount type=bind,src=/opt/nitro-hw/repo,dst=/work rust:1.94.1-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55 bash -c 'set -e; git clone https://github.com/aws/aws-nitro-enclaves-image-format.git /tmp/eif; cd /tmp/eif; git checkout --detach 5bf1c75115160429a9e1a7575336f77e5808c79a; CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback cargo generate-lockfile; cp Cargo.lock /work/enclave/hardware/eif-build.Cargo.lock' > /opt/nitro-hw/evidence/cargo-lock-generation.log 2>&1\nsha256sum enclave/hardware/eif-build.Cargo.lock\n"
+    },
+    {
+      "id": "5de584db-77aa-4f0c-8cab-c074f6ca4ca3",
+      "time": "2026-11-25 06:28:50.519000-04:00",
+      "status": "Failed",
+      "scriptSha256": "847af80a8336490effc78263dc3177aca66112d541fc70887ee2fdad18d7a8fb",
+      "script": "#!/bin/bash\nset -euo pipefail\nmkdir -p /opt/nitro-hw/repo\ncd /opt/nitro-hw/repo\ntar -xzf /opt/nitro-hw/source.tar.gz\nprintf '%s\\n' 671ab69 > /opt/nitro-hw/evidence/probe-source.txt\n# Release reservations while compiling; restart allocator before the first enclave.\nsystemctl stop nitro-enclaves-allocator\nexport NODE_IMAGE=node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9\nbash enclave/hardware/build-parent.sh > /opt/nitro-hw/evidence/build.log 2>&1\nsystemctl start nitro-enclaves-allocator\n"
+    }
+  ],
+  "x86ToolsOverride": {
+    "committedVersion": "6a8603b8ca55bec742c714a999362060c2895a26:enclave/hardware/Dockerfile.tools",
+    "exactBytesVerified": true,
+    "sha256": "ee6516ac189aadcee4855fd0209e78e1823d375837a2416c0fee91352be99bc5",
+    "commandEvidence": "../x86/build-command-script.txt"
+  },
+  "x86UpdatedSourceTransfer": {
+    "commandId": "06a59e23-b2cf-41f8-8bc1-74c589d50f23",
+    "status": "Success",
+    "sha256": "1539303ef514960dd86e21527bfce3816f1df574a4a7a29f32770ea06b151082",
+    "destination": "/opt/nitro-hw/source-updated.tar.gz"
+  }
+}
