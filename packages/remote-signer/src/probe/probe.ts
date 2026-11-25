@@ -10,6 +10,7 @@ import {DatagramSocket, TeePlatform} from "../platform/interface.js";
 import {withTimeout} from "../util/timeout.js";
 import {getVersion} from "../util/version.js";
 import {kernelLog, kernelState} from "./kernel.js";
+import {createKmsProbe} from "./kms.js";
 
 // A diagnostic server for testing a new enclave setup. It is not part of the signer.
 //
@@ -49,6 +50,7 @@ export interface ProbeOptions {
 /** The probe's HTTP server. It does not listen itself: the caller passes it connections (`serve`). */
 export function createProbeServer(opts: ProbeOptions): http.Server {
   let payloadRequests = 0;
+  const kms = createKmsProbe(opts.platform);
   return http.createServer((req, res) => {
     const payload = new URL(req.url ?? "/", "http://probe").pathname === "/bytes";
     if (payload && payloadRequests >= 4) {
@@ -60,7 +62,7 @@ export function createProbeServer(opts: ProbeOptions): http.Server {
       payloadRequests++;
       res.once("close", () => payloadRequests--);
     }
-    void handle(opts, req).then(
+    void handle(opts, req, kms).then(
       ({status, body, headers}) => {
         if (Buffer.isBuffer(body)) {
           res.writeHead(status, headers);
@@ -86,9 +88,13 @@ interface Reply {
   headers?: http.OutgoingHttpHeaders;
 }
 
-async function handle(opts: ProbeOptions, req: http.IncomingMessage): Promise<Reply> {
+async function handle(
+  opts: ProbeOptions,
+  req: http.IncomingMessage,
+  kms: ReturnType<typeof createKmsProbe>
+): Promise<Reply> {
   const url = new URL(req.url ?? "/", "http://probe");
-  if (req.method !== "GET" && !(req.method === "POST" && url.pathname === "/bytes")) {
+  if (req.method !== "GET" && !(req.method === "POST" && ["/bytes", "/kms/decrypt"].includes(url.pathname))) {
     return {status: 405, body: {ok: false, error: "GET, or POST /bytes"}};
   }
   const {platform} = opts;
@@ -100,6 +106,24 @@ async function handle(opts: ProbeOptions, req: http.IncomingMessage): Promise<Re
         return {status: 200, body: kernelState()};
       case "/kmsg":
         return {status: 200, body: kernelLog()};
+      case "/kms/recipient":
+        return {status: 200, body: await kms.recipient(hexParam(url.searchParams, "nonce"))};
+      case "/kms/decrypt": {
+        if (req.method !== "POST") return {status: 405, body: {error: "POST only"}};
+        const chunks: Buffer[] = [];
+        let bytes = 0;
+        const timer = setTimeout(() => req.destroy(new Error("CMS upload timed out")), 10_000);
+        try {
+          for await (const chunk of req) {
+            bytes += (chunk as Buffer).length;
+            if (bytes > 64 * 1024) throw new BadRequest("CMS upload exceeds 64 KiB");
+            chunks.push(chunk as Buffer);
+          }
+          return {status: 200, body: await kms.decrypt(Buffer.concat(chunks))};
+        } finally {
+          clearTimeout(timer);
+        }
+      }
       case "/bytes":
         return req.method === "POST" ? await upload(req) : download(url.searchParams);
       case "/attest":
