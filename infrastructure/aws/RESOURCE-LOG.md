@@ -431,3 +431,30 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-25T11:16:21+00:00 | test-nitro-1125-g4 | create | Nitro offset-zero-1 enclave | i-09cd34efb0a74fb57-enc1a2126900d95be2; flags=NONE; CID=16; 2 vCPU; 4096 MiB; evidence=specs/research/nitro-hardware/2026-11-25/g4/evidence/offset-zero-1/enclaves.json |
 | 2026-11-25T11:16:21+00:00 | test-nitro-1125-g4 | delete verified | Nitro offset-zero-1 enclave | i-09cd34efb0a74fb57-enc1a2126900d95be2; signal=stop; forwarder exit=0; describe-enclaves=[]; evidence=specs/research/nitro-hardware/2026-11-25/g4/evidence/offset-zero-1/shutdown.json |
 | 2026-11-25T11:16:21+00:00 | test-nitro-1125-g4 | retained service history | SSM Run Command audit records | Command IDs above; AWS retains command history up to 30 days (through 2026-12-25); existing account audit history left intact; no new logging infrastructure; https://docs.aws.amazon.com/systems-manager/latest/userguide/running-commands.html |
+| 2026-11-25T11:16:35+00:00 | nitro-hardware | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=destroy.tfplan |
+| 2026-11-25T11:16:39+00:00 | nitro-hardware | delete | module.release[0].aws_kms_key.bundle | 5d39bac3-7bb1-4d5d-9235-f2aa6ac722e6 |
+| 2026-11-25T11:16:39+00:00 | nitro-hardware | delete | module.network.aws_s3_bucket_policy.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T11:16:40+00:00 | nitro-hardware | delete | module.network.aws_s3_bucket_lifecycle_configuration.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T11:16:40+00:00 | nitro-hardware | delete | module.network.aws_s3_bucket_versioning.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T11:16:40+00:00 | nitro-hardware | delete | module.network.aws_s3_bucket_ownership_controls.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T11:16:40+00:00 | nitro-hardware | delete | module.network.aws_s3_bucket_public_access_block.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T11:16:40+00:00 | nitro-hardware | delete | module.network.aws_s3_bucket_server_side_encryption_configuration.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T11:16:41+00:00 | nitro-hardware | delete | aws_eip.parent | eipalloc-0a9e8334a678c3274 |
+| 2026-11-25T11:16:42+00:00 | nitro-hardware | delete | module.network.aws_s3_bucket.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T11:17:11+00:00 | nitro-hardware | delete | aws_instance.parent | i-0bb6cdbaf9ea5ce1c |
+| 2026-11-25T11:17:11+00:00 | nitro-hardware | delete with parent | aws_instance.parent: root EBS volume | vol-08c76508daaa50e83 |
+| 2026-11-25T11:17:11+00:00 | nitro-hardware | delete with parent | aws_instance.parent: primary network interface | eni-00b3425aa0e2ca3e9 |
+| 2026-11-25T11:17:12+00:00 | nitro-hardware | delete | module.network.aws_route_table_association.test["us-east-2a"] | rtbassoc-0b4c0135b98b95efe |
+| 2026-11-25T11:17:12+00:00 | nitro-hardware | delete | aws_iam_role_policy.ssm | test-nitro-1125-x86-parent:ssm-transport |
+| 2026-11-25T11:17:12+00:00 | nitro-hardware | delete | aws_iam_instance_profile.parent | test-nitro-1125-x86-parent |
+| 2026-11-25T11:17:13+00:00 | nitro-hardware | delete | module.network.aws_route.internet | r-rtb-0bf6f6a686db0f2641080289494 |
+| 2026-11-25T11:17:13+00:00 | nitro-hardware | delete | aws_security_group.parent | sg-0e7da02634692b928 |
+| 2026-11-25T11:17:13+00:00 | nitro-hardware | delete | module.network.aws_subnet.test["us-east-2a"] | subnet-0459e46653d5f791c |
+| 2026-11-25T11:17:13+00:00 | nitro-hardware | delete | aws_iam_role.parent | test-nitro-1125-x86-parent |
+| 2026-11-25T11:17:13+00:00 | nitro-hardware | delete | module.network.aws_internet_gateway.test | igw-068e45a85e235c23b |
+| 2026-11-25T11:17:14+00:00 | nitro-hardware | delete | module.network.aws_route_table.test | rtb-0bf6f6a686db0f264 |
+| 2026-11-25T11:17:14+00:00 | nitro-hardware | delete | module.network.aws_vpc.test | vpc-024c2dc90d9d97b36 |
+| 2026-11-25T11:17:14+00:00 | nitro-hardware | delete with parent | module.network.aws_vpc.test: default_network_acl_id | acl-052f8d05dc12f712e |
+| 2026-11-25T11:17:14+00:00 | nitro-hardware | delete with parent | module.network.aws_vpc.test: default_route_table_id | rtb-071fc2e2c8dcbd37b |
+| 2026-11-25T11:17:14+00:00 | nitro-hardware | delete with parent | module.network.aws_vpc.test: default_security_group_id | sg-02236267d6009a9a4 |
+| 2026-11-25T11:17:16+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=0 |
