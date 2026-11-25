@@ -147,3 +147,30 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-25T10:29:12+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | 4fe1d27b-b5a3-4913-ad73-5921f69522ac; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=5ac5299e9b6b24e8600d26697508cde1961ad167b6ab91c1cce6441b647ba827 |
 | 2026-11-25T10:29:14+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | b9196298-bf14-47e5-a658-4a3fad81d4b9; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=bac06e86dc63781bc97f340049c702eddb1cb3015e5f9996f738ceeaa28af3e7 |
 | 2026-11-25T10:29:15+00:00 | test-nitro-1125-x86 | delete verified | S3 transfer object | s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/63b1783916db4936bbec028e4966728a/kernels-ci.tar.gz |
+| 2026-11-25T10:30:19+00:00 | nitro-hardware | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=create.tfplan |
+| 2026-11-25T10:30:23+00:00 | nitro-hardware | create | aws_iam_role.parent | test-nitro-1125-g3-parent |
+| 2026-11-25T10:30:24+00:00 | nitro-hardware | create | aws_iam_role_policy.ssm | test-nitro-1125-g3-parent:ssm-transport |
+| 2026-11-25T10:30:26+00:00 | nitro-hardware | create | module.network.aws_vpc.test | vpc-0ea471e378593dc77 |
+| 2026-11-25T10:30:27+00:00 | nitro-hardware | create | module.network.aws_s3_bucket.transfer | test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099 |
+| 2026-11-25T10:30:27+00:00 | nitro-hardware | create | module.network.aws_route_table.test | rtb-07aab96c8fc5b3fc3 |
+| 2026-11-25T10:30:27+00:00 | nitro-hardware | create | module.network.aws_subnet.test["us-east-2a"] | subnet-0c290c98492c222ac |
+| 2026-11-25T10:30:27+00:00 | nitro-hardware | create | module.network.aws_internet_gateway.test | igw-0661bb56bf05043be |
+| 2026-11-25T10:30:28+00:00 | nitro-hardware | create | module.network.aws_route_table_association.test["us-east-2a"] | rtbassoc-0d394fa6f3757f859 |
+| 2026-11-25T10:30:28+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_ownership_controls.transfer | test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099 |
+| 2026-11-25T10:30:28+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_server_side_encryption_configuration.transfer | test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099 |
+| 2026-11-25T10:30:28+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_public_access_block.transfer | test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099 |
+| 2026-11-25T10:30:28+00:00 | nitro-hardware | create | module.network.aws_route.internet | r-rtb-07aab96c8fc5b3fc31080289494 |
+| 2026-11-25T10:30:29+00:00 | nitro-hardware | create | aws_security_group.parent | sg-053d0225aff77eddf |
+| 2026-11-25T10:30:29+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_policy.transfer | test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099 |
+| 2026-11-25T10:30:29+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_versioning.transfer | test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099 |
+| 2026-11-25T10:30:30+00:00 | nitro-hardware | create | aws_iam_instance_profile.parent | test-nitro-1125-g3-parent |
+| 2026-11-25T10:30:47+00:00 | nitro-hardware | create | aws_instance.parent | i-04ed8a43b87df529c |
+| 2026-11-25T10:30:51+00:00 | nitro-hardware | create | aws_eip.parent | eipalloc-0a645d54f01db1200 |
+| 2026-11-25T10:31:07+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | e6b7f757-6274-4c74-b9e5-8697b395d752; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=bac06e86dc63781bc97f340049c702eddb1cb3015e5f9996f738ceeaa28af3e7 |
+| 2026-11-25T10:31:24+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_lifecycle_configuration.transfer | test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099 |
+| 2026-11-25T10:31:26+00:00 | nitro-hardware | create with parent | aws_instance.parent: root EBS volume | vol-0556df2d7ab251edb |
+| 2026-11-25T10:31:26+00:00 | nitro-hardware | create with parent | aws_instance.parent: primary network interface | eni-022f864c4836bdf1f |
+| 2026-11-25T10:31:26+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_network_acl_id | acl-09bf95cfd9e49c16d |
+| 2026-11-25T10:31:26+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_route_table_id | rtb-08d4eebde499dd223 |
+| 2026-11-25T10:31:26+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_security_group_id | sg-0b14b8eac85d7a425 |
+| 2026-11-25T10:31:27+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=19 |
