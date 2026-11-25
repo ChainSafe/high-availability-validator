@@ -1,7 +1,9 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import type {AddressInfo} from "node:net";
 import tls from "node:tls";
 import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from "vitest";
+import {fetch} from "@lodestar/utils";
 import {AttestOptions, Evidence} from "../../../src/platform/interface.js";
 import {NonePlatform} from "../../../src/platform/none.js";
 import {createProbeServer} from "../../../src/probe/probe.js";
@@ -79,9 +81,49 @@ describe("probe", () => {
     expect(body.ok).toBe(false);
   });
 
-  it("answers only GET on its four paths", async () => {
+  it("rejects unknown paths and POST outside the upload endpoint", async () => {
     expect((await get("/api/v1/eth2/publicKeys")).status).toBe(404);
     expect((await request(`${base}/attest`, {method: "POST"})).status).toBe(405);
+  });
+
+  it.each([0, 16 * 1024, 64 * 1024, 1024 * 1024, 4 * 1024 * 1024])(
+    "transfers %i deterministic bytes and hashes the received upload",
+    async (n) => {
+      const seed = Buffer.from("a50b", "hex");
+      const expected = Buffer.alloc(n);
+      for (let offset = 0; offset < n; offset += 32) {
+        const index = Buffer.alloc(4);
+        index.writeUInt32BE(offset / 32);
+        crypto
+          .createHash("sha256")
+          .update(Buffer.concat([seed, index]))
+          .digest()
+          .copy(expected, offset);
+      }
+      const response = await fetch(`${base}/bytes?n=${n}&seed=a50b`);
+      expect(response.status).toBe(200);
+      const downloaded = Buffer.from(await response.arrayBuffer());
+      expect(downloaded.equals(expected)).toBe(true);
+      const sha256 = crypto.createHash("sha256").update(expected).digest("hex");
+      expect(response.headers.get("x-sha256")).toBe(sha256);
+      const upload = await fetch(`${base}/bytes`, {method: "POST", body: expected});
+      expect(await upload.json()).toEqual({ok: true, bytes: n, sha256});
+    }
+  );
+
+  it.each(["n=-1&seed=aa", "n=8388609&seed=aa", "n=1.5&seed=aa", "n=1&seed=x", "n=1&seed=", "seed=aa"])(
+    "bounds payload allocations for %s",
+    async (query) => expect((await get(`/bytes?${query}`)).status).toBe(400)
+  );
+
+  it("reports kernel state and preserves unavailable kernel logs", async () => {
+    const {body} = await get("/kernel");
+    expect(body).toHaveProperty("exists");
+    expect(body).toHaveProperty("meminfo");
+    expect(body).toHaveProperty("kernelText");
+    const log = await get("/kmsg");
+    expect(log.status).toBe(200);
+    expect(log.body.records).toBeInstanceOf(Array);
   });
 
   it("reports a TLS handshake that ends in the probe, and why verification failed", async () => {

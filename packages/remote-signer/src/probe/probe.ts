@@ -9,6 +9,7 @@ import {Logger} from "@lodestar/utils";
 import {DatagramSocket, TeePlatform} from "../platform/interface.js";
 import {withTimeout} from "../util/timeout.js";
 import {getVersion} from "../util/version.js";
+import {kernelLog, kernelState} from "./kernel.js";
 
 // A diagnostic server for testing a new enclave setup. It is not part of the signer.
 //
@@ -28,6 +29,7 @@ const NTP_REPLY_TIMEOUT_MS = 5_000;
 /** The attestation device accepts at most 1024 bytes for the nonce and for the public key (05a) */
 const MAX_HEX_LENGTH = 2048;
 const HEX = /^([0-9a-fA-F]{2})*$/;
+const MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
 
 /** NTP packet layout (RFC 5905 Figure 8): 48-byte header, origin timestamp at byte 24, transmit timestamp at byte 40 */
 const NTP_HEADER_BYTES = 48;
@@ -46,9 +48,26 @@ export interface ProbeOptions {
 
 /** The probe's HTTP server. It does not listen itself: the caller passes it connections (`serve`). */
 export function createProbeServer(opts: ProbeOptions): http.Server {
+  let payloadRequests = 0;
   return http.createServer((req, res) => {
+    const payload = new URL(req.url ?? "/", "http://probe").pathname === "/bytes";
+    if (payload && payloadRequests >= 4) {
+      res.writeHead(503, {connection: "close"});
+      res.end("Too many payload requests\n");
+      return;
+    }
+    if (payload) {
+      payloadRequests++;
+      res.once("close", () => payloadRequests--);
+    }
     void handle(opts, req).then(
-      ({status, body}) => {
+      ({status, body, headers}) => {
+        if (Buffer.isBuffer(body)) {
+          res.writeHead(status, headers);
+          // Deliberately one large application write: splitting hides nonlinear-SKB failures.
+          res.end(body);
+          return;
+        }
         res.writeHead(status, {"content-type": "application/json"});
         res.end(`${JSON.stringify(body, null, 2)}\n`);
       },
@@ -64,16 +83,25 @@ export function createProbeServer(opts: ProbeOptions): http.Server {
 interface Reply {
   status: number;
   body: unknown;
+  headers?: http.OutgoingHttpHeaders;
 }
 
 async function handle(opts: ProbeOptions, req: http.IncomingMessage): Promise<Reply> {
-  if (req.method !== "GET") return {status: 405, body: {ok: false, error: "GET only"}};
   const url = new URL(req.url ?? "/", "http://probe");
+  if (req.method !== "GET" && !(req.method === "POST" && url.pathname === "/bytes")) {
+    return {status: 405, body: {ok: false, error: "GET, or POST /bytes"}};
+  }
   const {platform} = opts;
   try {
     switch (url.pathname) {
       case "/":
         return {status: 200, body: info(platform)};
+      case "/kernel":
+        return {status: 200, body: kernelState()};
+      case "/kmsg":
+        return {status: 200, body: kernelLog()};
+      case "/bytes":
+        return req.method === "POST" ? await upload(req) : download(url.searchParams);
       case "/attest":
         return {status: 200, body: await attest(platform, url.searchParams)};
       case "/tcp":
@@ -81,7 +109,7 @@ async function handle(opts: ProbeOptions, req: http.IncomingMessage): Promise<Re
       case "/udp":
         return {status: 200, body: await probeNtp(platform, target(url.searchParams))};
       default:
-        return {status: 404, body: {ok: false, error: "Paths: /, /attest, /tcp, /udp"}};
+        return {status: 404, body: {ok: false, error: "Paths: /, /attest, /tcp, /udp, /kernel, /kmsg, /bytes"}};
     }
   } catch (e) {
     if (e instanceof BadRequest) return {status: 400, body: {ok: false, error: e.message}};
@@ -90,6 +118,48 @@ async function handle(opts: ProbeOptions, req: http.IncomingMessage): Promise<Re
 }
 
 class BadRequest extends Error {}
+
+/** SHA-256(seed || uint32be(block index)), concatenated and truncated to n bytes. */
+function download(params: URLSearchParams): Reply {
+  const count = params.get("n") ?? "";
+  const n = Number(count);
+  if (!/^\d+$/.test(count) || !Number.isSafeInteger(n) || n > MAX_PAYLOAD_BYTES) {
+    throw new BadRequest(`n must be 0 to ${MAX_PAYLOAD_BYTES}`);
+  }
+  const seed = hexParam(params, "seed");
+  if (!seed?.length || seed.length > 32) throw new BadRequest("seed must be 1 to 32 bytes of hex");
+  const body = Buffer.alloc(n);
+  const counter = Buffer.alloc(4);
+  for (let offset = 0; offset < n; offset += 32) {
+    counter.writeUInt32BE(offset / 32);
+    crypto.createHash("sha256").update(seed).update(counter).digest().copy(body, offset);
+  }
+  return {
+    status: 200,
+    body,
+    headers: {
+      "content-type": "application/octet-stream",
+      "content-length": n,
+      "x-sha256": crypto.createHash("sha256").update(body).digest("hex"),
+    },
+  };
+}
+
+async function upload(req: http.IncomingMessage): Promise<Reply> {
+  const hash = crypto.createHash("sha256");
+  let bytes = 0;
+  const timer = setTimeout(() => req.destroy(new Error("Upload exceeded 10 seconds")), 10_000);
+  try {
+    for await (const chunk of req) {
+      bytes += (chunk as Buffer).length;
+      if (bytes > MAX_PAYLOAD_BYTES) throw new BadRequest(`Upload exceeds ${MAX_PAYLOAD_BYTES} bytes`);
+      hash.update(chunk);
+    }
+    return {status: 200, body: {ok: true, bytes, sha256: hash.digest("hex")}};
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function target(params: URLSearchParams): {host: string; port: number} {
   const host = params.get("host");
