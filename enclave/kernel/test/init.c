@@ -108,6 +108,7 @@ int main(void) {
   if (console > 2) close(console);
   mount_fs("proc", "/proc");
   mount_fs("sysfs", "/sys");
+  mount_fs("securityfs", "/sys/kernel/security");
 
   struct utsname name;
   if (uname(&name) != 0) fail("uname");
@@ -122,13 +123,40 @@ int main(void) {
   puts("VSOCK ok");
   if (exists("/proc/modules")) fail("modules enabled");
   puts("MODULES disabled");
+  // Lockdown is what keeps root out of kernel memory. No /proc/kcore, no /dev/mem.
+  char lockdown[64] = {0};
+  int lockdown_fd = open("/sys/kernel/security/lockdown", O_RDONLY);
+  if (lockdown_fd < 0 || read(lockdown_fd, lockdown, sizeof(lockdown) - 1) <= 0) fail("lockdown state");
+  close(lockdown_fd);
+  if (strstr(lockdown, "[confidentiality]") == NULL) {
+    errno = EPERM;
+    fail("lockdown not in confidentiality mode");
+  }
+  if (exists("/proc/kcore") || exists("/dev/mem") || exists("/dev/port")) {
+    errno = EEXIST;
+    fail("kernel memory device present");
+  }
+  puts("LOCKDOWN confidentiality");
   // QEMU attaches a virtio-mmio device: found from the command line on x86_64, the device
-  // tree on aarch64. Nitro presents vsock and the NSM the same way.
+  // tree on aarch64. Shows virtio-mmio discovery works, also under lockdown.
   if (!exists("/sys/bus/virtio/devices/virtio0")) {
     errno = ENODEV;
     fail("virtio-mmio device not found");
   }
   puts("VIRTIO_MMIO ok");
+  // The list always ends in "none". QEMU has no NSM, so nothing else may be in it: any other
+  // name is a driver that could be selected instead of nsm-hwrng on Nitro.
+  char rngs[256] = {0};
+  int rng_fd = open("/sys/class/misc/hw_random/rng_available", O_RDONLY);
+  if (rng_fd < 0 || read(rng_fd, rngs, sizeof(rngs) - 1) < 0) fail("rng_available");
+  close(rng_fd);
+  rngs[strcspn(rngs, "\n")] = 0;
+  if (strcmp(rngs, "none") != 0 && strcmp(rngs, "nsm-hwrng none") != 0) {
+    puts(rngs);
+    errno = EEXIST;
+    fail("hardware RNG other than the NSM");
+  }
+  puts("HWRNG none but NSM");
   mount_like_aws_init();
 
 #ifdef TEST_NODE

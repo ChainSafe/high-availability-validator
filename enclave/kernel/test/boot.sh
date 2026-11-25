@@ -30,7 +30,8 @@ case "$arch" in
     image=bzImage
     console=""
     # TCG has no kvmclock. Keep legacy timers explicit for TSC calibration.
-    set -- qemu-system-x86_64 -M microvm,pit=on,pic=on,rtc=on -cpu max -serial stdio
+    set -- qemu-system-x86_64 -M microvm,pit=on,pic=on,rtc=on -cpu max -serial stdio \
+      -device virtio-serial-device
     ;;
   arm64)
     triple=aarch64-linux-gnu
@@ -50,11 +51,10 @@ esac
 (cd "$work" && find . -print0 | sort -z | cpio --null -o -H newc --quiet | gzip -n) >"$work/../initrd.gz"
 
 timeout 600 "$@" -m 1536 -smp 2 -display none -monitor none -no-reboot \
-  -object rng-random,filename=/dev/urandom,id=rng -device virtio-rng-device,rng=rng \
   -kernel "$out/$image" -initrd "$work/../initrd.gz" \
   -append "$(cat "$out/cmdline") $console" </dev/null | tee "$work/log"
 
-for expected in "NSM_DRIVER ok" "VSOCK ok" "MODULES disabled" "VIRTIO_MMIO ok" "AWS_INIT_MOUNTS ok" "BOOT_OK"; do
+for expected in "NSM_DRIVER ok" "VSOCK ok" "MODULES disabled" "LOCKDOWN confidentiality" "VIRTIO_MMIO ok" "HWRNG none but NSM" "AWS_INIT_MOUNTS ok" "BOOT_OK"; do
   if ! grep -q "^$expected" "$work/log"; then
     echo "Boot check failed: no line \"$expected\"" >&2
     exit 1
