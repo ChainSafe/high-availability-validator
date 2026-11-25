@@ -24,8 +24,8 @@ python3 - <<'PY'
 import json
 from pathlib import Path
 directory = Path('enclave/hardware/out')
-original = json.loads((directory / 'custom/measurements.json').read_text())['Measurements']
-changed = json.loads((directory / 'changed/measurements.json').read_text())['Measurements']
+original = json.loads((directory / 'custom/measurements.json').read_text())
+changed = json.loads((directory / 'changed/measurements.json').read_text())
 assert original['PCR0'] != changed['PCR0'] and original['PCR2'] != changed['PCR2']
 assert original['PCR1'] == changed['PCR1']
 PY
