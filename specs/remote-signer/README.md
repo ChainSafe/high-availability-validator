@@ -70,6 +70,7 @@ graph LR
 | [aws-implementation.md](./aws-implementation.md) | Ohio On-Demand instance comparison, colocated PostgreSQL, EBS versus local NVMe, and the hardware benchmark plan |
 | [05b-tee-gcp.md](./05b-tee-gcp.md) | GCP Confidential Space: launcher, attestation token, workload identity federation, Cloud KMS; the mutable release rule |
 | [05c-tee-azure.md](./05c-tee-azure.md) | Azure confidential containers: CCE policy, SNP report, Azure Attestation, Key Vault secure key release |
+| [05d-nitro-kernel.md](./05d-nitro-kernel.md) | Nitro enclave kernel: AWS's design as the baseline, invariants, every deviation with its risk, tests, decisions |
 | [06-cli-api.md](./06-cli-api.md) | CLI, Web3Signer API, TLS, metrics |
 | [07-load-balancing.md](./07-load-balancing.md) | Load balancer requirements, settings, failover behaviour |
 | [08-clock.md](./08-clock.md) | Time sources and their trust per platform, proposed clock design, open items |

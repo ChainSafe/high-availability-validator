@@ -363,6 +363,7 @@ Decided (D-d): build our own, new enough for Node 26. The AWS blob is not used.
 | Longterm kernels and projected end of life: 6.6 December 2027; 6.12 and 6.18 December 2028 | [A22] |
 
 Implemented kernel foundation (2026-11-24); EIF integration remains TODO 27.
+Design, invariants, deviations from AWS's kernel and tests: [05d](./05d-nitro-kernel.md).
 See [compatibility research](../research/nitro-node-compatibility.md) and
 [build/test evidence](../../enclave/kernel/README.md).
 

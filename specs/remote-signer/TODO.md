@@ -94,7 +94,7 @@ No spec yet.
 | 29 | Hardware end-to-end check per platform: predicted measurement equals the attested one | O11 |
 | 30 | Reproducibility of pinned binaries: Node, `@chainsafe/blst` prebuilds; addon built on Linux | O8, O9, O10 |
 | 31 | No image was built in the research (registry unreachable). `linuxkit` determinism unverified; avoided by not using `nitro-cli build-enclave`. | O1 |
-| 38 | Kernel build complete locally: signed/pinned 6.12.119, built-in NSM, ported vsock fix, hardening checks; both architectures reproduce and boot both Node majors in QEMU. Remaining: actual EIF integration and Nitro qualification. | [Build](../../enclave/kernel/README.md), [hardware gates](../../enclave/kernel/HARDWARE-VALIDATION.md), 05a O10 |
+| 38 | Kernel build complete locally: signed/pinned 6.12.119, built-in NSM, ported vsock fix, hardening checks; both architectures reproduce and boot both Node majors in QEMU. AWS's design and every deviation from it are in 05d (2026-11-25). Remaining: 05d decisions O1 to O11, actual EIF integration, Nitro qualification. | [05d](./05d-nitro-kernel.md), [Build](../../enclave/kernel/README.md), [hardware gates](../../enclave/kernel/HARDWARE-VALIDATION.md), 05a O10 |
 
 ## Spec edits from the research
 
