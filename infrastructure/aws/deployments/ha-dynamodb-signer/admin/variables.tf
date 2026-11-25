@@ -19,3 +19,15 @@ variable "bootstrap_admin_role_arn" {
     error_message = "Supply the exact infrastructure administrator role ARN."
   }
 }
+
+variable "deletion_protection_enabled" {
+  description = "Protect the store tables; disable in a separate apply only for deliberate teardown."
+  type        = bool
+  default     = true
+}
+
+variable "prune_history" {
+  description = "Grant history deletion to the bundle's store user."
+  type        = bool
+  default     = true
+}

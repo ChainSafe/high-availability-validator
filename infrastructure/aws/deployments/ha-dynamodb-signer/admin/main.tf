@@ -37,15 +37,12 @@ resource "aws_eip" "host" {
   instance = each.value.instance_id
 }
 module "database" {
-  source = "../../../resources/dynamodb"
-  name   = var.name
+  source                      = "../../../resources/dynamodb"
+  name                        = var.name
+  deletion_protection_enabled = var.deletion_protection_enabled
+  prune_history               = var.prune_history
 }
-resource "aws_iam_role_policy" "database" {
-  for_each = module.host
-  name     = "signer-dynamodb"
-  role     = each.value.instance_role_name
-  policy   = module.database.runtime_policy
-}
+
 # NTS key exchange uses TCP 4460; authenticated NTP packets use UDP 123.
 resource "aws_vpc_security_group_egress_rule" "nts_ke" {
   security_group_id = aws_security_group.signer.id

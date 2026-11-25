@@ -48,8 +48,8 @@ run "isolated_test_deployment" {
     error_message = "Bootstrap uses HTTPS and an explicit public egress address for each host."
   }
   assert {
-    condition     = output.application_config.tee == "nitro" && output.application_config.store.slashing_table != output.application_config.store.history_table && length(aws_iam_role_policy.database) == 3 && alltrue([for policy in aws_iam_role_policy.database : jsondecode(policy.policy).Statement[0].Action == ["dynamodb:GetItem", "dynamodb:PutItem"]])
-    error_message = "Every Nitro host must share the same regional store and have no slashing-delete permission."
+    condition     = output.application_config.tee == "nitro" && output.application_config.store.slashing_table != output.application_config.store.history_table && output.store_user_name == "${var.name}-store"
+    error_message = "The Nitro signers share regional tables accessed by a separate bundle-only store user."
   }
   assert {
     condition     = toset(keys(output.instance_ids)) == toset(["us-east-2a", "us-east-2b", "us-east-2c"]) && aws_lb.signer.enable_cross_zone_load_balancing && !aws_lb.signer.internal && length(aws_lb_target_group_attachment.signer) == 3

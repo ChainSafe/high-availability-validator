@@ -46,8 +46,8 @@ run "isolated_test_deployment" {
     error_message = "Bootstrap uses HTTPS and an explicit public egress address for each host."
   }
   assert {
-    condition     = output.application_config.tee == "nitro" && output.application_config.store.slashing_table != output.application_config.store.history_table && length(aws_iam_role_policy.database) == 1 && alltrue([for policy in aws_iam_role_policy.database : jsondecode(policy.policy).Statement[0].Action == ["dynamodb:GetItem", "dynamodb:PutItem"]])
-    error_message = "Every Nitro host must share the same regional store and have no slashing-delete permission."
+    condition     = output.application_config.tee == "nitro" && output.application_config.store.slashing_table != output.application_config.store.history_table && output.store_user_name == "${var.name}-store"
+    error_message = "The Nitro signers share regional tables accessed by a separate bundle-only store user."
   }
   assert {
     condition     = aws_vpc_security_group_ingress_rule.api.from_port == 9000 && aws_vpc_security_group_ingress_rule.api.to_port == 9000 && aws_vpc_security_group_ingress_rule.api.cidr_ipv4 == "0.0.0.0/0"

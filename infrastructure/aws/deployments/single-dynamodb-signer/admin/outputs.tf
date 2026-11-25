@@ -38,5 +38,7 @@ output "ansible_inventory" {
       }
     }
   }
-  depends_on = [aws_eip.host, aws_iam_role_policy.database, aws_vpc_security_group_ingress_rule.api]
+  depends_on = [aws_eip.host, module.database, aws_vpc_security_group_ingress_rule.api]
 }
+
+output "store_user_name" { value = module.database.store_user_name }

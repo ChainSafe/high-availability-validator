@@ -39,14 +39,12 @@ Copy this prompt to the application instance:
 
 The single recipe uses the same contract with one parent. Both use 2 enclave vCPUs and 4096 MiB
 on each four-vCPU AL2023 Arm64 host. All replicas share validator membership and store identity;
-history writers must not overwrite each other's segments. Infra IAM grants GetItem/PutItem on
-slashing; GetItem/PutItem/Query/DeleteItem on history. No create-table, scan, slashing-delete,
-replication or KMS key-release permissions. Declare any additional required actions explicitly.
-The current Terraform table permissions belong to the parent role. This differs from the current
-[bundle credential contract](../../../specs/remote-signer/04-secrets.md): database credentials are
-bundle-only, with static store-only IAM credentials accepted for now (Q8). Align the table principal
-and bundle provisioning before the Nitro deployment; do not silently reuse the parent role for
-database access. Static credentials need an explicit rotation procedure (new bundle and restart).
+history writers must not overwrite each other's segments. Terraform creates a separate store IAM
+user with DescribeTable/GetItem/PutItem on slashing
+and DescribeTable/GetItem/PutItem/Query on history, plus DeleteItem when pruning is enabled.
+Parent roles have no database permissions. Create access keys outside Terraform on a trusted
+operator machine and place them only inside the encrypted bundle. The deployment exports
+`store_user_name`; key rotation requires a new bundle and a restart of every replica.
 If temporary database credentials are introduced later, they need a separately designed refresh
 path and live expiry tests.
 
@@ -76,15 +74,14 @@ changes are not yet part of the rebased infrastructure branch's application buil
 - The bundle uses `region`, `slashingTable`, `historyTable` and explicit `credentials` inside
   `store`. Translate Terraform's non-secret `slashing_table`/`history_table` outputs when preparing
   the bundle; never put its credential values into Terraform output or state.
-- Startup calls `DescribeTable` for both tables. The existing infrastructure grants omit this
-  action. Align the store principal's policy with `remote-signer dynamodb policy-json` when the
-  application changes are integrated. This does not justify granting database access to the parent.
+- Startup calls `DescribeTable` for both tables. Terraform grants it to the dedicated store
+  user, together with the runtime operations. The parent receives no database policy.
 - The signer refuses an empty/unprepared slashing table. Use `remote-signer dynamodb meta-json`
   to prepare the network-binding item once, with its conditional write. Do not make signer startup
   or a routine Ansible rerun recreate missing metadata; that could hide lost signing history.
 - Both tables must be regional, distinct and use string `pk`/`sk` keys. The existing Terraform
-  schema matches this. Deletion protection is recommended by the application; these disposable
-  recipes still need an explicit, documented cleanup path.
+  schema matches this. Deletion protection is enabled by default. Stop signing and explicitly disable
+  protection in a separate apply before destroying test tables; delete access keys before destroying the user.
 
 The separate KMS branch and an approved Arm64 EIF/parent artifact still need integration and real
 Nitro validation. The passing file-signer run does not validate attested key release, DynamoDB

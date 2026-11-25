@@ -38,5 +38,7 @@ output "ansible_inventory" {
       }
     }
   }
-  depends_on = [aws_eip.host, aws_iam_role_policy.database, aws_lb_listener.signer, aws_lb_target_group_attachment.signer]
+  depends_on = [aws_eip.host, module.database, aws_lb_listener.signer, aws_lb_target_group_attachment.signer]
 }
+
+output "store_user_name" { value = module.database.store_user_name }

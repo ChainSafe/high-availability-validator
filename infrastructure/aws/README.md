@@ -42,7 +42,7 @@ aws/
 | [aurora-postgres](./resources/postgres/aurora-postgres/README.md) | Aurora PostgreSQL cluster and three instances with explicit AZ placement |
 | [ec2-postgres](./resources/postgres/ec2-postgres/README.md) | Three-AZ topology checks, database network access, and root-only administrator secret |
 | [ec2](./resources/ec2/README.md) | One private enclave-capable host and optional retained encrypted data disk |
-| [dynamodb](./resources/dynamodb/README.md) | Two disposable regional tables and narrowly scoped runtime IAM policy |
+| [dynamodb](./resources/dynamodb/README.md) | Two protected regional tables and a dedicated bundle-only store user |
 | [test-network](./resources/test-network/README.md) | One/three-AZ test networking and private SSM transfer bucket |
 | [host-maintenance](./resources/host-maintenance/README.md) | Dedicated maintenance role limited to a fixed service-status operation |
 

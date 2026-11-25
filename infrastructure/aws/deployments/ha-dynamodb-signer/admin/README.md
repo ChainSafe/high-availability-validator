@@ -26,8 +26,9 @@ ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json b
 
 Run bootstrap as the configured admin role or same-account root. It waits for SSM, checks the
 inventory and host operating system, and installs prerequisites. Reruns do not restart services
-or erase data. Terraform does not invoke Ansible. The private SSM transfer bucket permits root
-and that admin role, with one-day expiry and no versioning. Its contents may include sensitive
+or erase data. Terraform also creates a store-only IAM user; parent roles receive no table access.
+Create its access keys outside Terraform and include them only in the encrypted bundle. Terraform
+does not invoke Ansible. The private SSM transfer bucket permits root and that admin role, with one-day expiry and no versioning. Its contents may include sensitive
 transfers even for tasks marked `no_log`.
 
 Bootstrap installs Nitro CLI and reserves two vCPUs/4096 MiB for the enclave. The infrastructure
@@ -44,7 +45,9 @@ first; this infrastructure playbook refuses active enclaves rather than terminat
 
 ```sh
 ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json shutdown.yml
-terraform destroy
+terraform apply -var=deletion_protection_enabled=false
+# Delete the store user's access keys after stopping every signer.
+terraform destroy -var=deletion_protection_enabled=false
 ```
 
 Destroy removes this recipe's test disks/tables, instances, NLB if present, transfer bucket,
