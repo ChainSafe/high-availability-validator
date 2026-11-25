@@ -9,7 +9,7 @@ $ biome check --reporter=summary
 <worktree>/node_modules/.pnpm/@chainsafe+biomejs-config@1.0.0_@biomejs+biome@2.6.6/node_modules/@chainsafe/biomejs-config/src/index.jsonc:87:13 deserialize  DEPRECATED  ━━━━━━━━━━
 
   i The use of the recommended field has been deprecated, and will removed in the next major version of Biome. Use preset instead.
-  
+
     85 │     }
     86 │   },
   > 87 │   "linter": {
@@ -22,16 +22,16 @@ $ biome check --reporter=summary
        │   ^
     93 │   "root": false,
     94 │   "vcs": {
-  
+
   i Migrate the configuration with the proper command
-  
+
   $ biome migrate
-  
+
 
 reporter/format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
   i The following files need to be formatted:
-  
+
   - enclave/README.md
   - enclave/kernel/HARDWARE-VALIDATION.md
   - enclave/kernel/README.md
@@ -49,13 +49,13 @@ reporter/format ━━━━━━━━━━━━━━━━━━━━━�
   - infrastructure/aws/deployments/single-colocated-postgres-signer/admin/bootstrap.yml
   - packages/remote-signer/test/sim/README.md
   - packages/remote-signer/test/sim/results/2026-11-24-single-file-signer/README.md
-  
+
 
 Checked 316 files in 303ms. No fixes applied.
 Found 17 errors.
 check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
   × Some errors were emitted while running checks.
-  
+
 
  ELIFECYCLE  Command failed with exit code 1.

@@ -12,6 +12,11 @@ test material. Results live in `specs/research/nitro-kernel-hardware-results.md`
 - Stock control: the parent CLI's kernel and matching `nsm.ko`, recorded by hash.
 - Probe userspace: this branch's committed source and the CI manifest's Node image.
 
+`eif-build.Cargo.lock` records the dependencies resolved with Rust 1.94.1; the
+upstream commit does not ship a lockfile. The tools image builds with `--locked`.
+`bootstrap-parent.sh`, `build-parent.sh` and `assemble-parent.sh` provide the
+repeatable parent steps. Build reservations are restored after compilation.
+
 Run `pnpm lint`, `pnpm check-types`, and `pnpm test:unit` before building the probe.
 Record baseline failures separately from changed-file checks. On macOS use OpenSSL
 3, not the system LibreSSL, for the existing TLS fixtures. Native runtime checks
@@ -113,6 +118,28 @@ nonce and PCR0/1/2 independently. Compare the plaintext digest with the known te
 material. Repeat against a changed image and debug mode using the **same** KMS
 policy; both must be denied. Test keys are scheduled for deletion after seven
 days; record the exact retained-until date from AWS.
+
+`nitro-root.pem` is the public certificate from AWS's
+[Nitro root download](https://aws-nitro-enclaves.amazonaws.com/AWS_NitroEnclaves_Root-G1.zip).
+The verifier pins its SHA-256 certificate fingerprint to the value in AWS's
+[verification procedure](https://docs.aws.amazon.com/enclaves/latest/user/verify-root.html).
+Use `verify-attestation.py --attestation <json> --root enclave/hardware/nitro-root.pem
+--measurements <measurements.json> --nonce <hex>`. The default requires issuance
+within ten minutes. `--archived` explicitly verifies certificate validity at the
+signed issuance time and makes no freshness claim. Run `test_attestation.py` with
+the parent venv to check rejection cases against synthetic certificates.
+
+`kms-parent.py --help` lists the test ciphertext, expected digest, role and EIF
+measurement inputs. It verifies the document before requesting release, uses only
+the parent's instance role, and saves no credentials or plaintext. For negatives,
+pass the actual changed/debug measurements to the verifier while retaining the
+original KMS policy; `--expect-denied` accepts only `AccessDeniedException`.
+
+`launch.py start` runs the exported forwarder and saves its command, readiness,
+normal/debug flags and exit status across SSM sessions. `stop` sends SIGINT;
+`kill` sends SIGKILL and checks enclave state ten seconds later. The diagnostic
+`--debug` option uses a recorded CLI wrapper instead of changing the application.
+Inspect and terminate any remaining enclave after a failed boot or stop.
 
 ## Infrastructure and cleanup
 
