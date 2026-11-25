@@ -13,7 +13,12 @@ The enclave kernel is **AWS's enclave kernel, kept current**. It is not a kernel
 
 | Rule | Reason |
 | --- | --- |
-| Baseline: AWS's latest published enclave configuration and command line (bootstrap `f718dea6`, Linux 6.6.79) | It is what AWS's loader and hypervisor are tested against (R§6, R§9) |
+| Baseline: AWS's latest published enclave configuration and command line (bootstrap `f718dea6`, Linux 6.6.79), "A" | It is what AWS's loader and hypervisor are tested against (R§6, R§9) |
+| Direction: Amazon Linux's current microVM configurations, "B". They are the same file as its authors evolved it after 2020 (R§11.1) | The enclave's own configuration never took those changes. They show the intent of the people who wrote it |
+| From B, adopt: security settings turned on, and code turned off | Mitigations, and less to attack |
+| From B, do not adopt: anything it added for Firecracker (PCI, persistent memory, snapshots, new filesystems and network features) | A Nitro enclave has none of that hardware |
+| From B, never adopt: a change that removes what Nitro needs (`VIRTIO_MMIO_CMDLINE_DEVICES`, `X86_MPPARSE`) | Invariants |
+| Where A is stricter than B, keep A (`X86_KERNEL_IBT`, `INIT_STACK_ALL_ZERO`, Yama) | — |
 | Invariants: what the Nitro environment depends on. Never changed | A kernel that differs here may not boot, or may boot only under QEMU (R§6, R§16) |
 | Every other difference from the baseline is a **deviation**: listed, with its reason, AWS's own precedent if any, its risk on Nitro, and its test | AWS's design does not treat the guest kernel as a security boundary (R§3). A change must not assume AWS considered it |
 | A deviation with no AWS precedent and no hardware result is not in a release | R§16, lesson 1 |
@@ -85,12 +90,14 @@ separate commit, so a boot failure on Nitro can be bisected by reverting it.
 | D18 | Interfaces off: `IO_URING`, `AIO`, `USERFAULTFD`, `BINFMT_MISC`, `LEGACY_TIOCSTI`, `LDISC_AUTOLOAD`, `VT`, `STAGING`, `KSM`, `INET_DIAG`, `PROC_PAGE_MONITOR`; x86_64 `IA32_EMULATION`, `MODIFY_LDT_SYSCALL`, `X86_MSR`, vsyscall none; aarch64 `COMPAT` | On | On | Attack surface | No precedent. Breaks 32-bit programs and anything using these calls |
 | D19 | `STATIC_USERMODEHELPER` with an empty path; `PROC_MEM_NO_FORCE`; Yama, Landlock; SELinux off | Off; SELinux built | Landlock on (6.1+) | KSPP; no policy is ever loaded | No precedent |
 
+| D20 | Unused code B removed: ACPI battery, AC, button, fan, thermal; HID and keyboard input; `UEVENT_HELPER`; the kernel self-test menu | On | Off | Follows B. An enclave has no such devices; `UEVENT_HELPER` makes the kernel run `/sbin/hotplug` | Low. Built by CI; not booted locally |
+
 ### Assessment against the design rule
 
 | Class | Deviations | Standing |
 | --- | --- | --- |
 | Restores AWS's effective state | D12 | Committed |
-| AWS's own later practice | D2, D3, D4, D6, D7, D13 | Consistent with AWS's direction |
+| AWS's own later practice (B) | D2, D3, D4, D5 on x86_64, D6, D7, D13, D20 | The chosen direction |
 | Needed for D1 to make sense | D1 | Consistent; carries N13 |
 | No AWS precedent, low boot risk | D9, D10, D11, D15, D17, D19 | Defensible as additions; each is ours to justify and to test on hardware |
 | No AWS precedent, can change behavior on Nitro | D5, D14, D16, D18 | Committed; first to revert when bisecting a hardware failure |
@@ -164,7 +171,7 @@ T4 must settle, per architecture:
 | --- | --- | --- | --- |
 | O1 | D5, KASLR | — | **Decided: on for both.** See [KASLR](#kaslr). Confirm on hardware |
 | O2 | D8, user namespaces off | Keep off; turn back on as AWS has it | Open. Off is safe for our image; on matches AWS's direction for general images |
-| O3 | Baseline | AWS bootstrap 6.6 configuration (now); Amazon Linux's 6.1 or 6.18 microVM configuration; Amazon Linux 2023's kernel package, as AWS PR 755 will do | Stay on the bootstrap configuration: it is the only one AWS booted in an enclave. Re-evaluate when PR 755 merges: then AWS's own answer is a maintained, unhardened distribution kernel, which we could not reproduce |
+| O3 | Baseline | — | **Decided 2026-11-25: A, moved in the direction B took** (design rule; R§11.1). Not B itself, not Amazon Linux 2023's package. Re-open if AWS merges CLI PR 755. **Requires T4: nothing here has run in an enclave** |
 | O4 | D4, the vsock patch | Carry; drop | Carry, as AWS's 6.6 does. Measure N7 and N8 on hardware |
 | O5 | T3, and a baseline diff in the build | — | Build QEMU with the `nitro-enclave` machine in the test image. Emit the difference from AWS's configuration as a build artifact, so every deviation is visible in review |
 | O6 | N13, large vsock packets | Wait for hardware; cap writes in the signer below 32 KiB; revert the commit | Test first. If confirmed, cap writes: a kernel revert is a second downstream patch |

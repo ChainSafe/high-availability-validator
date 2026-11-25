@@ -344,6 +344,38 @@ The enclave's 6.6 configuration was migrated from the 4.14 one; it did not take 
 microVM posture. Those newer configurations are the best evidence of what Amazon's kernel team
 considers right for a microVM guest today. They run under Firecracker, not the enclave loader.
 
+### 11.1 Choosing a baseline
+
+Four starting points exist for an enclave kernel configuration. A and B share one ancestor: the
+4.14 microVM configuration that `nitro-cli` ships (§4).
+
+| | Option | What it is | For | Against |
+| --- | --- | --- | --- | --- |
+| A | AWS's enclave configuration | The shipped 4.14 file, migrated to 6.6 by the enclave team in 2024 [B10] | The only configuration AWS has booted in an enclave | Not updated since 2025-02. Did not take any of B's changes. AWS engineers call it larger than needed [B12] |
+| B | Amazon Linux's microVM configuration, 5.10 / 6.1 / 6.18 | The same file as the Amazon Linux kernel team has evolved it for Firecracker [FC2] | Maintained. Shows what Amazon's kernel team now considers right for a microVM guest | Written for Amazon Linux's patched source: "We do not guarantee that using these configurations to build upstream kernels, will work" [FC3]. Evolved for Firecracker, which gained PCI, ACPI boot, persistent memory and snapshots. Never publicly booted in an enclave |
+| C | Amazon Linux 2023's kernel package | What AWS's open pull request makes the default [C6] | AWS patches it and will test enclaves against it | A general distribution kernel with modules. We cannot rebuild it, so a PCR would rest on Amazon's binary. Not merged |
+| D | A minimal configuration from nothing | `allnoconfig` plus a reviewed list, as Enclavia does [T5] | Smallest attack surface | Furthest from anything AWS tested. Enclavia's first version failed only on hardware |
+
+What B changed relative to A, measured on the options both 6.1 and 6.18 agree on, against
+AWS's 6.6 file [B4] [FC2]:
+
+| Direction | Options | Nature |
+| --- | --- | --- |
+| B turned **on**, security | `HARDENED_USERCOPY`, `SLAB_FREELIST_RANDOM`, `SHUFFLE_PAGE_ALLOCATOR`, `SECURITY_LANDLOCK`; x86_64 `RANDOMIZE_BASE`, `RANDOMIZE_MEMORY`, `SCHED_STACK_END_CHECK` | Exploit mitigation |
+| B turned **off**, security | `MODULES` and everything under it (5.10, 6.1), `KPROBES`, `DEVMEM` (aarch64; x86_64 in 5.10, 6.1), `LEGACY_TIOCSTI` | Attack surface |
+| B turned **off**, unused | Media, V4L2, I2C; ACPI battery, AC, button, fan, thermal; HID and keyboard input; `UEVENT_HELPER` (the kernel running `/sbin/hotplug`); kernel self-test menu; debug options of ext4, JBD2, SCSI, firmware loader | Dead code |
+| B turned **on**, Firecracker features | PCI: `PCI_MSI`, `VIRTIO_PCI`, `PCIEPORTBUS`, `HOTPLUG_PCI`; persistent memory and DAX; `VIRTIO_MEM`; `PTP_1588_CLOCK_VMCLOCK`, `SYSGENID` (snapshots); watchdog; XFS, FUSE; MPTCP, nftables, VXLAN, GENEVE; DAMON, PSI; `HW_RANDOM_INTEL`, `HW_RANDOM_AMD`; x86_64 `PVH`; aarch64 kexec, memory hotplug, 48-bit address space | Devices and features a Nitro enclave does not have |
+| B turned **off**, needed by Nitro | x86_64 `VIRTIO_MMIO_CMDLINE_DEVICES`, `X86_MPPARSE` (Firecracker moved to ACPI discovery [FC3]) | Would not boot in an enclave (§6) |
+| A has, B does not | `DYNAMIC_DEBUG` (the one option the enclave team added, §4); `VSOCKETS_LOOPBACK`, `VSOCKETS_DIAG`; x86_64 `X86_KERNEL_IBT`; `INIT_STACK_ALL_ZERO`; x86_64 `SECURITY_YAMA` | A is the stricter or the enclave-specific one |
+
+B cannot be used as it stands: its last two "off" rows remove what Nitro needs, and most of
+what it adds serves hardware an enclave does not have. Its security rows, though, are the
+record of how the authors of the enclave's configuration changed their minds after 2020.
+
+Decision, 2026-11-25 (05d): **A, moved in the direction B took.** Start from A. Adopt B's
+security rows and its removals of unused code. Do not adopt B's Firecracker features. Never
+adopt a B change that removes something Nitro needs. Keep A where A is stricter.
+
 ## 12. Entropy
 
 | Fact | Source |
