@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - enclave/kernel/**
+      - "!enclave/kernel/**/*.md"
       - .github/workflows/nitro-kernel.yml
   workflow_dispatch:
   schedule:
