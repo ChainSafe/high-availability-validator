@@ -174,3 +174,61 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-25T10:31:26+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_route_table_id | rtb-08d4eebde499dd223 |
 | 2026-11-25T10:31:26+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_security_group_id | sg-0b14b8eac85d7a425 |
 | 2026-11-25T10:31:27+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=19 |
+| 2026-11-25T10:31:52+00:00 | nitro-hardware | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=create.tfplan |
+| 2026-11-25T10:31:56+00:00 | nitro-hardware | create | aws_iam_role.parent | test-nitro-1125-g4-parent |
+| 2026-11-25T10:31:56+00:00 | nitro-hardware | create | aws_iam_role_policy.ssm | test-nitro-1125-g4-parent:ssm-transport |
+| 2026-11-25T10:31:58+00:00 | nitro-hardware | create | module.network.aws_vpc.test | vpc-0eb2f0afb087b5f16 |
+| 2026-11-25T10:31:59+00:00 | nitro-hardware | create | module.network.aws_s3_bucket.transfer | test-nitro-1125-g4-ansible-d2d379aae4c3740939ff4d1c3d |
+| 2026-11-25T10:31:59+00:00 | nitro-hardware | create | module.network.aws_subnet.test["us-east-2a"] | subnet-0cfcd019cc6df656d |
+| 2026-11-25T10:32:00+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_public_access_block.transfer | test-nitro-1125-g4-ansible-d2d379aae4c3740939ff4d1c3d |
+| 2026-11-25T10:32:00+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_ownership_controls.transfer | test-nitro-1125-g4-ansible-d2d379aae4c3740939ff4d1c3d |
+| 2026-11-25T10:32:00+00:00 | nitro-hardware | create | module.network.aws_internet_gateway.test | igw-0b0a5cf2edd96300a |
+| 2026-11-25T10:32:00+00:00 | nitro-hardware | create | module.network.aws_route_table.test | rtb-019714d311e1f3fe1 |
+| 2026-11-25T10:32:00+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_policy.transfer | test-nitro-1125-g4-ansible-d2d379aae4c3740939ff4d1c3d |
+| 2026-11-25T10:32:00+00:00 | nitro-hardware | create | module.network.aws_route_table_association.test["us-east-2a"] | rtbassoc-0f36b857b3799e407 |
+| 2026-11-25T10:32:01+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_server_side_encryption_configuration.transfer | test-nitro-1125-g4-ansible-d2d379aae4c3740939ff4d1c3d |
+| 2026-11-25T10:32:01+00:00 | nitro-hardware | create | module.network.aws_route.internet | r-rtb-019714d311e1f3fe11080289494 |
+| 2026-11-25T10:32:01+00:00 | nitro-hardware | create | aws_security_group.parent | sg-055a97b46ea50c95a |
+| 2026-11-25T10:32:01+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_versioning.transfer | test-nitro-1125-g4-ansible-d2d379aae4c3740939ff4d1c3d |
+| 2026-11-25T10:32:03+00:00 | nitro-hardware | create | aws_iam_instance_profile.parent | test-nitro-1125-g4-parent |
+| 2026-11-25T10:32:17+00:00 | test-nitro-1125-g3 | execute | SSM Run Command | 8760e831-23b8-4331-87d6-b4461320baa5; instance=i-04ed8a43b87df529c; script_sha256=1060eb41747e36594f370543293579ebeca0a517317e5e6ced5bac08a96e48e9 |
+| 2026-11-25T10:32:18+00:00 | test-nitro-1125-g3 | transfer attempt | S3 object | s3://test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099/hardware/dcfef486f52143ec98dc38a8f0ab3120/source-current.tar.gz |
+| 2026-11-25T10:32:18+00:00 | nitro-hardware | create | aws_instance.parent | i-09cd34efb0a74fb57 |
+| 2026-11-25T10:32:21+00:00 | test-nitro-1125-x86 | transfer attempt | S3 object | s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/370f3367ef8f4a13838c5d07cb1c3974/source-current.tar.gz |
+| 2026-11-25T10:32:23+00:00 | nitro-hardware | create | aws_eip.parent | eipalloc-087694877e8961dc0 |
+| 2026-11-25T10:32:23+00:00 | test-nitro-1125-g3 | create | S3 artifact | s3://test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099/hardware/dcfef486f52143ec98dc38a8f0ab3120/source-current.tar.gz; bytes=1076666 |
+| 2026-11-25T10:32:26+00:00 | test-nitro-1125-g3 | execute | SSM Run Command | 9919dc12-8e0c-442d-b2a7-3a678e0162a0; instance=i-04ed8a43b87df529c; script_sha256=5132d2cdeef3001668b0dc988b5325423a8d58018b14ceb6b5fc399b82ebaaa6 |
+| 2026-11-25T10:32:28+00:00 | test-nitro-1125-g3 | delete verified | S3 transfer object | s3://test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099/hardware/dcfef486f52143ec98dc38a8f0ab3120/source-current.tar.gz |
+| 2026-11-25T10:32:28+00:00 | test-nitro-1125-x86 | create | S3 artifact | s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/370f3367ef8f4a13838c5d07cb1c3974/source-current.tar.gz; bytes=1076666 |
+| 2026-11-25T10:32:29+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | 06a59e23-b2cf-41f8-8bc1-74c589d50f23; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=c212d8ad546042b8e0ff934970facf9b8e9b4d1081d0211982df4a4b8b04957f |
+| 2026-11-25T10:32:31+00:00 | test-nitro-1125-x86 | delete verified | S3 transfer object | s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/370f3367ef8f4a13838c5d07cb1c3974/source-current.tar.gz |
+| 2026-11-25T10:32:58+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_lifecycle_configuration.transfer | test-nitro-1125-g4-ansible-d2d379aae4c3740939ff4d1c3d |
+| 2026-11-25T10:32:59+00:00 | nitro-hardware | create with parent | aws_instance.parent: root EBS volume | vol-0cdb963874fb902ce |
+| 2026-11-25T10:32:59+00:00 | nitro-hardware | create with parent | aws_instance.parent: primary network interface | eni-0a510aec698ac5c6c |
+| 2026-11-25T10:32:59+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_network_acl_id | acl-07a714c497c823713 |
+| 2026-11-25T10:32:59+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_route_table_id | rtb-02fa22c48e49b08d9 |
+| 2026-11-25T10:32:59+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_security_group_id | sg-04e4b5be6620d58c8 |
+| 2026-11-25T10:33:00+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=19 |
+| 2026-11-25T10:33:08+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | 841a5515-212c-4a4e-82c9-fca2a88ae8af; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=3d5af00ac097491adb5f4af8c249eacd093ccf9d4519a41ff5e96c774cc189a8 |
+| 2026-11-25T10:33:09+00:00 | test-nitro-1125-g4 | execute | SSM Run Command | 6b155532-4411-4b0d-9c8d-d3f88fdeefb7; instance=i-09cd34efb0a74fb57; script_sha256=1060eb41747e36594f370543293579ebeca0a517317e5e6ced5bac08a96e48e9 |
+| 2026-11-25T10:33:09+00:00 | test-nitro-1125-g3 | transfer attempt | S3 object | s3://test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099/hardware/b66d476fffa740b9a3d73f98565aeb1f/kernels-ci.tar.gz |
+| 2026-11-25T10:33:49+00:00 | test-nitro-1125-g3 | create with group | Security group rule | sgr-0e7935a65292f085d; group=sg-053d0225aff77eddf; egress=True; protocol=udp; port=123 |
+| 2026-11-25T10:33:49+00:00 | test-nitro-1125-g3 | create with group | Security group rule | sgr-0ddb3fdf010dc0058; group=sg-0b14b8eac85d7a425; egress=False; protocol=-1; port=-1 |
+| 2026-11-25T10:33:49+00:00 | test-nitro-1125-g3 | create with group | Security group rule | sgr-0207af343a49c26da; group=sg-053d0225aff77eddf; egress=True; protocol=tcp; port=80 |
+| 2026-11-25T10:33:49+00:00 | test-nitro-1125-g3 | create with group | Security group rule | sgr-0e669e29c4dcd2267; group=sg-053d0225aff77eddf; egress=True; protocol=tcp; port=4460 |
+| 2026-11-25T10:33:49+00:00 | test-nitro-1125-g3 | create with group | Security group rule | sgr-05544fb34b98b9289; group=sg-0b14b8eac85d7a425; egress=True; protocol=-1; port=-1 |
+| 2026-11-25T10:33:49+00:00 | test-nitro-1125-g3 | create with group | Security group rule | sgr-03228d11d7542d48e; group=sg-053d0225aff77eddf; egress=True; protocol=tcp; port=443 |
+| 2026-11-25T10:33:49+00:00 | test-nitro-1125-g3 | create with EIP | Elastic IP association | eipassoc-0c6b73fc226e20d2e |
+| 2026-11-25T10:33:52+00:00 | test-nitro-1125-g4 | create with group | Security group rule | sgr-080869f608492ae68; group=sg-04e4b5be6620d58c8; egress=False; protocol=-1; port=-1 |
+| 2026-11-25T10:33:52+00:00 | test-nitro-1125-g4 | create with group | Security group rule | sgr-09c53f7d951ba6683; group=sg-055a97b46ea50c95a; egress=True; protocol=tcp; port=4460 |
+| 2026-11-25T10:33:52+00:00 | test-nitro-1125-g4 | create with group | Security group rule | sgr-005fc2cb06a208ee7; group=sg-055a97b46ea50c95a; egress=True; protocol=udp; port=123 |
+| 2026-11-25T10:33:52+00:00 | test-nitro-1125-g4 | create with group | Security group rule | sgr-076ab33be8a729390; group=sg-055a97b46ea50c95a; egress=True; protocol=tcp; port=443 |
+| 2026-11-25T10:33:52+00:00 | test-nitro-1125-g4 | create with group | Security group rule | sgr-03c6c1e549f6c9710; group=sg-055a97b46ea50c95a; egress=True; protocol=tcp; port=80 |
+| 2026-11-25T10:33:52+00:00 | test-nitro-1125-g4 | create with group | Security group rule | sgr-03d11b7ace1443170; group=sg-04e4b5be6620d58c8; egress=True; protocol=-1; port=-1 |
+| 2026-11-25T10:33:52+00:00 | test-nitro-1125-g4 | create with EIP | Elastic IP association | eipassoc-096c91ff2f5c10496 |
+| 2026-11-25T10:34:11+00:00 | test-nitro-1125-g4 | transfer attempt | S3 object | s3://test-nitro-1125-g4-ansible-d2d379aae4c3740939ff4d1c3d/hardware/c4cf6f5b147c464191f137bb99d5207c/source-current.tar.gz |
+| 2026-11-25T10:34:12+00:00 | test-nitro-1125-g3 | create | S3 artifact | s3://test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099/hardware/b66d476fffa740b9a3d73f98565aeb1f/kernels-ci.tar.gz; bytes=14088272 |
+| 2026-11-25T10:34:15+00:00 | test-nitro-1125-g3 | execute | SSM Run Command | bc43665d-ef71-4337-9633-aa96195c2116; instance=i-04ed8a43b87df529c; script_sha256=1979b75d904e9e772513714e3ea01eeb1cb7031e41a14430551627cc6ca73905 |
+| 2026-11-25T10:34:17+00:00 | test-nitro-1125-g4 | create | S3 artifact | s3://test-nitro-1125-g4-ansible-d2d379aae4c3740939ff4d1c3d/hardware/c4cf6f5b147c464191f137bb99d5207c/source-current.tar.gz; bytes=1076666 |
+| 2026-11-25T10:34:17+00:00 | test-nitro-1125-g3 | delete verified | S3 transfer object | s3://test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099/hardware/b66d476fffa740b9a3d73f98565aeb1f/kernels-ci.tar.gz |
+| 2026-11-25T10:34:18+00:00 | test-nitro-1125-g4 | execute | SSM Run Command | 9962e7f3-9865-4371-8ef9-c0b57e5d06fb; instance=i-09cd34efb0a74fb57; script_sha256=964c4d917b549a8c7bcd1565e809e6b44627f7c0121796914cf67ddba5d314bf |
