@@ -348,3 +348,7 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-25T11:07:18+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | 7eac3bb8-01f2-4235-90b7-d31c245a9cab; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=4f2211f7bd1b1b2665587407ce73d01d808a43d461fb8a93a8ebc328e9ab15ef |
 | 2026-11-25T11:07:30+00:00 | nitro-hardware | create | module.release[0].aws_kms_key.bundle | 5a0cfe60-dbc9-49bf-bbd1-3365908c011f |
 | 2026-11-25T11:07:32+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=20 |
+| 2026-11-25T11:08:20+00:00 | nitro-hardware | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=key.tfplan |
+| 2026-11-25T11:08:21+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | e17d3c42-1296-43e3-91ec-ac176fdc37f8; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=baa56b3f6545085930277906688b14db4c469062e13c204a4da42fd6f0ef0fa2 |
+| 2026-11-25T11:08:34+00:00 | nitro-hardware | create | module.release[0].aws_kms_key.bundle | 347ba783-ece8-4519-879e-c45db2f38b2c |
+| 2026-11-25T11:08:36+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=20 |
