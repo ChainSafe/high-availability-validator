@@ -13,3 +13,6 @@ zig-pkg
 bindings/node_modules
 bindings/zig-out
 enclave/kernel/out
+
+# Operator runtime files can contain secrets and must never enter an application image.
+infrastructure

@@ -1,0 +1,26 @@
+{
+  "observedAt": "2026-11-24T06:56:47.092683+00:00",
+  "profile": "lodestar-stage",
+  "account": "304817156294",
+  "region": "us-east-2",
+  "terraformManagedResourcesRemaining": 0,
+  "awsChecks": {
+    "instance": "terminated",
+    "volumes": [],
+    "publicAddress": [],
+    "networkInterface": [],
+    "vpc": [],
+    "securityGroups": [],
+    "subnets": [],
+    "routeTables": [],
+    "networkAcls": [],
+    "internetGateway": [],
+    "ecrRepository": "RepositoryNotFoundException",
+    "transferBucket": "NoSuchBucket",
+    "instanceRole": "NoSuchEntity",
+    "instanceProfile": "NoSuchEntity"
+  },
+  "retainedAwsManagedKey": "arn:aws:kms:us-east-2:304817156294:key/abed1eb2-0ea6-4692-b383-c5d7d30326bc",
+  "retainedAlias": "alias/aws/ebs",
+  "retentionReason": "AWS-managed keys cannot be deleted by customers"
+}

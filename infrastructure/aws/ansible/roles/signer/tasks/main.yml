@@ -1,0 +1,37 @@
+# This role prepares the enclave parent. Application artifact deployment is a separate operation.
+- name: Install Nitro Enclaves runtime
+  ansible.builtin.dnf:
+    name: aws-nitro-enclaves-cli
+    state: present
+
+- name: Inspect existing allocator configuration
+  ansible.builtin.slurp:
+    src: /etc/nitro_enclaves/allocator.yaml
+  register: current_allocator
+
+- name: Read allocator service state
+  ansible.builtin.service_facts:
+
+- name: Refuse to resize a running enclave allocator during bootstrap
+  ansible.builtin.assert:
+    that:
+      - >-
+        ansible_facts.services.get('nitro-enclaves-allocator.service', {}).get('state') != 'running'
+        or
+        ((current_allocator.content | b64decode | from_yaml).cpu_count == 2
+        and (current_allocator.content | b64decode | from_yaml).memory_mib == 4096)
+    fail_msg: Allocator changes require a separate reviewed maintenance operation.
+
+- name: Reserve two cores and four GiB for the signer enclave
+  ansible.builtin.copy:
+    content: "cpu_count: 2\nmemory_mib: 4096\n"
+    dest: /etc/nitro_enclaves/allocator.yaml
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Enable the allocator without restarting an active service
+  ansible.builtin.systemd_service:
+    name: nitro-enclaves-allocator.service
+    enabled: true
+    state: started

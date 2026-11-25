@@ -1,0 +1,43 @@
+- name: Require the supported host operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Amazon'
+      - ansible_facts.distribution_major_version == '2023'
+      - ansible_facts.architecture == 'aarch64'
+
+- name: Install filesystem and device utilities
+  ansible.builtin.dnf:
+    name: [xfsprogs, util-linux]
+    state: present
+
+- name: Configure the persistent data disk when supplied
+  when: data_volume_id | default(none) is not none
+  block:
+    - name: Install the guarded volume preparation utility
+      ansible.builtin.copy:
+        src: prepare-volume.py
+        dest: /usr/local/sbin/prepare-signer-volume
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Identify the exact EBS volume and prepare a blank disk only
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, /usr/local/sbin/prepare-signer-volume, "{{ data_volume_id }}"]
+      register: prepared_volume
+      changed_when: (prepared_volume.stdout | from_json).changed
+      when: not ansible_check_mode
+    - name: Create the mount point
+      ansible.builtin.file:
+        path: /var/lib/signer-postgres
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Mount by UUID and persist the mount through reboot
+      ansible.posix.mount:
+        path: /var/lib/signer-postgres
+        src: "UUID={{ (prepared_volume.stdout | from_json).uuid }}"
+        fstype: xfs
+        opts: defaults,nodev,nosuid,x-systemd.device-timeout=120
+        state: mounted
+      when: not ansible_check_mode

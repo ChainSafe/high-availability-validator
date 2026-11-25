@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: live AWS signer: systemd recovers from SIGKILL without losing signing history
+ok 1 - live AWS signer: systemd recovers from SIGKILL without losing signing history
+  ---
+  duration_ms: 19237.394458
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 19526.105084

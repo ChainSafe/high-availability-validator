@@ -1,0 +1,34 @@
+- name: Check rendered database configuration without contacting AWS
+  hosts: postgres
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Render the actual role templates
+      ansible.builtin.set_fact:
+        patroni: "{{ lookup('ansible.builtin.template', '../roles/postgres/templates/patroni.yml.j2') | from_yaml }}"
+        etcd: "{{ lookup('ansible.builtin.template', '../roles/postgres/templates/etcd.yml.j2') | from_yaml }}"
+    - name: Require durable writes and mandatory fencing
+      ansible.builtin.assert:
+        that:
+          - patroni.name == inventory_hostname
+          - patroni.bootstrap.dcs.synchronous_mode == 'quorum'
+          - patroni.bootstrap.dcs.synchronous_mode_strict
+          - patroni.bootstrap.dcs.synchronous_node_count == 1
+          - patroni.bootstrap.dcs.postgresql.parameters.synchronous_commit == 'on'
+          - patroni.bootstrap.dcs.postgresql.parameters.fsync == 'on'
+          - patroni.watchdog.mode == 'required'
+          - patroni.watchdog.safety_margin == -1
+          - not patroni.bootstrap.dcs.postgresql.use_pg_rewind
+    - name: Require mutual TLS for coordination and peer-only administration
+      ansible.builtin.assert:
+        that:
+          - etcd['initial-cluster'].split(',') | length == 3
+          - etcd['client-transport-security']['client-cert-auth']
+          - etcd['peer-transport-security']['client-cert-auth']
+          - patroni.restapi.verify_client == 'required'
+          - patroni.ctl.certfile == '/etc/signer-postgres/tls/node.crt'
+          - "patroni.postgresql.authentication.superuser == {'username': 'postgres'}"
+          - patroni.postgresql.use_unix_socket
+          - "'local all postgres peer' in patroni.postgresql.pg_hba"
+          - patroni.postgresql.parameters.ssl == 'on'
+          - patroni.postgresql.authentication.replication.sslmode == 'verify-full'

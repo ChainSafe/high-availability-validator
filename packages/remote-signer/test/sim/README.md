@@ -1,0 +1,105 @@
+# Live simulation suites
+
+These opt-in Node test-runner suites make real HTTPS calls to a deployed signer. They are outside
+the unit/e2e project globs and do not require a new root Vitest configuration. Run through the
+repository's existing `tsx` dependency. No test here deposits keys or broadcasts signatures to an
+Ethereum network. Use only the fresh fixture produced by `prepare.ts`.
+
+From the repository root, install dependencies and build the application:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter './packages/*' build
+export AWS_PROFILE=lodestar-stage
+export SIM_DEPLOYMENT_DIR="$PWD/infrastructure/aws/deployments/single-file-signer/admin"
+export SIM_RUNTIME="$SIM_DEPLOYMENT_DIR/runtime"
+```
+
+For AWS lifecycle tests, activate the deployment's Ansible virtual environment first. On macOS
+also set `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` as documented in its controller setup.
+
+Follow the deployment README to provision and bootstrap a host, using its resource-journaling
+wrapper. Prepare the runtime after its endpoint exists and before creating `runtime/application.yml`:
+
+```sh
+pnpm exec tsx packages/remote-signer/test/sim/prepare.ts \
+  "$(terraform -chdir="$SIM_DEPLOYMENT_DIR" output -raw endpoint)" "$SIM_RUNTIME"
+```
+
+Preparation refuses to overwrite a directory. It generates a random unregistered Hoodi validator
+key, creates its encrypted bundle through the real CLI, writes a signing token and passphrase to
+private files, and issues a seven-day self-signed certificate covering the endpoint. It removes the
+temporary keystore/password files after bundle creation. Do not print, commit or upload the local
+runtime except for the files explicitly installed by the deployment. Never reuse a fixture with
+an empty store, and never recreate it between the baseline and persistence checks.
+
+Publish the image and run `deploy.yml`, then run the suites **in this order**, not concurrently:
+
+```sh
+pnpm exec tsx --test packages/remote-signer/test/sim/fileSigner.test.ts
+pnpm exec tsx --test packages/remote-signer/test/sim/fileSignerHost.test.ts
+pnpm exec tsx --test packages/remote-signer/test/sim/fileSignerCrash.test.ts
+pnpm exec tsx --test packages/remote-signer/test/sim/fileSignerRestart.test.ts
+```
+
+| Suite               | Live behavior checked                                                                                                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `fileSigner`        | CA/SAN verification; no plaintext API; health; missing/wrong tokens; key listing; malformed messages; unknown key; forged signing root; signing/admin separation; block/attestation/RANDAO BLS verification; retries; double-sign, double-vote and surround-vote refusal |
+| `fileSignerHost`    | AWS administrator identity; deployment marker; expected EBS volume; XFS mount; container UID/read-only root/capabilities; disabled metrics; systemd service; idempotent bootstrap/deploy; graceful stop/remount; EC2 reboot and recovery                                 |
+| `fileSignerCrash`   | SIGKILL of the signer container; systemd automatic replacement; healthy service and retained block/attestation history before retries |
+| `fileSignerRestart` | Conflicting blocks and attestations rejected **before** retries; original signatures unchanged                                                                                                                                                                           |
+
+The host suite intentionally changes the test host: it reruns Ansible, stops/restarts the signer,
+and reboots EC2. It requires the initial API suite's receipt and the deployment's exact administrator
+role. It does not provision or destroy infrastructure. Run it only against this disposable recipe.
+SSM-backed Ansible runs can be slow: each playbook has a 20-minute deadline, and the host suite
+has a 45-minute deadline. Suite cancellation also stops its active Ansible child process. Task
+names are printed as progress without exposing module output or runtime secrets.
+The separate crash suite also requires the deployment's administrator identity and original
+fixture receipts. It kills only the named test signer, then waits for automatic recovery. This
+tests process-crash recovery; it does not simulate an EBS failure or sudden loss of host power.
+The standalone restart suite is also useful after an independently controlled restart. Checking a
+conflict first prevents a retry from recreating a lost reservation and hiding data loss.
+
+For a local container run, prepare against its HTTPS port (for example `https://127.0.0.1:19000`),
+set `SIM_RUNTIME` to that fixture directory, and run the API suite. Restart the container with its
+same data volume before running the restart suite. The AWS host suite requires a real AL2023 host;
+a local container does not establish SSM, systemd, EBS or reboot behavior.
+
+## Performance
+
+Run functional and persistence checks first. Performance is separately opt-in and bounded:
+
+```sh
+SIM_PERF=1 SIM_SECONDS=10 SIM_CONCURRENCY=4 SIM_RUN_LABEL=file-arm64 \
+  pnpm exec tsx --test packages/remote-signer/test/sim/performance.test.ts
+```
+
+The initial workload repeats the accepted block for one validator. It measures the protected retry
+path, not fresh durable writes or full validator duty throughput. TLS sessions are warmed, response
+status and signature are checked for every request, and a BLS signature is verified per worker
+before measurement. The result records successes, failures, throughput and p50/p95/p99/max latency
+in a bounded histogram. It includes client architecture/runtime, concurrency, duration, and the
+host observation (instance type/AMI, CPU architecture/count, memory, image digest/source revision)
+when the AWS host suite has produced one. Results are written under `SIM_RUNTIME` and can be copied
+to `test/sim/results/` for review after checking that they contain no secrets. Missing host metadata
+means the run is not sufficient for an architecture comparison.
+
+Use the same source, key count, request mix, concurrency and load-generator placement when comparing
+non-TEE, single Nitro/DynamoDB, and HA Nitro/DynamoDB deployments. Keep TLS and persistence enabled.
+Record enclave CPU/RAM, database mode and region, NLB usage, and clock settings in those later
+fixtures. A burstable host in standard credit mode can throttle: its timing is a sanity check,
+not a fixed-performance CPU comparison. Internet round trips and client saturation also affect
+these measurements. The closed-loop runner is not an open-loop deadline/SLA test.
+
+Next workloads need separate fresh keys and persistent state: many validators with new block and
+attestation reservations; identical concurrent requests; conflicting requests across replicas;
+dependency outages and recovery; credential renewal; and a sustained run. Avoid benchmarking only
+retries and calling it database write performance. Nitro suites also need the EIF, attested KMS
+key release, DynamoDB adapters and bundle-held store credentials before they can claim meaningful
+results. Boot-only KMS credentials do not require runtime refresh; test expiry/refresh if temporary
+credentials are later used for the running database client.
+
+After each run, retain the reviewed results and append resource deletion events to the committed
+cloud log while tearing down resources through the deployment workflow. Delete private fixture
+files after successful cleanup; preserve the lifecycle log permanently.

@@ -1,0 +1,19 @@
+[Unit]
+Description=Signer database coordination quorum
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/var/lib/signer-postgres
+
+[Service]
+Type=notify
+User=postgres
+Group=postgres
+ExecStartPre=/usr/bin/mountpoint -q /var/lib/signer-postgres
+ExecStart=/usr/local/bin/etcd --config-file=/etc/signer-postgres/etcd.yml
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

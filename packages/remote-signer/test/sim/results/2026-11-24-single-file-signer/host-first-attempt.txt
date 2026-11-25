@@ -1,0 +1,23 @@
+2026-11-24T06:22Z: first host lifecycle attempt, simulation source 9cbe03d
+
+PASS: restricted container on expected persistent disk (1194.380542 ms)
+FAIL: bootstrap and deploy reruns preserve the running process (761504.969917 ms)
+The bootstrap subprocess completed. The deploy subprocess hit its 600000 ms controller
+deadline and was killed with SIGTERM. The last reported task was "Install the approved encrypted
+bundle"; Python's buffered stdout does not establish which task was running at termination.
+Every completed Ansible task reported ok. No application assertion failed. The dependent
+shutdown/remount and EC2 reboot stages did not run.
+
+Read-only SSM diagnosis at 06:36Z:
+  load average: 0.01, 0.02, 0.05
+  host memory: 910 MiB total, 314 MiB used, 506 MiB available, no swap
+  signer Docker stats: 0.59% CPU, 48.37 MiB memory
+  systemd: active
+  root filesystem: 2.5 GiB used of 8 GiB
+  CloudWatch CPUCreditBalance minimum at 06:35Z: 4.415023016666667
+These observations do not indicate host memory or CPU-credit exhaustion. They are snapshots,
+not peak measurements or a production capacity estimate.
+
+Follow-up: extend the bounded playbook deadline to 20 minutes and suite deadline to 45 minutes,
+tie Ansible cancellation to the suite, and stream only task names for progress. Rerun the whole
+host suite with the original fixture and slashing store; retain this failed attempt as evidence.
