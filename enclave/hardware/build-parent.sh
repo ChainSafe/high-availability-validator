@@ -19,4 +19,12 @@ docker export --output enclave/hardware/out/rootfs.tar nitro-probe-export
 docker image inspect nitro-probe > enclave/hardware/out/image-config.json
 docker image inspect nitro-hardware-tools > enclave/hardware/out/tools-image-config.json
 docker run --rm nitro-hardware-tools cat /tools/compiler.txt /tools/init-sha256sums > enclave/hardware/out/toolchain.txt
-systemctl start nitro-enclaves-allocator
+if ! systemctl start nitro-enclaves-allocator; then
+  # A large build can leave enough free RAM but too few contiguous hugepages.
+  # This script is restricted to an idle disposable parent, checked above.
+  test "$(nitro-cli describe-enclaves)" = '[]'
+  sync
+  printf '3' > /proc/sys/vm/drop_caches
+  printf '1' > /proc/sys/vm/compact_memory
+  systemctl restart nitro-enclaves-allocator
+fi
