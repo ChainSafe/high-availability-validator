@@ -84,13 +84,14 @@ resource "aws_iam_instance_profile" "parent" {
   role = aws_iam_role.parent.name
 }
 resource "aws_instance" "parent" {
-  ami                         = data.aws_ami.parent.id
-  instance_type               = var.instance_type
-  subnet_id                   = module.network.subnets["us-east-2a"].id
-  private_ip                  = module.network.subnets["us-east-2a"].private_ip
-  vpc_security_group_ids      = [aws_security_group.parent.id]
-  associate_public_ip_address = false
-  iam_instance_profile        = aws_iam_instance_profile.parent.name
+  ami                    = data.aws_ami.parent.id
+  instance_type          = var.instance_type
+  subnet_id              = module.network.subnets["us-east-2a"].id
+  private_ip             = module.network.subnets["us-east-2a"].private_ip
+  vpc_security_group_ids = [aws_security_group.parent.id]
+  # The subnet disables automatic public IPs; aws_eip manages the public address.
+  # Leave this computed flag unset: an attached EIP refreshes it to true.
+  iam_instance_profile = aws_iam_instance_profile.parent.name
   enclave_options { enabled = true }
   metadata_options {
     http_tokens                 = "required"
