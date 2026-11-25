@@ -6,6 +6,7 @@ The HTTP probe uses its native bridge; raw port 9001 bypasses the 16 KiB bridge.
 """
 import argparse
 import concurrent.futures
+import ctypes
 import hashlib
 import http.client
 import json
@@ -18,6 +19,18 @@ import time
 
 MAGIC = 0x4E495452
 SIZES = [16 * 1024, 64 * 1024, 1024 * 1024, 4 * 1024 * 1024]
+LIBC = ctypes.CDLL(None, use_errno=True)
+LIBC.setsockopt.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint]
+LIBC.setsockopt.restype = ctypes.c_int
+
+
+def reset_on_close(stream):
+    # AL2023 Python 3.9's AF_VSOCK branch rejects Python buffer-valued options.
+    # Call Linux setsockopt directly to pass the actual struct linger unchanged.
+    linger = ctypes.create_string_buffer(struct.pack("ii", 1, 0))
+    if LIBC.setsockopt(stream.fileno(), socket.SOL_SOCKET, socket.SO_LINGER, linger, 8):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
 
 
 class VsockHttp(http.client.HTTPConnection):
@@ -149,12 +162,13 @@ def payloads(args):
 
 def pressure(args, flood=False):
     stop = threading.Event()
-    counts = {"connections": 0, "errors": 0}
+    counts = {"connections": 0, "errors": 0, "resetCloses": 0, "uploadBytesAccepted": 0}
     lock = threading.Lock()
     started = time.monotonic()
 
     def worker(index):
-        connections = errors = 0
+        connections = errors = resets = uploaded = 0
+        upload = bytes(8 * 1024 * 1024) if not flood else b""
         while not stop.is_set():
             try:
                 with socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM) as stream:
@@ -164,17 +178,20 @@ def pressure(args, flood=False):
                     if not flood:
                         op = 1 if (connections + index) % 2 else 2
                         stream.sendall(struct.pack(">IIII", MAGIC, op, 8 * 1024 * 1024, index))
+                        reset_on_close(stream)
                         if op == 2:
-                            stream.send(bytes(64 * 1024))
+                            uploaded += stream.send(upload)
                         # Stop readers, then reset/reconnect. Receive queues are not drained here.
                         time.sleep(0.05)
-                        stream.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                        resets += 1
             except OSError:
                 errors += 1
             connections += 1
         with lock:
             counts["connections"] += connections
             counts["errors"] += errors
+            counts["resetCloses"] += resets
+            counts["uploadBytesAccepted"] += uploaded
 
     samples = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=64) as pool:

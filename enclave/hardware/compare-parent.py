@@ -76,6 +76,8 @@ def main():
         record(directory, "kms-release", command)
 
     first = evidence / "custom-1"
+    record(first, "saturation-retry", [sys.executable, str(scripts / "parent-checks.py"), "saturation",
+           "--seconds", "30", "--output", str(first / "saturation-retry")], 120)
     kms(first, out / "custom/measurements.json")
     cleanup(first)
 
@@ -103,6 +105,12 @@ def main():
             if enclaves:
                 record(diagnostic, "console", ["timeout", "15", "nitro-cli", "console", "--enclave-id", enclaves[0]["EnclaveID"]], 20)
             cleanup(diagnostic)
+    record(evidence, "final-enclaves", ["nitro-cli", "describe-enclaves"])
+    control, ready = start("control", "control-2")
+    if ready:
+        record(control, "saturation", [sys.executable, str(scripts / "parent-checks.py"), "saturation",
+               "--seconds", "30", "--output", str(control)], 120)
+    cleanup(control)
     record(evidence, "final-enclaves", ["nitro-cli", "describe-enclaves"])
 
 
