@@ -18,7 +18,6 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 | D-l | GCP: pin project number and service account in the provider condition | Both (recommended) | 05b |
 | Z-a … Z-i | Azure: build at all, vault key type, immutable release policy, SNP report access, addon naming, stdio, network, bundle source, vault tier | See 05c "Decisions needed". Z-a waits on a live-vault test (05c O5). | 05c |
 | D-n | NTS inside the enclave (follows D-g) | To confirm: an own client in the signer was built (`NtsTimeSource`, 2026-11-23) on the instruction to build the network time adapters. Alternative: a mature implementation as a second process in the image exporting per-operator observations (08 recommends; chrony, ntpd-rs). Either needs the forwarder datagram relay. | 08 "NTS adapter" |
-| D-o | Version of the own Nitro kernel (follows D-d) | 6.12 longterm (recommended) or 6.18 longterm; both projected EOL December 2028. | 05a Kernel |
 | D-p | Default time sources (follows D-g) | Built in: PTB, Netnod, Cloudflare, BEV, System76, NIC.br. To confirm the set, and whether to ask the operators before a fleet depends on them. Only Netnod is verified end to end. | 08 "Time sources" |
 
 ## Decided
@@ -30,6 +29,7 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 | D-a | Credentials for KMS and the secret source on Nitro | The forwarder reads the instance-role credentials and passes them in `LaunchConfig`. No metadata-service path into the enclave. | 04, 05, 05a, 06 |
 | D-c | Store credentials as static IAM keys in the bundle (Q8) | Accepted for now: static keys tied to a store-only service role. To refine later. | README Q8 |
 | D-d | Nitro kernel | Own build, new enough for Node 26. Not the AWS 4.14.256 blob. | 05a Kernel; items 38, 27 |
+| D-o | Kernel line, selected during implementation 2026-11-24 | 6.12 LTS, starting at 6.12.119. Node 26.13.1 preferred, 24.22.3 fallback, glibc on both architectures. Nitro qualification pending. | [Research](../research/nitro-node-compatibility.md); [local results](../../enclave/kernel/README.md) |
 | D-f | Addon package | Stays `@lodestar/native-nitro` in this repo, as built. Azure naming remains Z-e. | — |
 | D-g | Clock in a TEE | Build it: `QuorumClock` on NTS sources; on Nitro through a datagram relay in the forwarder. | 08; item 39 |
 | D-i | Pin PCR3 (parent IAM role) in the KMS key policy | Yes. PCR4 (instance ID) stays unpinned so an instance can be replaced. | 04, 05a |
@@ -94,7 +94,7 @@ No spec yet.
 | 29 | Hardware end-to-end check per platform: predicted measurement equals the attested one | O11 |
 | 30 | Reproducibility of pinned binaries: Node, `@chainsafe/blst` prebuilds; addon built on Linux | O8, O9, O10 |
 | 31 | No image was built in the research (registry unreachable). `linuxkit` determinism unverified; avoided by not using `nitro-cli build-enclave`. | O1 |
-| 38 | Own Nitro kernel (D-d): pinned source tarball by hash, config from AWS's microvm configs, `CONFIG_NSM=y`, AWS's vsock pushback patch, `nsm` built in (AWS `init` skips a missing `nsm.ko`), reproducible build for x86_64 and aarch64 | 05a Kernel, O10, O11 |
+| 38 | Kernel build complete locally: signed/pinned 6.12.119, built-in NSM, ported vsock fix, hardening checks; both architectures reproduce and boot both Node majors in QEMU. AWS's design and every deviation from it are in 05d (2026-11-25). Remaining: 05d decisions O1 to O11, actual EIF integration, Nitro qualification. | [05d](./05d-nitro-kernel.md), [Build](../../enclave/kernel/README.md), [hardware gates](../../enclave/kernel/HARDWARE-VALIDATION.md), 05a O10 |
 
 ## Spec edits from the research
 

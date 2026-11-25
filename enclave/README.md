@@ -2,7 +2,7 @@
 
 Specification: [05a](../specs/remote-signer/05a-tee-aws.md). This page is the procedure.
 
-**Status 2026-11-23:** nothing here has run in an enclave. The images build and the parent files run on Amazon Linux 2023 in Docker; the forwarder, datagram relay and stop request pass over vsock loopback. A signer cannot start on Nitro yet (no networked store, clock or KMS key release), so the first hardware run is the **probe**.
+**Status 2026-11-24:** nothing here has run in an enclave. Node 26.13.1 and 24.22.3 pass under our Linux 6.12.119 kernel in QEMU on both architectures; see [kernel validation](kernel/README.md). The forwarder and NTS clock adapter are built, but the signer still needs networked store and attested KMS integration. The first hardware run is the **probe**.
 
 ## Parent instance
 
@@ -11,9 +11,20 @@ Specification: [05a](../specs/remote-signer/05a-tee-aws.md). This page is the pr
 | Nitro instance with enclave support, Amazon Linux 2023, arm64 or x86_64 | `ls /dev/nitro_enclaves`                                           |
 | `nitro-cli` and the allocator, memory and CPUs reserved for the enclave | `nitro-cli --version`, `systemctl status nitro-enclaves-allocator` |
 | Docker with BuildKit                                                    | `docker buildx version`                                            |
+| Host runtime libraries for the exported Node binary                    | `sudo dnf install -y libatomic libstdc++`                           |
 | This repository at the commit under test                                | `git rev-parse HEAD`                                               |
 
-## Build
+The `parent` target exports Node, not its shared libraries. Amazon Linux supplies
+glibc, `libstdc++`, and Node 26's `libatomic`; keep these host packages patched.
+The enclave images include their own Debian runtime libraries.
+
+## Build the diagnostic images
+
+The command below uses **Nitro CLI's stock 4.14 kernel**, below Node 24/26's
+documented support floor. It is a diagnostic comparison only. To qualify the
+supported kernel/runtime combination, assemble an EIF with our 6.12 artifacts
+and omit the old `nsm.ko`, following [the hardware gates](kernel/HARDWARE-VALIDATION.md).
+That EIF assembly is still TODO 27.
 
 From the repository root, on the parent (the image architecture must be the instance's):
 
@@ -30,7 +41,7 @@ sudo docker build --target parent --output type=local,dest=/opt/remote-signer .
 | Target          | For                                                                                         |
 | --------------- | ------------------------------------------------------------------------------------------- |
 | `enclave-probe` | The hardware probe                                                                          |
-| `enclave`       | The signer. Builds, but refuses to start on Nitro until store, clock and key release exist. |
+| `enclave`       | The signer. Builds; networked store and attested key release remain to be integrated.       |
 | `parent`        | The forwarder's files                                                                       |
 
 These images are **not reproducible** and use the stock `nitro-cli` kernel: their measurements are for testing only.
