@@ -1,0 +1,144 @@
+{
+  "checkedAt": "2026-11-25T11:17:42.026907+00:00",
+  "resources": [
+    {
+      "kind": "instance",
+      "id": "i-0bb6cdbaf9ea5ce1c",
+      "ok": true,
+      "observed": "still returned by AWS",
+      "states": [
+        "terminated"
+      ]
+    },
+    {
+      "kind": "VPC",
+      "id": "vpc-024c2dc90d9d97b36",
+      "ok": true,
+      "awsError": "InvalidVpcID.NotFound"
+    },
+    {
+      "kind": "subnet",
+      "id": "subnet-0459e46653d5f791c",
+      "ok": true,
+      "awsError": "InvalidSubnetID.NotFound"
+    },
+    {
+      "kind": "EBS",
+      "id": "vol-08c76508daaa50e83",
+      "ok": true,
+      "awsError": "InvalidVolume.NotFound"
+    },
+    {
+      "kind": "ENI",
+      "id": "eni-00b3425aa0e2ca3e9",
+      "ok": true,
+      "awsError": "InvalidNetworkInterfaceID.NotFound"
+    },
+    {
+      "kind": "EIP",
+      "id": "eipalloc-0a9e8334a678c3274",
+      "ok": true,
+      "awsError": "InvalidAllocationID.NotFound"
+    },
+    {
+      "kind": "security group",
+      "id": "sg-02236267d6009a9a4",
+      "ok": true,
+      "awsError": "InvalidGroup.NotFound"
+    },
+    {
+      "kind": "security group",
+      "id": "sg-0e7da02634692b928",
+      "ok": true,
+      "awsError": "InvalidGroup.NotFound"
+    },
+    {
+      "kind": "security group rule",
+      "id": "sgr-0aae6c9af00aff201",
+      "ok": true,
+      "awsError": "InvalidSecurityGroupRuleId.NotFound"
+    },
+    {
+      "kind": "security group rule",
+      "id": "sgr-0ec5c30c4f1fc748e",
+      "ok": true,
+      "awsError": "InvalidSecurityGroupRuleId.NotFound"
+    },
+    {
+      "kind": "security group rule",
+      "id": "sgr-028cf96750ad90c18",
+      "ok": true,
+      "awsError": "InvalidSecurityGroupRuleId.NotFound"
+    },
+    {
+      "kind": "security group rule",
+      "id": "sgr-0301ae3d7b563df05",
+      "ok": true,
+      "awsError": "InvalidSecurityGroupRuleId.NotFound"
+    },
+    {
+      "kind": "security group rule",
+      "id": "sgr-0382237aa9c96c86d",
+      "ok": true,
+      "awsError": "InvalidSecurityGroupRuleId.NotFound"
+    },
+    {
+      "kind": "security group rule",
+      "id": "sgr-05c9fce97d10655b9",
+      "ok": true,
+      "awsError": "InvalidSecurityGroupRuleId.NotFound"
+    },
+    {
+      "kind": "route table",
+      "id": "rtb-0bf6f6a686db0f264",
+      "ok": true,
+      "awsError": "InvalidRouteTableID.NotFound"
+    },
+    {
+      "kind": "route table",
+      "id": "rtb-071fc2e2c8dcbd37b",
+      "ok": true,
+      "awsError": "InvalidRouteTableID.NotFound"
+    },
+    {
+      "kind": "internet gateway",
+      "id": "igw-068e45a85e235c23b",
+      "ok": true,
+      "awsError": "InvalidInternetGatewayID.NotFound"
+    },
+    {
+      "kind": "network ACL",
+      "id": "acl-052f8d05dc12f712e",
+      "ok": true,
+      "awsError": "InvalidNetworkAclID.NotFound"
+    },
+    {
+      "kind": "S3 transfer bucket",
+      "id": "test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1",
+      "ok": true,
+      "awsError": "404"
+    },
+    {
+      "kind": "IAM role",
+      "id": "test-nitro-1125-x86-parent",
+      "ok": true,
+      "awsError": "NoSuchEntity"
+    },
+    {
+      "kind": "IAM instance profile",
+      "id": "test-nitro-1125-x86-parent",
+      "ok": true,
+      "awsError": "NoSuchEntity"
+    }
+  ],
+  "retained": [
+    {
+      "arn": "arn:aws:kms:us-east-2:304817156294:key/5d39bac3-7bb1-4d5d-9235-f2aa6ac722e6",
+      "state": "PendingDeletion",
+      "deletionDate": "2026-12-02 07:16:40.625000-04:00",
+      "ok": true
+    }
+  ],
+  "ok": true,
+  "dependentRemoval": "Rules, associations, routes, inline policies and host files disappear with their verified-absent owners."
+}
