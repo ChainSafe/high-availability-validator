@@ -1,6 +1,7 @@
 output "instance_id" { value = aws_instance.host.id }
 output "instance_arn" { value = aws_instance.host.arn }
 output "instance_role_name" { value = aws_iam_role.host.name }
+output "instance_role_arn" { value = aws_iam_role.host.arn }
 output "private_ip" { value = var.private_ip }
 output "availability_zone" { value = data.aws_subnet.host.availability_zone }
 output "data_volume_id" { value = one(aws_ebs_volume.data[*].id) }

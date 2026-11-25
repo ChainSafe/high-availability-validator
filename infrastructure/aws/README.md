@@ -21,6 +21,7 @@ aws/
     ec2/
     host-maintenance/
     dynamodb/
+    kms-key-release/
     test-network/
   ansible/
     roles/host/
@@ -43,6 +44,7 @@ aws/
 | [ec2-postgres](./resources/postgres/ec2-postgres/README.md) | Three-AZ topology checks, database network access, and root-only administrator secret |
 | [ec2](./resources/ec2/README.md) | One private enclave-capable host and optional retained encrypted data disk |
 | [dynamodb](./resources/dynamodb/README.md) | Two protected regional tables and a dedicated bundle-only store user |
+| [kms-key-release](./resources/kms-key-release/README.md) | RSA-4096 bundle key with image and parent-role attestation conditions |
 | [test-network](./resources/test-network/README.md) | One/three-AZ test networking and private SSM transfer bucket |
 | [host-maintenance](./resources/host-maintenance/README.md) | Dedicated maintenance role limited to a fixed service-status operation |
 
@@ -119,7 +121,8 @@ cannot establish that its authoritative history is complete.
 
 ## Validation
 
-Use Terraform 1.9 or newer and AWS provider 6.73.x. In each resource module run:
+Use Terraform 1.9 or newer and AWS provider 6.73.x. KMS provisioning also uses the external
+provider 2.x and Python 3 for the public PCR3 calculation. In each resource module run:
 
 ```sh
 terraform init -backend=false

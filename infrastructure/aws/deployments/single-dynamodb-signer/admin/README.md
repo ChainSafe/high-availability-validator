@@ -4,7 +4,7 @@ Run commands from this directory. Use Terraform >=1.9, AWS provider 6.73.x, and 
 [shared Ansible dependencies](../../../ansible/README.md). Use a reviewed standard Amazon-owned
 AL2023 Arm64 AMI in Ohio. Keep each installation's state and runtime files separate.
 Unlike the colocated PostgreSQL recipe, these recipes create no administrator password/secret:
-Terraform can use the infrastructure admin role; account root is not required.
+Run Terraform as the configured infrastructure admin role, which also administers the KMS key.
 
 Create an ignored `terraform.tfvars` containing only:
 
@@ -15,9 +15,10 @@ bootstrap_admin_role_arn = "arn:aws:iam::ACCOUNT_ID:role/InfrastructureAdmin"
 ```
 
 ```sh
+jq '{enclave_measurements: .Measurements}' measurements.json > enclave.auto.tfvars.json
 terraform init
 terraform plan -out=test.tfplan
-terraform apply test.tfplan
+python3 ../../../log-terraform.py test.tfplan
 terraform output -json ansible_inventory > inventory.json
 terraform output -json application_config > application-config.json
 terraform output -raw endpoint
@@ -33,7 +34,9 @@ transfers even for tasks marked `no_log`.
 
 Bootstrap installs Nitro CLI and reserves two vCPUs/4096 MiB for the enclave. The infrastructure
 is ready for the [application handoff](../../DYNAMODB-HANDOFF.md); no EIF, parent forwarder,
-bundle publication or KMS attestation/key-release policy is deployed by this step. Do not interpret
+or bundle publication is deployed by this step. Terraform does provision the KMS key and its
+attestation policy. Follow [bundle provisioning](../../BUNDLE-PROVISIONING.md) for public-key export,
+store initialization and credentials. Do not interpret
 an applied Terraform plan as a running signer. In HA, targets remain unhealthy until the enclave
 application serves HTTPS `/upcheck` successfully on port 9000.
 
@@ -45,13 +48,15 @@ first; this infrastructure playbook refuses active enclaves rather than terminat
 
 ```sh
 ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json shutdown.yml
-terraform apply -var=deletion_protection_enabled=false
+terraform plan -var=deletion_protection_enabled=false -out=unprotect.tfplan
+python3 ../../../log-terraform.py unprotect.tfplan
 # Delete the store user's access keys after stopping every signer.
-terraform destroy -var=deletion_protection_enabled=false
+terraform plan -destroy -var=deletion_protection_enabled=false -out=destroy.tfplan
+python3 ../../../log-terraform.py destroy.tfplan
 ```
 
 Destroy removes this recipe's test disks/tables, instances, NLB if present, transfer bucket,
-public IPs and network. Keep state until cleanup succeeds. No automatic timer cleans these up;
+public IPs and network, and schedules KMS key deletion after seven days. Keep state until cleanup succeeds. No automatic timer cleans these up;
 run destroy when the test ends. If bootstrap failed before writing its marker, inspect the host
 before removing a potentially mounted disk. After successful destruction remove local runtime
 secrets, saved plans and inventory. Never reuse these validator keys against a fresh empty store.

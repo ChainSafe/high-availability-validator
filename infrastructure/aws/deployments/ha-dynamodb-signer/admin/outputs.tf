@@ -42,3 +42,5 @@ output "ansible_inventory" {
 }
 
 output "store_user_name" { value = module.database.store_user_name }
+
+output "kms_key_arn" { value = module.key_release.key_arn }

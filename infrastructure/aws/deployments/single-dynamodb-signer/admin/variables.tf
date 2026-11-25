@@ -31,3 +31,8 @@ variable "prune_history" {
   type        = bool
   default     = true
 }
+
+variable "enclave_measurements" {
+  description = "Approved nitro-cli Measurements object (PCR0, PCR1, PCR2); never debug measurements."
+  type        = object({ PCR0 = string, PCR1 = string, PCR2 = string })
+}

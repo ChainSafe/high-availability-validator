@@ -1,4 +1,6 @@
 mock_provider "aws" {
+  mock_resource "aws_iam_role" { defaults = { arn = "arn:aws:iam::123456789012:role/signer-host" } }
+  mock_resource "aws_kms_key" { defaults = { arn = "arn:aws:kms:us-east-2:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab" } }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012", arn = "arn:aws:iam::123456789012:root" }
   }
@@ -28,11 +30,16 @@ mock_provider "aws" {
 }
 
 variables {
+  enclave_measurements     = { PCR0 = join("", [for i in range(48) : "a1"]), PCR1 = join("", [for i in range(48) : "b2"]), PCR2 = join("", [for i in range(48) : "c3"]) }
   ami_id                   = "ami-0123456789abcdef0"
   bootstrap_admin_role_arn = "arn:aws:iam::123456789012:role/InfrastructureAdmin"
 }
 run "isolated_test_deployment" {
   command = apply
+  assert {
+    condition     = startswith(output.kms_key_arn, "arn:aws:kms:us-east-2:")
+    error_message = "The deployment must provision the attested bundle-release key."
+  }
   assert {
     condition     = length(output.instance_ids) == 1 && length(output.ansible_inventory.all.children.managed_hosts.children.signers.hosts) == 1
     error_message = "Export exactly the recipe's fixed host count."

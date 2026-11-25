@@ -83,6 +83,7 @@ changes are not yet part of the rebased infrastructure branch's application buil
   schema matches this. Deletion protection is enabled by default. Stop signing and explicitly disable
   protection in a separate apply before destroying test tables; delete access keys before destroying the user.
 
-The separate KMS branch and an approved Arm64 EIF/parent artifact still need integration and real
-Nitro validation. The passing file-signer run does not validate attested key release, DynamoDB
+Terraform now owns the attested RSA-4096 bundle key and exposes `kms_key_arn`; see
+[bundle provisioning](./BUNDLE-PROVISIONING.md). The separate application branches and an approved
+Arm64 EIF/parent artifact still need integration and real Nitro validation. The passing file-signer run does not validate attested key release, DynamoDB
 permissions/conditional writes, NLB routing, concurrent replicas or region/host failure behavior.

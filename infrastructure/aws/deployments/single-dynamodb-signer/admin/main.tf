@@ -65,3 +65,11 @@ resource "aws_vpc_security_group_egress_rule" "ntp" {
   from_port         = 123
   to_port           = 123
 }
+
+module "key_release" {
+  source           = "../../../resources/kms-key-release"
+  name             = var.name
+  admin_arn        = var.bootstrap_admin_role_arn
+  parent_role_arns = { for az, host in module.host : az => host.instance_role_arn }
+  measurements     = var.enclave_measurements
+}
