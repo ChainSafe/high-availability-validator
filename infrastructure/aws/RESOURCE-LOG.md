@@ -126,3 +126,8 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-25T10:18:21+00:00 | test-nitro-1125-x86 | create with group | Security group rule | sgr-0382237aa9c96c86d; group=sg-0e7da02634692b928; egress=True; protocol=tcp; port=443 |
 | 2026-11-25T10:18:21+00:00 | test-nitro-1125-x86 | create with group | Security group rule | sgr-05c9fce97d10655b9; group=sg-0e7da02634692b928; egress=True; protocol=tcp; port=4460 |
 | 2026-11-25T10:18:22+00:00 | test-nitro-1125-x86 | create with EIP | Elastic IP association | eipassoc-033aef8081a2e6419 |
+| 2026-11-25T10:19:27+00:00 | test-nitro-1125-x86 | transfer attempt | S3 object | s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/53f43dcd757f480e98ae2d01e9dfff2f/source-483414d.tar.gz |
+| 2026-11-25T10:19:30+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | 36aaeb1f-19f8-4081-91b1-cdbd1b7e554b; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=638155e7b6e52f95706f99e4bea9cc589d449181c5a7c93ca4cdb892d6d3998c |
+| 2026-11-25T10:19:40+00:00 | test-nitro-1125-x86 | create | S3 artifact | s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/53f43dcd757f480e98ae2d01e9dfff2f/source-483414d.tar.gz; bytes=1063175 |
+| 2026-11-25T10:19:45+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | e58d3229-4062-41ae-9dfb-235d65e4031b; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=12c7258262a10725e468c145c62274c5fdbfc7d52af1af0b55952fe755cdf17e |
+| 2026-11-25T10:19:48+00:00 | test-nitro-1125-x86 | delete verified | S3 transfer object | s3://test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1/hardware/53f43dcd757f480e98ae2d01e9dfff2f/source-483414d.tar.gz |
