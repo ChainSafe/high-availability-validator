@@ -6,9 +6,11 @@ builds the latest maintained **6.12.y**, **26.x** and **24.x** releases. See the
 [compatibility and maintenance research](../../specs/research/nitro-node-compatibility.md)
 for the support matrix and ownership tradeoffs.
 
-Local validation and artifact hashes are recorded below. **Nitro hardware is not
-qualified yet**; follow [the hardware procedure](HARDWARE-VALIDATION.md) before
-promoting an EIF. These outputs are kernel components, not a complete signer EIF.
+Local validation is recorded below. [Real Nitro probe qualification](../../specs/research/nitro-kernel-hardware-results.md)
+now covers c6i, Graviton3 and Graviton4 with no deviations removed. The x86 clock
+selection differs from I10; bounded-workload and production-signer gates remain.
+Follow [the hardware procedure](HARDWARE-VALIDATION.md) for each release. These
+outputs are kernel components, not a complete signer EIF.
 
 ## Inputs and changes from AWS
 
@@ -41,6 +43,7 @@ Every difference from AWS's kernel is a numbered deviation with its reason, AWS
 precedent and risk on Nitro in [05d](../../specs/remote-signer/05d-nitro-kernel.md).
 The last group above has no AWS precedent and is one commit, to be reverted first if
 a kernel fails to boot on Nitro.
+
 - The AWS arm64 2 MiB `text_offset` adjustment, with header checks.
 
 `required.config` checks the resolved configuration: the header layout, device
@@ -160,14 +163,14 @@ shipped inside the EIF, but changes to it require rebuilding and comparing the
 artifacts. Runtime-library updates are shipped and require replacement EIFs even
 when the Node and kernel version numbers stay the same.
 
-| Change                    | Update and review                                                                                                                  |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Kernel point release      | Selected automatically; review patch applicability and resolved configuration before release                                    |
-| Kernel release signer/key | Verify identity/fingerprint and key status; review `trusted-keys/`                                                                 |
-| Compiler snapshot         | `DEBIAN_IMAGE`, `DEBIAN_SNAPSHOT`; paired distro/security archives; repeat reproducibility                                         |
-| Node or runtime libraries | Selected automatically within 26/24; signer and kernel tests share exact digests; qualify native addons and hardware            |
-| Zig dependencies          | `build.zig.zon` package hashes and root `Dockerfile` archive commits/checksums; the offline native build must pass                 |
-| Configuration             | `nitro.config`, corresponding invariants in `required.config`, boot and Nitro tests                                                |
+| Change                    | Update and review                                                                                                    |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Kernel point release      | Selected automatically; review patch applicability and resolved configuration before release                         |
+| Kernel release signer/key | Verify identity/fingerprint and key status; review `trusted-keys/`                                                   |
+| Compiler snapshot         | `DEBIAN_IMAGE`, `DEBIAN_SNAPSHOT`; paired distro/security archives; repeat reproducibility                           |
+| Node or runtime libraries | Selected automatically within 26/24; signer and kernel tests share exact digests; qualify native addons and hardware |
+| Zig dependencies          | `build.zig.zon` package hashes and root `Dockerfile` archive commits/checksums; the offline native build must pass   |
+| Configuration             | `nitro.config`, corresponding invariants in `required.config`, boot and Nitro tests                                  |
 
 Take whole stable patch releases. Rebuild immutable EIFs, qualify on Nitro, admit
 new PCR sets, roll/restart enclaves, and revoke old measurements. A kernel change
@@ -212,10 +215,10 @@ BuildKit, then compile the glibc-2.28-targeted addon offline against the existin
 from Zig's downloader while retaining both integrity checks. The image build
 checks that Node can load the addon.
 
-The separate Amazon Linux 2023 parent-runtime check did not finish: distribution
-metadata downloads timed out, including an unrestricted retry. Validate the
-exported Node binary and addon after installing the documented host libraries
-on the parent before using it.
+The earlier local Amazon Linux 2023 parent-runtime check timed out downloading
+metadata. The later hardware qualification successfully ran the exported Node
+26.13.1 parent binary and addon on all three AL2023 hosts; see the linked hardware
+results for exact AMIs, kernels, packages and diagnostics.
 
 The root `Dockerfile` defaults to Node 26; `--build-arg NODE_IMAGE=...` selects
 the pinned Node 24 fallback. Its `test` target builds/types-checks the packages

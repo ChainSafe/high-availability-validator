@@ -1,8 +1,13 @@
 # Running on AWS Nitro
 
+[Hardware qualification results](../specs/research/nitro-kernel-hardware-results.md)
+record the stock/custom probe runs on c6i, Graviton3 and Graviton4. For a custom
+modules-disabled kernel, use [explicit EIF assembly](hardware/README.md); the
+stock CLI builder always includes `nsm.ko`.
+
 Specification: [05a](../specs/remote-signer/05a-tee-aws.md). This page is the procedure.
 
-**Status 2026-11-24:** nothing here has run in an enclave. Node 26.13.1 and 24.22.3 pass under our Linux 6.12.119 kernel in QEMU on both architectures; see [kernel validation](kernel/README.md). The forwarder and NTS clock adapter are built, but the signer still needs networked store and attested KMS integration. The first hardware run is the **probe**.
+**Status 2026-11-25:** the Node 26.13.1 probe boots with Linux 6.12.119 on c6i, Graviton3 and Graviton4; attestation and diagnostic KMS release/rejection pass. See the results above for the x86 clock-selection mismatch and test limits. Node 24.22.3 remains QEMU-tested. The signer still needs networked store and attested KMS integration; diagnostic release is not that integration.
 
 ## Parent instance
 
@@ -11,7 +16,7 @@ Specification: [05a](../specs/remote-signer/05a-tee-aws.md). This page is the pr
 | Nitro instance with enclave support, Amazon Linux 2023, arm64 or x86_64 | `ls /dev/nitro_enclaves`                                           |
 | `nitro-cli` and the allocator, memory and CPUs reserved for the enclave | `nitro-cli --version`, `systemctl status nitro-enclaves-allocator` |
 | Docker with BuildKit                                                    | `docker buildx version`                                            |
-| Host runtime libraries for the exported Node binary                    | `sudo dnf install -y libatomic libstdc++`                           |
+| Host runtime libraries for the exported Node binary                     | `sudo dnf install -y libatomic libstdc++`                          |
 | This repository at the commit under test                                | `git rev-parse HEAD`                                               |
 
 The `parent` target exports Node, not its shared libraries. Amazon Linux supplies
@@ -38,11 +43,11 @@ sudo docker build --target parent --output type=local,dest=/opt/remote-signer .
 /opt/remote-signer/bin/remote-signer --help
 ```
 
-| Target          | For                                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------- |
-| `enclave-probe` | The hardware probe                                                                          |
-| `enclave`       | The signer. Builds; networked store and attested key release remain to be integrated.       |
-| `parent`        | The forwarder's files                                                                       |
+| Target          | For                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------- |
+| `enclave-probe` | The hardware probe                                                                    |
+| `enclave`       | The signer. Builds; networked store and attested key release remain to be integrated. |
+| `parent`        | The forwarder's files                                                                 |
 
 These images are **not reproducible** and use the stock `nitro-cli` kernel: their measurements are for testing only.
 

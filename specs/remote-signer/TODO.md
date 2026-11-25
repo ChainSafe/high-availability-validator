@@ -85,16 +85,17 @@ Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `nitro` pla
 
 ## Image build and release
 
-No spec yet.
+The [Nitro probe assembly procedure](../../enclave/hardware/README.md) is implemented
+and hardware-tested; the full reproducible signer/Azure image spec remains open.
 
 | # | Item | Ref |
 | --- | --- | --- |
-| 27 | Write the image-build spec: BuildKit with base pinned by digest, `SOURCE_DATE_EPOCH`, `rewrite-timestamp=true`; deterministic cpio ramdisk; `eif_build` with hash-checked inputs (own kernel, item 38; `init`); `confcom` for Azure | Image doc §7 |
+| 27 | **Nitro probe portion implemented and hardware-tested**: explicit own-kernel/no-module EIF assembly, deterministic cpio, hash manifests and repeated assembly. Remaining image-build spec: BuildKit with base pinned by digest, `SOURCE_DATE_EPOCH`, `rewrite-timestamp=true`; deterministic cpio ramdisk; `eif_build` with hash-checked inputs (own kernel, item 38; `init`); `confcom` for Azure | Image doc §7 |
 | 28 | CI job: build twice on separate runners, diff OCI digest and PCR0–2; publish `measurements.json` | O2 |
-| 29 | Hardware end-to-end check per platform: predicted measurement equals the attested one | O11 |
+| 29 | Nitro probe complete on c6i/G3/G4: predicted PCR0–2 match verified normal-mode attestation; approved KMS release and changed/debug denial pass. Final signer and Azure remain. | [Results](../research/nitro-kernel-hardware-results.md), O11 |
 | 30 | Reproducibility of pinned binaries: Node, `@chainsafe/blst` prebuilds; addon built on Linux | O8, O9, O10 |
 | 31 | No image was built in the research (registry unreachable). `linuxkit` determinism unverified; avoided by not using `nitro-cli build-enclave`. | O1 |
-| 38 | Kernel build complete locally: signed/pinned 6.12.119, built-in NSM, ported vsock fix, hardening checks; both architectures reproduce and boot both Node majors in QEMU. AWS's design and every deviation from it are in 05d (2026-11-25). Remaining: 05d decisions O1 to O11, actual EIF integration, Nitro qualification. | [05d](./05d-nitro-kernel.md), [Build](../../enclave/kernel/README.md), [hardware gates](../../enclave/kernel/HARDWARE-VALIDATION.md), 05a O10 |
+| 38 | Kernel build complete locally: signed/pinned 6.12.119, built-in NSM, ported vsock fix, hardening checks; both architectures reproduce and boot both Node majors in QEMU. AWS's design and every deviation from it are in 05d (2026-11-25). Nitro probe EIF integration and c6i/G3/G4 qualification complete without removing deviations. Remaining: x86 I10 clock selection, bounded-test limits and other open 05d decisions; final signer qualification. | [05d](./05d-nitro-kernel.md), [Build](../../enclave/kernel/README.md), [hardware gates](../../enclave/kernel/HARDWARE-VALIDATION.md), 05a O10 |
 
 ## Spec edits from the research
 

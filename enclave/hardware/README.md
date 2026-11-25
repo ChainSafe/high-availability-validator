@@ -141,6 +141,31 @@ normal/debug flags and exit status across SSM sessions. `stop` sends SIGINT;
 `--debug` option uses a recorded CLI wrapper instead of changing the application.
 Inspect and terminate any remaining enclave after a failed boot or stop.
 
+After `qualify-boot.sh custom /opt/nitro-hw/evidence/custom-1`, create the
+measurement-bound test key through the saved Terraform plan. As its administrator,
+export its public key and encrypt a public diagnostic string offline with
+RSA-OAEP/SHA-256 (including MGF1 SHA-256). Record the plaintext length/SHA-256,
+public-key hash and ciphertext hash. Transfer only the ciphertext and this JSON
+to the parent using `remote.py`:
+
+```json
+{
+  "keyArn": "arn:aws:kms:us-east-2:304817156294:key/<test-key-id>",
+  "parentRole": "<qualification-parent-role-name>",
+  "ciphertext": "/opt/nitro-hw/kms-inputs/ciphertext.bin",
+  "expectedSha256": "<sha256-of-public-test-string>"
+}
+```
+
+From the parent repository, run `bash enclave/hardware/assemble-changed.sh`, then
+`python3 enclave/hardware/compare-parent.py --inputs /opt/nitro-hw/kms-inputs/inputs.json
+--evidence /opt/nitro-hw/evidence`. The comparison script records each check's
+output and exit status independently, preserving failures while continuing. It
+tests release, graceful shutdown, a second normal boot, forwarder SIGKILL,
+changed-image/debug denial, ARM zero-offset boot, and control saturation. Read
+the individual JSON/log files: a successful orchestration command does not imply
+every contained check passed. A 15-second debug-console timeout is intentional.
+
 ## Infrastructure and cleanup
 
 `infrastructure/aws/deployments/nitro-hardware/{x86,g3,g4}` each has its own local

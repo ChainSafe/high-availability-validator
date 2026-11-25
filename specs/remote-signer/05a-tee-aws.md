@@ -98,7 +98,7 @@ PCR4             = SHA384( 0x00 * 48 ‖ instance ID )     ; raw string, no inne
 
 - `--debug-mode` or `--attach-console` → all PCRs zero [A3]. Key release then fails. Never used with real bundles.
 - Root filesystem: Node 26 (24 fallback), its shared libraries including `libatomic`, bundled `remote-signer`, `@lodestar/native-nitro` (stripped), explicit CA roots. No shell, no package manager.
-- Built with `eif_build`, not `nitro-cli build-enclave`; reproducible; details in the image research §7. No spec yet (TODO 27).
+- Built with `eif_build`, not `nitro-cli build-enclave`; reproducible; details in the image research §7. [Probe assembly](../../enclave/hardware/README.md) is hardware-tested; the full reproducible signer pipeline remains TODO 27.
 - Architectures: x86_64 and aarch64 give different PCRs. One measurement set per architecture.
 
 ## Boot inside the enclave
@@ -362,7 +362,9 @@ Decided (D-d): build our own, new enough for Node 26. The AWS blob is not used.
 | The pushback logic (`queued_replies`) is still in mainline `net/vmw_vsock/virtio_transport.c` at v6.12, v6.18 and v7.3 | [A21] |
 | Longterm kernels and projected end of life: 6.6 December 2027; 6.12 and 6.18 December 2028 | [A22] |
 
-Implemented kernel foundation (2026-11-24); EIF integration remains TODO 27.
+Implemented kernel foundation (2026-11-24); explicit probe EIF integration and
+[hardware qualification](../research/nitro-kernel-hardware-results.md) completed
+2026-11-25 on c6i/G3/G4. Full signer-image integration remains TODO 27.
 Design, invariants, deviations from AWS's kernel and tests: [05d](./05d-nitro-kernel.md).
 See [compatibility research](../research/nitro-node-compatibility.md) and
 [build/test evidence](../../enclave/kernel/README.md).

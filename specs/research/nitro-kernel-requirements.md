@@ -18,7 +18,9 @@ How to read this document:
 | **Inference** | Our conclusion. Always labelled |
 
 Every fact has a source id from [Sources](#sources), read on the research date.
-[Not established](#not-established) lists what no source settles. Nothing here has run on Nitro hardware.
+[Not established](#not-established) retains the original questions and their current status.
+Our [2026-11-25 hardware qualification](nitro-kernel-hardware-results.md) adds direct evidence
+from c6i, Graviton3 and Graviton4; it does not replace AWS support statements.
 
 ## 1. Findings
 
@@ -35,7 +37,7 @@ Every fact has a source id from [Sources](#sources), read on the research date.
 | 9 | AWS built a 6.6 replacement in 2024 and never shipped it in the CLI: "pending some additional testing and preparation". No reason beyond that is public | AWS engineer, §10 |
 | 10 | AWS's direction (open PR, 2026-06): stop shipping a kernel; build enclaves from **Amazon Linux 2023 kernel packages**, 6.12 or newer | AWS, §11 |
 | 11 | Amazon Linux's newer microVM configurations differ from the enclave's: modules off, `/dev/mem` off, kprobes off, heap hardening on; KASLR on for x86_64 and **off for aarch64** in every version | Measured, §11 |
-| 12 | Kernels at or after 6.12.68 send large vsock packets in a form a third party reports the Nitro hypervisor corrupts. 6.12.119 is affected | Third party + Measured, §14 |
+| 12 | Kernels at or after 6.12.68 send large vsock packets in a form a third party reports the Nitro hypervisor corrupts. 6.12.119 contains that change; our bounded hardware tests did not reproduce corruption | Third party + Measured, §14; [hardware](nitro-kernel-hardware-results.md) |
 | 13 | AWS's vsock patch was declined upstream: it trades a deadlock for unbounded guest memory. Its author opened a still-open AWS issue about enclave out-of-memory under vsock load | AWS engineer, §14 |
 
 ## 2. What an enclave is
@@ -440,8 +442,10 @@ re-read at every kernel update.
 | The commit is in 6.12.y as `69c5bf306115`, since 2026-01-30. **6.12.119 has it** | [V7] | Measured |
 | AWS's enclave kernels (4.14, 6.6.79) do not have it | — | Measured |
 
-Whether an enclave kernel with this commit corrupts data on current Nitro is not established
-(N13). It is the clearest example of §6's point: the hypervisor is tested against AWS's kernels.
+Our [hardware run](nitro-kernel-hardware-results.md) did not reproduce corruption on c6i,
+c7g or c8g with this commit: 16 KiB through 4 MiB, both directions, repeated raw writes.
+N13 records the bounded result; other hypervisor/platform combinations remain unqualified.
+The third-party report still illustrates §6's point: AWS tests its own kernels.
 
 ## 15. Measurement
 
@@ -507,21 +511,21 @@ None was invented.
 
 ## Not established
 
-| # | Question | How to settle |
+| # | Question | Hardware status / remaining work |
 | --- | --- | --- |
 | N1 | Does AWS support a custom enclave kernel? | Ask AWS |
-| N2 | KASLR under the x86_64 enclave loader: one third-party report that it boots (§6.1); not confirmed by us | Hardware: boot with a full-size ramdisk; kernel addresses differ across boots |
-| N3 | aarch64: whether a KASLR seed is available. A third party boots with it enabled; whether it is active is not reported (§6.1) | Hardware: `KASLR enabled` or `disabled due to lack of seed` |
-| N4 | Is the 2 MiB `text_offset` still required? Enclavia and AWS PR 755 do not mention it | Hardware |
-| N5 | Does the hypervisor expose virtio-rng, SMCCC TRNG, or RDRAND/RDSEED to the enclave? | Hardware |
-| N6 | Clock sources on aarch64; `/dev/ptp0` on either architecture | Hardware |
-| N7 | Does a current kernel without the vsock patch still deadlock? AWS says a hypervisor fix was deployed | Hardware, both kernels |
-| N8 | Memory growth of the patched kernel under a flooding peer | Hardware |
+| N2 | KASLR under the x86_64 enclave loader (§6.1) | Settled for c6i.xlarge/6.12.119: two normal boots, `_text` ffffffffa5000000 → ffffffff99000000; physical code also differs. [Evidence](nitro-hardware/2026-11-25/x86/evidence/custom-2/kernel.json) |
+| N3 | aarch64: whether a KASLR seed is available. A third party boots with it enabled; whether it is active is not reported (§6.1) | Settled for c7g/c8g: both normal boot logs explicitly say KASLR enabled. [G3](nitro-hardware/2026-11-25/g3/evidence/custom-1/kmsg.json), [G4](nitro-hardware/2026-11-25/g4/evidence/custom-1/kmsg.json) |
+| N4 | Is the 2 MiB `text_offset` still required? Enclavia and AWS PR 755 do not mention it | Settled for c7g/c8g: zero-offset comparison boots, reaches Probe ready and verifies attestation. [G3](nitro-hardware/2026-11-25/g3/evidence/offset-zero-1/boot.json), [G4](nitro-hardware/2026-11-25/g4/evidence/offset-zero-1/boot.json). Build policy unchanged; other loaders untested |
+| N5 | Does the hypervisor expose virtio-rng, SMCCC TRNG, or RDRAND/RDSEED to the enclave? | Partly settled: x86 CPU flags rdrand/rdseed and ARM rng exposed; selected hwrng nsm-hwrng, available nsm-hwrng none; early crng and nonblocking getrandom. Initial seed source, virtio-rng and SMCCC exposure remain unestablished because their drivers are disabled. [Kernel state/limits](nitro-kernel-hardware-results.md#findings-failures-and-limits) |
+| N6 | Clock sources on aarch64; `/dev/ptp0` on either architecture | Settled for tested hosts: ARM arch_sys_counter only, PL031 sets 2026 date, no ptp0. x86 tsc selected, kvm-clock available, ptp0 present (stock selects kvm-clock). [Per-host evidence](nitro-kernel-hardware-results.md#per-host-checks). No 24-hour drift result |
+| N7 | Does a current kernel without the vsock patch still deadlock? AWS says a hypervisor fix was deployed | Not tested: unpatched kernel explicitly outside this qualification |
+| N8 | Memory growth of the patched kernel under a flooding peer | Partly settled: 30-second, 64-worker closed-port floods show bounded MemAvailable traces and recovery on all hosts. Ordinary parent sockets still allow the parent kernel to consume virtqueue replies; fully hostile-kernel memory growth remains open. [Traces and counts](nitro-kernel-hardware-results.md#per-host-checks) |
 | N9 | What the `PCIE*` EIF flags change for the guest | AWS documentation |
 | N10 | Why AWS's 6.6 kernel never shipped | Ask AWS |
 | N11 | NSM fix `937cd823bb2c` is in mainline and not in 6.12.119; the other five NSM fixes of 2026 are [L13] | Read it against 6.12.119 |
 | N12 | Trail of Bits' QOS review (2025), the full NCC Group report and the SysTEX 2026 cache side-channel paper were not read in full | Obtain |
-| N13 | Does an enclave kernel with the nonlinear-SKB change corrupt large vsock packets? | Hardware: transfer payloads above 32 KiB in both directions and compare |
+| N13 | Does an enclave kernel with the nonlinear-SKB change corrupt large vsock packets? | Not reproduced on c6i/c7g/c8g with 6.12.119: 480 custom + 480 stock cases, 16 KiB/64 KiB/1 MiB/4 MiB, both directions, HTTP and raw AF_VSOCK; raw first send reaches 4 MiB. [Evidence](nitro-kernel-hardware-results.md#per-host-checks). Bounded result, not a guarantee for every Nitro platform |
 | N14 | Why 4.14, why `panic=30`, why 8 MiB, why virtio-mmio | Ask AWS |
 | N15 | Which vsock header fields the hypervisor forwards from the parent unchanged | Ask AWS |
 | N16 | How Amazon Linux 2023's 6.12 kernel is configured, and whether it carries the vsock patch | Read the package when PR 755 merges |
