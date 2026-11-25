@@ -47,7 +47,14 @@ fi
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch <"$src/vsock-pushback.patch"
 
 # AWS's configuration for its own enclave kernel, then our changes. The last assignment wins.
-cat "$src/aws-config-$aws_arch" "$src/nitro.config" >.config
+# `x86_64: <line>` and `aarch64: <line>` apply to one architecture
+for_arch() {
+  sed -e "s/^$aws_arch: //" -e '/^x86_64: /d' -e '/^aarch64: /d' "$1"
+}
+{
+  cat "$src/aws-config-$aws_arch"
+  for_arch "$src/nitro.config"
+} >.config
 
 # The same compiler name on every build platform: it is embedded in the kernel's version string
 make_kernel() {
@@ -72,11 +79,24 @@ while IFS= read -r line; do
     # Blank lines and comments
     *) continue ;;
   esac
-  if ! grep -qxF -- "$line" .config; then
-    echo "Kernel configuration lacks: $line" >&2
-    exit 1
-  fi
-done <"$src/required.config"
+  case "$line" in
+    "# CONFIG_"*)
+      # Off, or hidden because what it depends on is off: either way it is not built
+      option="${line#"# "}"
+      option="${option%" is not set"}"
+      if grep -q -- "^$option=" .config; then
+        echo "Kernel configuration enables: $option" >&2
+        exit 1
+      fi
+      ;;
+    *)
+      if ! grep -qxF -- "$line" .config; then
+        echo "Kernel configuration lacks: $line" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done < <(for_arch "$src/required.config")
 
 make_kernel -j"$(nproc)" "$image"
 

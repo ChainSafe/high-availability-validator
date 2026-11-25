@@ -122,6 +122,13 @@ int main(void) {
   puts("VSOCK ok");
   if (exists("/proc/modules")) fail("modules enabled");
   puts("MODULES disabled");
+  // QEMU attaches a virtio-mmio device: found from the command line on x86_64, the device
+  // tree on aarch64. Nitro presents vsock and the NSM the same way.
+  if (!exists("/sys/bus/virtio/devices/virtio0")) {
+    errno = ENODEV;
+    fail("virtio-mmio device not found");
+  }
+  puts("VIRTIO_MMIO ok");
   mount_like_aws_init();
 
 #ifdef TEST_NODE
