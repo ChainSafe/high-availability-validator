@@ -1,0 +1,18 @@
+Unable to find image 'rust:1.94.1-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55' locally
+docker.io/library/rust@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55: Pulling from library/rust
+c150dd3f5fc9: Already exists
+c2c3414b1d6b: Already exists
+de73ef470b7b: Already exists
+b267853a2602: Already exists
+5b2cfb71264f: Already exists
+Digest: sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55
+Status: Downloaded newer image for rust@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55
+Cloning into '/tmp/eif'...
+HEAD is now at 5bf1c75 Put KMS signing and its AWS SDK dependencies behind a default-on kms feature.
+    Updating crates.io index
+     Locking 274 packages to latest Rust 1.94.1 compatible versions
+      Adding clap v4.4.18 (available: v4.6.10)
+      Adding clap_builder v4.4.18 (available: v4.6.10)
+      Adding clap_derive v4.4.7 (available: v4.6.9)
+      Adding generic-array v0.14.7 (available: v0.14.9)
+      Adding sha2 v0.10.9 (available: v0.11.1)

@@ -1,0 +1,23 @@
+{
+  "probe": true,
+  "version": "0.1.0",
+  "tee": "nitro",
+  "node": "v26.13.1",
+  "arch": "x64",
+  "kernel": "4.14.256-209.484.amzn2.x86_64",
+  "kernelVersion": "#1 SMP Tue Jan 11 21:47:36 UTC 2022",
+  "cpus": 2,
+  "memoryMib": 3943,
+  "uptimeS": 2.94,
+  "timeMs": 1795605218503,
+  "clocksource": {
+    "current": "kvm-clock",
+    "available": "kvm-clock tsc"
+  },
+  "hwrng": {
+    "current": "nsm-hwrng",
+    "available": "nsm-hwrng"
+  },
+  "nsmDevice": true,
+  "cmdline": "reboot=k panic=30 pci=off nomodules console=ttyS0 i8042.noaux i8042.nomux i8042.nopnp i8042.dumbkbd random.trust_cpu=on virtio_mmio.device=4K@0xd0000000:5 virtio_mmio.device=4K@0xd0001000:6"
+}

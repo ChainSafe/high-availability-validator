@@ -1,0 +1,1 @@
+Linux ip-10-78-0-10.us-east-2.compute.internal 6.18.62-127.179.amzn2023.x86_64 #2 SMP PREEMPT_DYNAMIC Wed Nov 11 00:36:10 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux

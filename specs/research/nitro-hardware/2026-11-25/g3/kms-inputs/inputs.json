@@ -1,0 +1,10 @@
+{
+  "keyArn": "arn:aws:kms:us-east-2:304817156294:key/5a0cfe60-dbc9-49bf-bbd1-3365908c011f",
+  "keyId": "5a0cfe60-dbc9-49bf-bbd1-3365908c011f",
+  "parentRole": "test-nitro-1125-g3-parent",
+  "ciphertext": "/opt/nitro-hw/kms-inputs/ciphertext.bin",
+  "expectedSha256": "1d58d7382a4fd6155253f5cf2aef4f63d1d95c2cd42601154151e7d8fbeb8b49",
+  "testPlaintextBytes": 83,
+  "publicKeySha256": "9fd8eefd95db17d75a320e2a1d0a4f35b4f0e77093c0b85ba847e353d2d16b6a",
+  "ciphertextSha256": "b595778903b076d0fd35660149d559954422c15394118ba53482f568fb77c5d3"
+}

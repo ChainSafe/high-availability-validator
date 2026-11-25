@@ -1,0 +1,11 @@
+{
+  "CommandId": "d549c260-b454-4145-ac0e-f95a800c5195",
+  "InstanceId": "i-04ed8a43b87df529c",
+  "ResponseCode": 1,
+  "ExecutionStartDateTime": "2026-11-25T11:10:04.785Z",
+  "ExecutionElapsedTime": "PT42.872S",
+  "ExecutionEndDateTime": "2026-11-25T11:10:46.785Z",
+  "Status": "Failed",
+  "StandardOutputContent": "",
+  "StandardErrorContent": "failed to run commands: exit status 1"
+}

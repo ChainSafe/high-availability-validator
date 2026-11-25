@@ -1,0 +1,23 @@
+{
+  "command": [
+    "/opt/nitro-hw/repo/enclave/hardware/out/parent/bin/remote-signer",
+    "start",
+    "--tee",
+    "nitro",
+    "--probe",
+    "--nitro.eif",
+    "/opt/nitro-hw/repo/enclave/hardware/out/changed/probe.eif",
+    "--nitro.memory",
+    "4096",
+    "--nitro.cpus",
+    "2",
+    "--nitro.cid",
+    "16",
+    "--port",
+    "9000",
+    "--nitro.credentials",
+    "none"
+  ],
+  "debug": false,
+  "startedMs": 1795605173621
+}

@@ -1,0 +1,213 @@
+Connecting to the console for enclave 16...
+Successfully connected to the console.
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x411fd401]
+[    0.000000] Linux version 6.12.119 (build@build) (aarch64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP Mon Nov 23 00:00:00 UTC 2026
+[    0.000000] KASLR enabled
+[    0.000000] Machine model: linux,dummy-virt
+[    0.000000] PCI: Unknown option `off'
+[    0.000000] earlycon: uart0 at MMIO 0x0000000040001000 (options '')
+[    0.000000] printk: legacy bootconsole [uart0] enabled
+[    0.000000] efi: UEFI not found.
+[    0.000000] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+[    0.000000] NUMA: Faking a node at [mem 0x0000000080000000-0x000000017f7fffff]
+[    0.000000] NODE_DATA(0) allocated [mem 0x17eddfc80-0x17ee013bf]
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000080000000-0x00000000ffffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   [mem 0x0000000100000000-0x000000017f7fffff]
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000080000000-0x000000017f7fffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x000000017f7fffff]
+[    0.000000] On node 0, zone Normal: 2048 pages in unavailable ranges
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.0 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: Trusted OS migration not required
+[    0.000000] psci: SMC Calling Convention v1.1
+[    0.000000] smccc: KVM: hypervisor services detected (0x00000000 0x00000000 0x00000000 0x00000001)
+[    0.000000] Kernel is locked down from Kernel configuration; see man kernel_lockdown.7
+[    0.000000] percpu: Embedded 40 pages/cpu s45848 r0 d117992 u163840
+[    0.000000] Detected PIPT I-cache on CPU0
+[    0.000000] CPU features: detected: GIC system register CPU interface
+[    0.000000] CPU features: detected: Spectre-v4
+[    0.000000] CPU features: detected: Spectre-BHB
+[    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000] CPU features: detected: Broken broadcast TLBI completion
+[    0.000000] CPU features: detected: SSBS not fully self-synchronizing
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: reboot=k panic=30 pci=off nomodules console=ttyS0 random.trust_cpu=on root=/dev/ram0 earlycon=uart,mmio,0x40001000
+[    0.000000] Unknown kernel command line parameters "nomodules", will be passed to user space.
+[    0.000000] random: crng init done
+[    0.000000] Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000] Fallback order for Node 0: 0 
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 1046528
+[    0.000000] Policy zone: Normal
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:on, heap free:on
+[    0.000000] mem auto-init: clearing system memory may take some time...
+[    0.000000] software IO TLB: area num 2.
+[    0.000000] software IO TLB: mapped [mem 0x00000000fbfff000-0x00000000fffff000] (64MB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.000000] allocated 8388608 bytes of page_ext
+[    0.000000] rcu: Hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=128 to nr_cpu_ids=2.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] GICv3: 96 SPIs implemented
+[    0.000000] GICv3: 0 Extended SPIs implemented
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GICv3: GICv3 features: 16 PPIs, DirectLPI
+[    0.000000] GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+[    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x000000003ffb0000
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.000000] arch_timer: cp15 timer(s) running at 1050.00MHz (virt).
+[    0.000000] clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0xf2298382b6, max_idle_ns: 440795208269 ns
+[    0.000000] sched_clock: 61 bits at 1050MHz, resolution 0ns, wraps every 2199023255551ns
+[    0.000899] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.001532] Calibrating delay loop (skipped), value calculated using timer frequency.. 2100.00 BogoMIPS (lpj=4200000)
+[    0.002116] pid_max: default: 32768 minimum: 301
+[    0.002411] LSM: initializing lsm=lockdown,capability,landlock,yama
+[    0.002847] landlock: Up and running.
+[    0.003081] Yama: becoming mindful.
+[    0.003314] VFS: Disk quotas dquot_6.6.0
+[    0.003532] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.003919] Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.004324] Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.005361] rcu: Hierarchical SRCU implementation.
+[    0.005631] rcu: 	Max phase no-delay instances is 1000.
+[    0.005940] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.006486] EFI services will not be available.
+[    0.006768] smp: Bringing up secondary CPUs ...
+[    0.007169] Detected PIPT I-cache on CPU1
+[    0.007193] GICv3: CPU1: found redistributor 1 region 0:0x000000003ffd0000
+[    0.007234] CPU1: Booted secondary processor 0x0000000001 [0x411fd401]
+[    0.007298] smp: Brought up 1 node, 2 CPUs
+[    0.008461] SMP: Total of 2 processors activated.
+[    0.008715] CPU: All CPU(s) started at EL1
+[    0.008938] CPU features: detected: 32-bit EL0 Support
+[    0.009216] CPU features: detected: Instruction cache invalidation not required for I/D coherence
+[    0.009695] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.010161] CPU features: detected: Common not Private translations
+[    0.010504] CPU features: detected: CRC32 instructions
+[    0.010783] CPU features: detected: Data independent timing control (DIT)
+[    0.011165] CPU features: detected: Enhanced Virtualization Traps
+[    0.011498] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.011809] CPU features: detected: LSE atomic instructions
+[    0.012112] CPU features: detected: Privileged Access Never
+[    0.012416] CPU features: detected: RAS Extension Support
+[    0.012709] CPU features: detected: Random Number Generator
+[    0.013012] CPU features: detected: Stage-2 Force Write-Back
+[    0.013320] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.013738] alternatives: applying system-wide alternatives
+[    0.017904] CPU features: detected: Hardware dirty bit management on CPU0-1
+[    0.018361] Memory: 3907216K/4186112K available (10816K kernel code, 7704K rwdata, 2004K rodata, 1408K init, 2871K bss, 266872K reserved, 0K cma-reserved)
+[    0.019369] devtmpfs: initialized
+[    0.019855] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[    0.020234] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+[    0.020572] 0 pages in range for non-PLT usage
+[    0.020572] 518048 pages in range for PLT usage
+[    0.020864] DMI not present or invalid.
+[    0.022379] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.022801] DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
+[    0.023197] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.023623] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.024056] audit: initializing netlink subsys (disabled)
+[    0.024384] audit: type=2000 audit(0.020:1): state=initialized audit_enabled=0 res=1
+[    0.024414] thermal_sys: Registered thermal governor 'fair_share'
+[    0.024835] thermal_sys: Registered thermal governor 'step_wise'
+[    0.025165] thermal_sys: Registered thermal governor 'user_space'
+[    0.025497] cpuidle: using governor ladder
+[    0.026064] cpuidle: using governor menu
+[    0.026295] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.026683] ASID allocator initialised with 32768 entries
+[    0.027353] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.027720] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.028056] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+[    0.028420] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.028756] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.029123] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.029459] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+[    0.029822] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+[    0.030476] ACPI: Interpreter disabled.
+[    0.030697] iommu: Default domain type: Translated
+[    0.030952] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.031353] SCSI subsystem initialized
+[    0.031566] pps_core: LinuxPPS API ver. 1 registered
+[    0.031832] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.032324] PTP clock support registered
+[    0.032679] NetLabel: Initializing
+[    0.032863] NetLabel:  domain hash size = 128
+[    0.033096] NetLabel:  protocols = UNLABELED CIPSOv4 CALIPSO
+[    0.033413] NetLabel:  unlabeled traffic allowed by default
+[    0.033760] vgaarb: loaded
+[    0.033940] clocksource: Switched to clocksource arch_sys_counter
+[    0.034392] pnp: PnP ACPI: disabled
+[    0.034746] NET: Registered PF_INET protocol family
+[    0.035058] IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.036108] tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[    0.036577] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.036999] TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.037504] TCP bind hash table entries: 32768 (order: 8, 1048576 bytes, linear)
+[    0.038204] TCP: Hash tables configured (established 32768 bind 32768)
+[    0.038583] UDP hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[    0.038975] UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[    0.039422] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.039831] RPC: Registered named UNIX socket transport module.
+[    0.040150] RPC: Registered udp transport module.
+[    0.040401] RPC: Registered tcp transport module.
+[    0.040655] RPC: Registered tcp-with-tls transport module.
+[    0.040950] RPC: Registered tcp NFSv4.1 backchannel transport module.
+[    0.041299] PCI: CLS 0 bytes, default 64
+[    0.041581] Unpacking initramfs...
+[    0.046093] Initialise system trusted keyrings
+[    0.046367] Key type blacklist registered
+[    0.046648] workingset: timestamp_bits=36 max_order=20 bucket_order=0
+[    0.047010] zbud: loaded
+[    0.047265] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.047796] NFS: Registering the id_resolver key type
+[    0.048078] Key type id_resolver registered
+[    0.048306] Key type id_legacy registered
+[    0.048531] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
+[    0.048901] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
+[    0.059621] Key type asymmetric registered
+[    0.059851] Asymmetric key parser 'x509' registered
+[    0.060147] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 251)
+[    0.060921] Serial: 8250/16550 driver, 1 ports, IRQ sharing disabled
+[    0.061452] printk: legacy console [ttyS0] disabled
+[    0.061771] 40001000.uart: ttyS0 at MMIO 0x40001000 (irq = 15, base_baud = 1500000) is a 16550A
+[    0.062315] printk: legacy console [ttyS0] enabled
+[    0.062315] printk: legacy console [ttyS0] enabled
+[    0.062860] printk: legacy bootconsole [uart0] disabled
+[    0.062860] printk: legacy bootconsole [uart0] disabled
+[    0.064265] loop: module loaded
+[    0.064675] Loading iSCSI transport class v2.0-870.
+[    0.065755] iscsi: registered transport (tcp)
+[    0.066035] tun: Universal TUN/TAP device driver, 1.6
+[    0.066485] rtc-pl031 40002000.rtc: registered as rtc0
+[    0.066786] rtc-pl031 40002000.rtc: setting system clock to 2026-11-25T11:13:05 UTC (1795605185)
+[    0.067478] Initializing XFRM netlink socket
+[    0.067741] NET: Registered PF_INET6 protocol family
+[    0.068089] watchdog: NMI not fully supported
+[    0.068338] watchdog: Hard watchdog permanently disabled
+[    0.069967] Segment Routing with IPv6
+[    0.070192] In-situ OAM (IOAM) with IPv6
+[    0.070456] NET: Registered PF_PACKET protocol family
+[    0.070753] Bridge firewalling registered
+[    0.071003] Key type dns_resolver registered
+[    0.071288] NET: Registered PF_VSOCK protocol family
+[    0.072751] registered taskstats version 1
+[    0.072994] Loading compiled-in X.509 certificates
+[    0.076982] Demotion targets for Node 0: null
+[    0.077293] Key type .fscrypt registered
+[    0.077518] Key type fscrypt-provisioning registered
+[    0.077898] Key type encrypted registered
+[    0.078199] clk: Disabling unused clocks
+[    1.126493] Freeing initrd memory: 92796K
+[    1.127304] Freeing unused kernel memory: 1408K
+[    1.135466] Checked W+X mappings: passed, no W+X pages found
+[    1.135658] Run /init as init process
+[    1.150979] nitro-hardware: diagnostic userspace started

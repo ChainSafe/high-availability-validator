@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "authenticated": false,
+  "roundTripMs": 1,
+  "bytes": 48,
+  "mode": 4,
+  "isServerReply": true,
+  "stratum": 3,
+  "originMatches": true,
+  "serverTimeMs": 1795604354356,
+  "enclaveTimeMs": 1795604353952,
+  "serverMinusEnclaveMs": 404
+}

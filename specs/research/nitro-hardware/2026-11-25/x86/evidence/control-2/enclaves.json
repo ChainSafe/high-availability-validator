@@ -1,0 +1,22 @@
+[
+  {
+    "EnclaveName": "probe",
+    "EnclaveID": "i-0bb6cdbaf9ea5ce1c-enc1a212692aff83df",
+    "ProcessID": 49648,
+    "EnclaveCID": 16,
+    "NumberOfCPUs": 2,
+    "CPUIDs": [
+      1,
+      3
+    ],
+    "MemoryMiB": 4096,
+    "State": "RUNNING",
+    "Flags": "NONE",
+    "Measurements": {
+      "HashAlgorithm": "Sha512_48 { .. }",
+      "PCR0": "bae7d5500ac60abe4320e78eac2bef22f1197db55805a0eb72c6728428d131e1d4166d266b6db8c7e6421670b3da2477",
+      "PCR1": "c4c9dca628656f3d29c96b20c3e594e522239beae31630c42f70cb07b945347673528a6df0f9eec5b2f5dc3541505248",
+      "PCR2": "d58ea7ddb4c81da66cf20206541df41bfd1ee3c0c292ab937b7c1c4dd59c23deec8c9c8c8c338ae1a1e1047dddee74bc"
+    }
+  }
+]

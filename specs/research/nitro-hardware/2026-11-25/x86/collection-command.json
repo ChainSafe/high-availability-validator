@@ -1,0 +1,11 @@
+{
+  "CommandId": "f0518066-39c4-45e1-b7e9-e9f9ee7bc3cb",
+  "InstanceId": "i-0bb6cdbaf9ea5ce1c",
+  "ResponseCode": 0,
+  "ExecutionStartDateTime": "2026-11-25T11:14:16.643Z",
+  "ExecutionElapsedTime": "PT0.08S",
+  "ExecutionEndDateTime": "2026-11-25T11:14:16.643Z",
+  "Status": "Success",
+  "StandardOutputContent": "",
+  "StandardErrorContent": ""
+}

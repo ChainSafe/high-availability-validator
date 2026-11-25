@@ -1,0 +1,142 @@
+[
+  {
+    "address": "aws_eip.parent",
+    "actions": [
+      "delete"
+    ],
+    "id": "eipalloc-0a645d54f01db1200"
+  },
+  {
+    "address": "aws_iam_instance_profile.parent",
+    "actions": [
+      "delete"
+    ],
+    "id": "test-nitro-1125-g3-parent"
+  },
+  {
+    "address": "aws_iam_role.parent",
+    "actions": [
+      "delete"
+    ],
+    "id": "test-nitro-1125-g3-parent"
+  },
+  {
+    "address": "aws_iam_role_policy.ssm",
+    "actions": [
+      "delete"
+    ],
+    "id": "test-nitro-1125-g3-parent:ssm-transport"
+  },
+  {
+    "address": "aws_instance.parent",
+    "actions": [
+      "delete"
+    ],
+    "id": "i-04ed8a43b87df529c"
+  },
+  {
+    "address": "aws_security_group.parent",
+    "actions": [
+      "delete"
+    ],
+    "id": "sg-053d0225aff77eddf"
+  },
+  {
+    "address": "module.network.aws_internet_gateway.test",
+    "actions": [
+      "delete"
+    ],
+    "id": "igw-0661bb56bf05043be"
+  },
+  {
+    "address": "module.network.aws_route.internet",
+    "actions": [
+      "delete"
+    ],
+    "id": "r-rtb-07aab96c8fc5b3fc31080289494"
+  },
+  {
+    "address": "module.network.aws_route_table.test",
+    "actions": [
+      "delete"
+    ],
+    "id": "rtb-07aab96c8fc5b3fc3"
+  },
+  {
+    "address": "module.network.aws_route_table_association.test[\"us-east-2a\"]",
+    "actions": [
+      "delete"
+    ],
+    "id": "rtbassoc-0d394fa6f3757f859"
+  },
+  {
+    "address": "module.network.aws_s3_bucket.transfer",
+    "actions": [
+      "delete"
+    ],
+    "id": "test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099"
+  },
+  {
+    "address": "module.network.aws_s3_bucket_lifecycle_configuration.transfer",
+    "actions": [
+      "delete"
+    ],
+    "id": "test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099"
+  },
+  {
+    "address": "module.network.aws_s3_bucket_ownership_controls.transfer",
+    "actions": [
+      "delete"
+    ],
+    "id": "test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099"
+  },
+  {
+    "address": "module.network.aws_s3_bucket_policy.transfer",
+    "actions": [
+      "delete"
+    ],
+    "id": "test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099"
+  },
+  {
+    "address": "module.network.aws_s3_bucket_public_access_block.transfer",
+    "actions": [
+      "delete"
+    ],
+    "id": "test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099"
+  },
+  {
+    "address": "module.network.aws_s3_bucket_server_side_encryption_configuration.transfer",
+    "actions": [
+      "delete"
+    ],
+    "id": "test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099"
+  },
+  {
+    "address": "module.network.aws_s3_bucket_versioning.transfer",
+    "actions": [
+      "delete"
+    ],
+    "id": "test-nitro-1125-g3-ansible-0126faca0d2e2ae1199d472099"
+  },
+  {
+    "address": "module.network.aws_subnet.test[\"us-east-2a\"]",
+    "actions": [
+      "delete"
+    ],
+    "id": "subnet-0c290c98492c222ac"
+  },
+  {
+    "address": "module.network.aws_vpc.test",
+    "actions": [
+      "delete"
+    ],
+    "id": "vpc-0ea471e378593dc77"
+  },
+  {
+    "address": "module.release[0].aws_kms_key.bundle",
+    "actions": [
+      "delete"
+    ],
+    "id": "5a0cfe60-dbc9-49bf-bbd1-3365908c011f"
+  }
+]

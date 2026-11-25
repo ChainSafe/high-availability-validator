@@ -1,0 +1,36 @@
+{
+  "arch": "x86_64",
+  "inputs": {
+    "kernel": {
+      "file": "enclave/kernel/out/ci-amd64/first/bzImage",
+      "sha256": "4d00cf339eee74c77de182ee2aa23156556efd564018c7f2bbce8e1cfdfb6a2e"
+    },
+    "cmdline": {
+      "file": "enclave/kernel/out/ci-amd64/first/cmdline",
+      "sha256": "10e182738c73d88854c480aa22032474cfc9e82443d39ce92bf5fa1684fee68d"
+    },
+    "init": {
+      "file": "/tools/x86_64/init",
+      "sha256": "cfbdb931debc32c67b5a4ec90da97310e3576d261c76a98fb82486937e251011"
+    },
+    "rootfs_tar": {
+      "file": "enclave/hardware/out/rootfs.tar",
+      "sha256": "c96dbaf2e4f5019f44de3b6a8b9ea0a8f42bb8e89e9396b4f16dd5cfc21902f9"
+    },
+    "image_config": {
+      "file": "enclave/hardware/out/changed-config.json",
+      "sha256": "b2e3402c4cc1fac2f84e581e827d73d0e591900edbdeb4e8d8cf563df2898ad6"
+    }
+  },
+  "image_id": "sha256:13bb13d2531748e6a923a32e22647cd0ef320da7324ef92e3afa17fb14d7d4c5",
+  "command": [
+    "/usr/local/bin/probe-entrypoint"
+  ],
+  "bootstrap_commit": "f718dea60a9d9bb8b8682fd852ad793912f3c5db",
+  "image_format_commit": "5bf1c75115160429a9e1a7575336f77e5808c79a",
+  "outputs": {
+    "bootstrap.cpio.gz": "49150ea6c1120c9d62ec59c1ecc5ae306981029f65c32814564af78ec27d932f",
+    "rootfs.cpio.gz": "1282ef811c0d6fd6dbaaddfb70228ae8c43b8fd51603e7c8534e2bb265b8e106",
+    "probe.eif": "9274bd268ba0dab070bfb37815f824c0cd1d45893446e9fa7b012e36e3b4d471"
+  }
+}

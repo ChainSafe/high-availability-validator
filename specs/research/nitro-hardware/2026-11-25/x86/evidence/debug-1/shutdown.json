@@ -1,0 +1,9 @@
+{
+  "signal": "stop",
+  "elapsedS": 0.8120828940000138,
+  "enclaves": [],
+  "exit": {
+    "code": 0,
+    "exitedMs": 1795605211322
+  }
+}

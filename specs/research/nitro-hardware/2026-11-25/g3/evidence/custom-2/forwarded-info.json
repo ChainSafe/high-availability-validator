@@ -1,0 +1,23 @@
+{
+  "probe": true,
+  "version": "0.1.0",
+  "tee": "nitro",
+  "node": "v26.13.1",
+  "arch": "arm64",
+  "kernel": "6.12.119",
+  "kernelVersion": "#1 SMP Mon Nov 23 00:00:00 UTC 2026",
+  "cpus": 2,
+  "memoryMib": 3919,
+  "uptimeS": 2.36,
+  "timeMs": 1795605163801,
+  "clocksource": {
+    "current": "arch_sys_counter",
+    "available": "arch_sys_counter"
+  },
+  "hwrng": {
+    "current": "nsm-hwrng",
+    "available": "nsm-hwrng none"
+  },
+  "nsmDevice": true,
+  "cmdline": "reboot=k panic=30 pci=off nomodules console=ttyS0 random.trust_cpu=on root=/dev/ram0 earlycon=uart,mmio,0x40001000"
+}

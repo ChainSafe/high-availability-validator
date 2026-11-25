@@ -1,0 +1,9 @@
+{
+  "keyArn": "arn:aws:kms:us-east-2:304817156294:key/5a0cfe60-dbc9-49bf-bbd1-3365908c011f",
+  "callerArn": "arn:aws:sts::304817156294:assumed-role/test-nitro-1125-g3-parent/i-04ed8a43b87df529c",
+  "expectDenied": true,
+  "released": false,
+  "errorCode": "AccessDeniedException",
+  "errorMessage": "User: arn:aws:sts::304817156294:assumed-role/test-nitro-1125-g3-parent/i-04ed8a43b87df529c is not authorized to perform: kms:Decrypt on resource: arn:aws:kms:us-east-2:304817156294:key/5a0cfe60-dbc9-49bf-bbd1-3365908c011f because no resource-based policy allows the kms:Decrypt action",
+  "ok": true
+}

@@ -1,0 +1,34 @@
+{
+  "timeMs": 1795605163455,
+  "randomBytesMs": 0.07690899999988687,
+  "startup": {
+    "text": "{\"userspaceMonotonicS\":0.961014151,\"realtimeS\":1795605162.407657385,\"getrandomNonblockBytes\":32,\"getrandomNonblockErrno\":0,\"getrandomBytes\":32,\"getrandomErrno\":0,\"getrandomElapsedMs\":0.003023,\"securityfsMount\":0,\"securityfsErrno\":0}"
+  },
+  "rawVsock": {
+    "text": "raw AF_VSOCK ready on 9001; maximum 64 workers; per-I/O timeout 5 seconds\n",
+    "truncated": false
+  },
+  "exists": {
+    "/proc/kcore": false,
+    "/dev/mem": false,
+    "/dev/port": false,
+    "/proc/modules": false,
+    "/dev/ptp0": false
+  },
+  "lockdown": {
+    "text": "none integrity [confidentiality]"
+  },
+  "meminfo": {
+    "text": "MemTotal:        4013444 kB\nMemFree:         3519024 kB\nMemAvailable:    3453508 kB\nBuffers:               0 kB\nCached:           364788 kB\nSwapCached:            0 kB\nActive:               12 kB\nInactive:          53564 kB\nActive(anon):         12 kB\nInactive(anon):    53564 kB\nActive(file):          0 kB\nInactive(file):        0 kB\nUnevictable:      364780 kB\nMlocked:               0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nZswap:                 0 kB\nZswapped:              0 kB\nDirty:                 0 kB\nWriteback:             0 kB\nAnonPages:         53652 kB\nMapped:            56548 kB\nShmem:                 8 kB\nKReclaimable:      19772 kB\nSlab:              30592 kB\nSReclaimable:      19772 kB\nSUnreclaim:        10820 kB\nKernelStack:        1104 kB\nPageTables:         1452 kB\nSecPageTables:         0 kB\nNFS_Unstable:          0 kB\nBounce:                0 kB\nWritebackTmp:          0 kB\nCommitLimit:     2006720 kB\nCommitted_AS:     138264 kB\nVmallocTotal:   261087232 kB\nVmallocUsed:        3244 kB\nVmallocChunk:          0 kB\nPercpu:              320 kB\nAnonHugePages:         0 kB\nShmemHugePages:        0 kB\nShmemPmdMapped:        0 kB\nFileHugePages:         0 kB\nFilePmdMapped:         0 kB\nHugePages_Total:       0\nHugePages_Free:        0\nHugePages_Rsvd:        0\nHugePages_Surp:        0\nHugepagesize:       2048 kB\nHugetlb:               0 kB"
+  },
+  "cgroups": {
+    "text": "#subsys_name\thierarchy\tnum_cgroups\tenabled\ncpu\t1\t1\t1\ncpuacct\t2\t1\t1\nblkio\t3\t1\t1\ndevices\t4\t1\t1\nfreezer\t5\t1\t1\nnet_cls\t6\t1\t1\nperf_event\t7\t1\t1\nnet_prio\t8\t1\t1\nhugetlb\t9\t1\t1\npids\t10\t1\t1"
+  },
+  "cpuinfo": {
+    "text": "processor\t: 0\nBogoMIPS\t: 2000.00\nFeatures\t: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm jscvt fcma lrcpc dcpop sha3 asimddp sha512 asimdfhm dit uscat ilrcpc flagm sb dcpodp flagm2 frint i8mm bf16 dgh rng bti\nCPU implementer\t: 0x41\nCPU architecture: 8\nCPU variant\t: 0x0\nCPU part\t: 0xd4f\nCPU revision\t: 1\n\nprocessor\t: 1\nBogoMIPS\t: 2000.00\nFeatures\t: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm jscvt fcma lrcpc dcpop sha3 asimddp sha512 asimdfhm dit uscat ilrcpc flagm sb dcpodp flagm2 frint i8mm bf16 dgh rng bti\nCPU implementer\t: 0x41\nCPU architecture: 8\nCPU variant\t: 0x0\nCPU part\t: 0xd4f\nCPU revision\t: 1"
+  },
+  "kernelText": [],
+  "kernelCode": [
+    "  80200000-80e9ffff : Kernel code"
+  ]
+}

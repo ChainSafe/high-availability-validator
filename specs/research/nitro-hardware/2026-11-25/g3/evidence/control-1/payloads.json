@@ -1,0 +1,1842 @@
+[
+  {
+    "transport": "http-down",
+    "bytes": 16384,
+    "repetition": 0,
+    "expectedSha256": "c302af759174b926316ef63bf22c4e91566375eafec60cd79b92a88c4a7a3751",
+    "observedSha256": "c302af759174b926316ef63bf22c4e91566375eafec60cd79b92a88c4a7a3751",
+    "advertisedSha256": "c302af759174b926316ef63bf22c4e91566375eafec60cd79b92a88c4a7a3751",
+    "receivedBytes": 16384,
+    "ok": true,
+    "elapsedS": 0.008043789999874207
+  },
+  {
+    "transport": "http-up",
+    "bytes": 16384,
+    "repetition": 0,
+    "expectedSha256": "c302af759174b926316ef63bf22c4e91566375eafec60cd79b92a88c4a7a3751",
+    "response": {
+      "ok": true,
+      "bytes": 16384,
+      "sha256": "c302af759174b926316ef63bf22c4e91566375eafec60cd79b92a88c4a7a3751"
+    },
+    "ok": true,
+    "elapsedS": 0.004282270999965476
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 16384,
+    "repetition": 0,
+    "expectedSha256": "85530273d17060e2eaa21e23250794f68a9921879c950cf328ade909e95c1bce",
+    "observedSha256": "85530273d17060e2eaa21e23250794f68a9921879c950cf328ade909e95c1bce",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0004934749999847554
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 16384,
+    "repetition": 0,
+    "expectedSha256": "85530273d17060e2eaa21e23250794f68a9921879c950cf328ade909e95c1bce",
+    "observedSha256": "85530273d17060e2eaa21e23250794f68a9921879c950cf328ade909e95c1bce",
+    "firstParentSend": 16384,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00036639199993260263
+  },
+  {
+    "transport": "http-down",
+    "bytes": 16384,
+    "repetition": 1,
+    "expectedSha256": "387e8c81cd54c76565161e3ca4783ff52494fd52a46fbcb4164ba67ff6968fbb",
+    "observedSha256": "387e8c81cd54c76565161e3ca4783ff52494fd52a46fbcb4164ba67ff6968fbb",
+    "advertisedSha256": "387e8c81cd54c76565161e3ca4783ff52494fd52a46fbcb4164ba67ff6968fbb",
+    "receivedBytes": 16384,
+    "ok": true,
+    "elapsedS": 0.0025213159999566415
+  },
+  {
+    "transport": "http-up",
+    "bytes": 16384,
+    "repetition": 1,
+    "expectedSha256": "387e8c81cd54c76565161e3ca4783ff52494fd52a46fbcb4164ba67ff6968fbb",
+    "response": {
+      "ok": true,
+      "bytes": 16384,
+      "sha256": "387e8c81cd54c76565161e3ca4783ff52494fd52a46fbcb4164ba67ff6968fbb"
+    },
+    "ok": true,
+    "elapsedS": 0.0012352010000995506
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 16384,
+    "repetition": 1,
+    "expectedSha256": "813ac1e9138d98dc3f8e26d92f9d7eb21af4c5090f8b9ba42747b7e72511665d",
+    "observedSha256": "813ac1e9138d98dc3f8e26d92f9d7eb21af4c5090f8b9ba42747b7e72511665d",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0003155090000745986
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 16384,
+    "repetition": 1,
+    "expectedSha256": "813ac1e9138d98dc3f8e26d92f9d7eb21af4c5090f8b9ba42747b7e72511665d",
+    "observedSha256": "813ac1e9138d98dc3f8e26d92f9d7eb21af4c5090f8b9ba42747b7e72511665d",
+    "firstParentSend": 16384,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00030751400004191964
+  },
+  {
+    "transport": "http-down",
+    "bytes": 16384,
+    "repetition": 2,
+    "expectedSha256": "84872ccb60c88ddc5dd7c75e0569101290c47a49562eb4b39bc98c64ca6a8aaf",
+    "observedSha256": "84872ccb60c88ddc5dd7c75e0569101290c47a49562eb4b39bc98c64ca6a8aaf",
+    "advertisedSha256": "84872ccb60c88ddc5dd7c75e0569101290c47a49562eb4b39bc98c64ca6a8aaf",
+    "receivedBytes": 16384,
+    "ok": true,
+    "elapsedS": 0.002401529000053415
+  },
+  {
+    "transport": "http-up",
+    "bytes": 16384,
+    "repetition": 2,
+    "expectedSha256": "84872ccb60c88ddc5dd7c75e0569101290c47a49562eb4b39bc98c64ca6a8aaf",
+    "response": {
+      "ok": true,
+      "bytes": 16384,
+      "sha256": "84872ccb60c88ddc5dd7c75e0569101290c47a49562eb4b39bc98c64ca6a8aaf"
+    },
+    "ok": true,
+    "elapsedS": 0.0010830490000444115
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 16384,
+    "repetition": 2,
+    "expectedSha256": "d0c52324ea7c03049588d6fe4555a245d4f09633895a6afb361576232833749d",
+    "observedSha256": "d0c52324ea7c03049588d6fe4555a245d4f09633895a6afb361576232833749d",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0003035580000414484
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 16384,
+    "repetition": 2,
+    "expectedSha256": "d0c52324ea7c03049588d6fe4555a245d4f09633895a6afb361576232833749d",
+    "observedSha256": "d0c52324ea7c03049588d6fe4555a245d4f09633895a6afb361576232833749d",
+    "firstParentSend": 16384,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0002990729999510222
+  },
+  {
+    "transport": "http-down",
+    "bytes": 16384,
+    "repetition": 3,
+    "expectedSha256": "bd825fd3025f4822cdaa2a178a0f38e300dd5ae4fcb2ce6964b51811321db93a",
+    "observedSha256": "bd825fd3025f4822cdaa2a178a0f38e300dd5ae4fcb2ce6964b51811321db93a",
+    "advertisedSha256": "bd825fd3025f4822cdaa2a178a0f38e300dd5ae4fcb2ce6964b51811321db93a",
+    "receivedBytes": 16384,
+    "ok": true,
+    "elapsedS": 0.0024945119998847076
+  },
+  {
+    "transport": "http-up",
+    "bytes": 16384,
+    "repetition": 3,
+    "expectedSha256": "bd825fd3025f4822cdaa2a178a0f38e300dd5ae4fcb2ce6964b51811321db93a",
+    "response": {
+      "ok": true,
+      "bytes": 16384,
+      "sha256": "bd825fd3025f4822cdaa2a178a0f38e300dd5ae4fcb2ce6964b51811321db93a"
+    },
+    "ok": true,
+    "elapsedS": 0.0011006450001787016
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 16384,
+    "repetition": 3,
+    "expectedSha256": "d2afd6d2946161ac39cd022ff2c5e5ce7bd3810d7f322516c9669d5e80129de3",
+    "observedSha256": "d2afd6d2946161ac39cd022ff2c5e5ce7bd3810d7f322516c9669d5e80129de3",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00034981900012098777
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 16384,
+    "repetition": 3,
+    "expectedSha256": "d2afd6d2946161ac39cd022ff2c5e5ce7bd3810d7f322516c9669d5e80129de3",
+    "observedSha256": "d2afd6d2946161ac39cd022ff2c5e5ce7bd3810d7f322516c9669d5e80129de3",
+    "firstParentSend": 16384,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0002984200000355486
+  },
+  {
+    "transport": "http-down",
+    "bytes": 16384,
+    "repetition": 4,
+    "expectedSha256": "6a18e444a146b21385d7a6a67fceb9d8c67a014abff11ac07f23930cbdf0f2a2",
+    "observedSha256": "6a18e444a146b21385d7a6a67fceb9d8c67a014abff11ac07f23930cbdf0f2a2",
+    "advertisedSha256": "6a18e444a146b21385d7a6a67fceb9d8c67a014abff11ac07f23930cbdf0f2a2",
+    "receivedBytes": 16384,
+    "ok": true,
+    "elapsedS": 0.002533395999989807
+  },
+  {
+    "transport": "http-up",
+    "bytes": 16384,
+    "repetition": 4,
+    "expectedSha256": "6a18e444a146b21385d7a6a67fceb9d8c67a014abff11ac07f23930cbdf0f2a2",
+    "response": {
+      "ok": true,
+      "bytes": 16384,
+      "sha256": "6a18e444a146b21385d7a6a67fceb9d8c67a014abff11ac07f23930cbdf0f2a2"
+    },
+    "ok": true,
+    "elapsedS": 0.001215181999896231
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 16384,
+    "repetition": 4,
+    "expectedSha256": "cbfaae7922c6f1fac7595c079fa958e0f06ef21f712480aedf984f849a4193f4",
+    "observedSha256": "cbfaae7922c6f1fac7595c079fa958e0f06ef21f712480aedf984f849a4193f4",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00033135400008177385
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 16384,
+    "repetition": 4,
+    "expectedSha256": "cbfaae7922c6f1fac7595c079fa958e0f06ef21f712480aedf984f849a4193f4",
+    "observedSha256": "cbfaae7922c6f1fac7595c079fa958e0f06ef21f712480aedf984f849a4193f4",
+    "firstParentSend": 16384,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0002953769999294309
+  },
+  {
+    "transport": "http-down",
+    "bytes": 16384,
+    "repetition": 5,
+    "expectedSha256": "91999a967daf6dd78945db7b7f388c890e37ee0954c7b6ecbbd01bc432c0eb4d",
+    "observedSha256": "91999a967daf6dd78945db7b7f388c890e37ee0954c7b6ecbbd01bc432c0eb4d",
+    "advertisedSha256": "91999a967daf6dd78945db7b7f388c890e37ee0954c7b6ecbbd01bc432c0eb4d",
+    "receivedBytes": 16384,
+    "ok": true,
+    "elapsedS": 0.005971262000002753
+  },
+  {
+    "transport": "http-up",
+    "bytes": 16384,
+    "repetition": 5,
+    "expectedSha256": "91999a967daf6dd78945db7b7f388c890e37ee0954c7b6ecbbd01bc432c0eb4d",
+    "response": {
+      "ok": true,
+      "bytes": 16384,
+      "sha256": "91999a967daf6dd78945db7b7f388c890e37ee0954c7b6ecbbd01bc432c0eb4d"
+    },
+    "ok": true,
+    "elapsedS": 0.002920265000057043
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 16384,
+    "repetition": 5,
+    "expectedSha256": "f4a131b23d91c1022379ebacc7fc06a7951eaca3b823faddbc561abed4130cf0",
+    "observedSha256": "f4a131b23d91c1022379ebacc7fc06a7951eaca3b823faddbc561abed4130cf0",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0003262690001974988
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 16384,
+    "repetition": 5,
+    "expectedSha256": "f4a131b23d91c1022379ebacc7fc06a7951eaca3b823faddbc561abed4130cf0",
+    "observedSha256": "f4a131b23d91c1022379ebacc7fc06a7951eaca3b823faddbc561abed4130cf0",
+    "firstParentSend": 16384,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00030646999994132784
+  },
+  {
+    "transport": "http-down",
+    "bytes": 16384,
+    "repetition": 6,
+    "expectedSha256": "8ccf3037a4567dedd17536992187bfe02be5e3cf162b23bd75252f11526d1d0b",
+    "observedSha256": "8ccf3037a4567dedd17536992187bfe02be5e3cf162b23bd75252f11526d1d0b",
+    "advertisedSha256": "8ccf3037a4567dedd17536992187bfe02be5e3cf162b23bd75252f11526d1d0b",
+    "receivedBytes": 16384,
+    "ok": true,
+    "elapsedS": 0.0025011870000071212
+  },
+  {
+    "transport": "http-up",
+    "bytes": 16384,
+    "repetition": 6,
+    "expectedSha256": "8ccf3037a4567dedd17536992187bfe02be5e3cf162b23bd75252f11526d1d0b",
+    "response": {
+      "ok": true,
+      "bytes": 16384,
+      "sha256": "8ccf3037a4567dedd17536992187bfe02be5e3cf162b23bd75252f11526d1d0b"
+    },
+    "ok": true,
+    "elapsedS": 0.0010898200000610814
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 16384,
+    "repetition": 6,
+    "expectedSha256": "ca57c315ae72eaa3372d85cccec38ea19ec5276fecc9fb467bedbe3cb92172a4",
+    "observedSha256": "ca57c315ae72eaa3372d85cccec38ea19ec5276fecc9fb467bedbe3cb92172a4",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0003139539999210683
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 16384,
+    "repetition": 6,
+    "expectedSha256": "ca57c315ae72eaa3372d85cccec38ea19ec5276fecc9fb467bedbe3cb92172a4",
+    "observedSha256": "ca57c315ae72eaa3372d85cccec38ea19ec5276fecc9fb467bedbe3cb92172a4",
+    "firstParentSend": 16384,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0003229120000014518
+  },
+  {
+    "transport": "http-down",
+    "bytes": 16384,
+    "repetition": 7,
+    "expectedSha256": "a90851b254010579b20cc0b8d0cd7ee89b165259e700b7748f4e528d14c145de",
+    "observedSha256": "a90851b254010579b20cc0b8d0cd7ee89b165259e700b7748f4e528d14c145de",
+    "advertisedSha256": "a90851b254010579b20cc0b8d0cd7ee89b165259e700b7748f4e528d14c145de",
+    "receivedBytes": 16384,
+    "ok": true,
+    "elapsedS": 0.002527507000195328
+  },
+  {
+    "transport": "http-up",
+    "bytes": 16384,
+    "repetition": 7,
+    "expectedSha256": "a90851b254010579b20cc0b8d0cd7ee89b165259e700b7748f4e528d14c145de",
+    "response": {
+      "ok": true,
+      "bytes": 16384,
+      "sha256": "a90851b254010579b20cc0b8d0cd7ee89b165259e700b7748f4e528d14c145de"
+    },
+    "ok": true,
+    "elapsedS": 0.0010371260000283655
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 16384,
+    "repetition": 7,
+    "expectedSha256": "2c28a9dfc2cb86a00a85314a338d5e0cd203f67f495ab59c3d5e0ae55d56e80a",
+    "observedSha256": "2c28a9dfc2cb86a00a85314a338d5e0cd203f67f495ab59c3d5e0ae55d56e80a",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00031632299987904844
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 16384,
+    "repetition": 7,
+    "expectedSha256": "2c28a9dfc2cb86a00a85314a338d5e0cd203f67f495ab59c3d5e0ae55d56e80a",
+    "observedSha256": "2c28a9dfc2cb86a00a85314a338d5e0cd203f67f495ab59c3d5e0ae55d56e80a",
+    "firstParentSend": 16384,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00030419399990933016
+  },
+  {
+    "transport": "http-down",
+    "bytes": 16384,
+    "repetition": 8,
+    "expectedSha256": "7af490931a7a42ec9cb63457f9d68c48af7436ec75ef6402ae3e940525b2a153",
+    "observedSha256": "7af490931a7a42ec9cb63457f9d68c48af7436ec75ef6402ae3e940525b2a153",
+    "advertisedSha256": "7af490931a7a42ec9cb63457f9d68c48af7436ec75ef6402ae3e940525b2a153",
+    "receivedBytes": 16384,
+    "ok": true,
+    "elapsedS": 0.0023720090000551863
+  },
+  {
+    "transport": "http-up",
+    "bytes": 16384,
+    "repetition": 8,
+    "expectedSha256": "7af490931a7a42ec9cb63457f9d68c48af7436ec75ef6402ae3e940525b2a153",
+    "response": {
+      "ok": true,
+      "bytes": 16384,
+      "sha256": "7af490931a7a42ec9cb63457f9d68c48af7436ec75ef6402ae3e940525b2a153"
+    },
+    "ok": true,
+    "elapsedS": 0.0013463090001550881
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 16384,
+    "repetition": 8,
+    "expectedSha256": "9569e38287cc201ff7b2c7637bd535397165d3664fbf70873f3ea37d5d060b2c",
+    "observedSha256": "9569e38287cc201ff7b2c7637bd535397165d3664fbf70873f3ea37d5d060b2c",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00031040299995765963
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 16384,
+    "repetition": 8,
+    "expectedSha256": "9569e38287cc201ff7b2c7637bd535397165d3664fbf70873f3ea37d5d060b2c",
+    "observedSha256": "9569e38287cc201ff7b2c7637bd535397165d3664fbf70873f3ea37d5d060b2c",
+    "firstParentSend": 16384,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00030995699989944114
+  },
+  {
+    "transport": "http-down",
+    "bytes": 16384,
+    "repetition": 9,
+    "expectedSha256": "c6c5f9307190fd55940d3e804241c1b7c9b7a0de3560973390c7b0c9f1d86b04",
+    "observedSha256": "c6c5f9307190fd55940d3e804241c1b7c9b7a0de3560973390c7b0c9f1d86b04",
+    "advertisedSha256": "c6c5f9307190fd55940d3e804241c1b7c9b7a0de3560973390c7b0c9f1d86b04",
+    "receivedBytes": 16384,
+    "ok": true,
+    "elapsedS": 0.0024802180000733642
+  },
+  {
+    "transport": "http-up",
+    "bytes": 16384,
+    "repetition": 9,
+    "expectedSha256": "c6c5f9307190fd55940d3e804241c1b7c9b7a0de3560973390c7b0c9f1d86b04",
+    "response": {
+      "ok": true,
+      "bytes": 16384,
+      "sha256": "c6c5f9307190fd55940d3e804241c1b7c9b7a0de3560973390c7b0c9f1d86b04"
+    },
+    "ok": true,
+    "elapsedS": 0.0012489010000535927
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 16384,
+    "repetition": 9,
+    "expectedSha256": "bfae84c0f1eeffdd4424a33a98098c50e0020616e7277c62eaea6ab05e9c637c",
+    "observedSha256": "bfae84c0f1eeffdd4424a33a98098c50e0020616e7277c62eaea6ab05e9c637c",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00034529799995652866
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 16384,
+    "repetition": 9,
+    "expectedSha256": "bfae84c0f1eeffdd4424a33a98098c50e0020616e7277c62eaea6ab05e9c637c",
+    "observedSha256": "bfae84c0f1eeffdd4424a33a98098c50e0020616e7277c62eaea6ab05e9c637c",
+    "firstParentSend": 16384,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00030341399997269036
+  },
+  {
+    "transport": "http-down",
+    "bytes": 65536,
+    "repetition": 0,
+    "expectedSha256": "c5394a5e40c4fda971fa79b1ee7688aa740047028d8307ce72b66b76b0bac6ff",
+    "observedSha256": "c5394a5e40c4fda971fa79b1ee7688aa740047028d8307ce72b66b76b0bac6ff",
+    "advertisedSha256": "c5394a5e40c4fda971fa79b1ee7688aa740047028d8307ce72b66b76b0bac6ff",
+    "receivedBytes": 65536,
+    "ok": true,
+    "elapsedS": 0.0070492669999566715
+  },
+  {
+    "transport": "http-up",
+    "bytes": 65536,
+    "repetition": 0,
+    "expectedSha256": "c5394a5e40c4fda971fa79b1ee7688aa740047028d8307ce72b66b76b0bac6ff",
+    "response": {
+      "ok": true,
+      "bytes": 65536,
+      "sha256": "c5394a5e40c4fda971fa79b1ee7688aa740047028d8307ce72b66b76b0bac6ff"
+    },
+    "ok": true,
+    "elapsedS": 0.0014212990001851722
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 65536,
+    "repetition": 0,
+    "expectedSha256": "000b452a720556430e686e0841eea3f3833a17df3d111726c32916cd8b7b1538",
+    "observedSha256": "000b452a720556430e686e0841eea3f3833a17df3d111726c32916cd8b7b1538",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0006359180001709319
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 65536,
+    "repetition": 0,
+    "expectedSha256": "000b452a720556430e686e0841eea3f3833a17df3d111726c32916cd8b7b1538",
+    "observedSha256": "000b452a720556430e686e0841eea3f3833a17df3d111726c32916cd8b7b1538",
+    "firstParentSend": 65536,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005256309998458164
+  },
+  {
+    "transport": "http-down",
+    "bytes": 65536,
+    "repetition": 1,
+    "expectedSha256": "a7f3fd9a0650197dd938d92dcdc07486fb6c08d39564139e6ab20130cbe185bb",
+    "observedSha256": "a7f3fd9a0650197dd938d92dcdc07486fb6c08d39564139e6ab20130cbe185bb",
+    "advertisedSha256": "a7f3fd9a0650197dd938d92dcdc07486fb6c08d39564139e6ab20130cbe185bb",
+    "receivedBytes": 65536,
+    "ok": true,
+    "elapsedS": 0.007291500000064843
+  },
+  {
+    "transport": "http-up",
+    "bytes": 65536,
+    "repetition": 1,
+    "expectedSha256": "a7f3fd9a0650197dd938d92dcdc07486fb6c08d39564139e6ab20130cbe185bb",
+    "response": {
+      "ok": true,
+      "bytes": 65536,
+      "sha256": "a7f3fd9a0650197dd938d92dcdc07486fb6c08d39564139e6ab20130cbe185bb"
+    },
+    "ok": true,
+    "elapsedS": 0.002085456000031627
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 65536,
+    "repetition": 1,
+    "expectedSha256": "dc9ee8a9f98fc41b44e3b5cd8d2db255f354083c0333ff425b676badf810b360",
+    "observedSha256": "dc9ee8a9f98fc41b44e3b5cd8d2db255f354083c0333ff425b676badf810b360",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005979789998491469
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 65536,
+    "repetition": 1,
+    "expectedSha256": "dc9ee8a9f98fc41b44e3b5cd8d2db255f354083c0333ff425b676badf810b360",
+    "observedSha256": "dc9ee8a9f98fc41b44e3b5cd8d2db255f354083c0333ff425b676badf810b360",
+    "firstParentSend": 65536,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005127710001033847
+  },
+  {
+    "transport": "http-down",
+    "bytes": 65536,
+    "repetition": 2,
+    "expectedSha256": "5998151fd1596617934e3f630b0ed7d53461bc997aede3be6f6581f31ad64c7c",
+    "observedSha256": "5998151fd1596617934e3f630b0ed7d53461bc997aede3be6f6581f31ad64c7c",
+    "advertisedSha256": "5998151fd1596617934e3f630b0ed7d53461bc997aede3be6f6581f31ad64c7c",
+    "receivedBytes": 65536,
+    "ok": true,
+    "elapsedS": 0.007860762999825965
+  },
+  {
+    "transport": "http-up",
+    "bytes": 65536,
+    "repetition": 2,
+    "expectedSha256": "5998151fd1596617934e3f630b0ed7d53461bc997aede3be6f6581f31ad64c7c",
+    "response": {
+      "ok": true,
+      "bytes": 65536,
+      "sha256": "5998151fd1596617934e3f630b0ed7d53461bc997aede3be6f6581f31ad64c7c"
+    },
+    "ok": true,
+    "elapsedS": 0.0013337999998839223
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 65536,
+    "repetition": 2,
+    "expectedSha256": "e6b7d9447f9feb868106a8427dcc872f561b3c1bf02759abdca6947f8c4f3213",
+    "observedSha256": "e6b7d9447f9feb868106a8427dcc872f561b3c1bf02759abdca6947f8c4f3213",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.000527808000015284
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 65536,
+    "repetition": 2,
+    "expectedSha256": "e6b7d9447f9feb868106a8427dcc872f561b3c1bf02759abdca6947f8c4f3213",
+    "observedSha256": "e6b7d9447f9feb868106a8427dcc872f561b3c1bf02759abdca6947f8c4f3213",
+    "firstParentSend": 65536,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005288370000471332
+  },
+  {
+    "transport": "http-down",
+    "bytes": 65536,
+    "repetition": 3,
+    "expectedSha256": "58639099a758dbc21a376013d2d38b8133e67d0e706a87211f5930baf6d25cbd",
+    "observedSha256": "58639099a758dbc21a376013d2d38b8133e67d0e706a87211f5930baf6d25cbd",
+    "advertisedSha256": "58639099a758dbc21a376013d2d38b8133e67d0e706a87211f5930baf6d25cbd",
+    "receivedBytes": 65536,
+    "ok": true,
+    "elapsedS": 0.008229954000171347
+  },
+  {
+    "transport": "http-up",
+    "bytes": 65536,
+    "repetition": 3,
+    "expectedSha256": "58639099a758dbc21a376013d2d38b8133e67d0e706a87211f5930baf6d25cbd",
+    "response": {
+      "ok": true,
+      "bytes": 65536,
+      "sha256": "58639099a758dbc21a376013d2d38b8133e67d0e706a87211f5930baf6d25cbd"
+    },
+    "ok": true,
+    "elapsedS": 0.0013440989998798614
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 65536,
+    "repetition": 3,
+    "expectedSha256": "2749118956b6d76ea1d096cc175774bda797f18431b9572bc8c10f3a9931d0ba",
+    "observedSha256": "2749118956b6d76ea1d096cc175774bda797f18431b9572bc8c10f3a9931d0ba",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005414869999640359
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 65536,
+    "repetition": 3,
+    "expectedSha256": "2749118956b6d76ea1d096cc175774bda797f18431b9572bc8c10f3a9931d0ba",
+    "observedSha256": "2749118956b6d76ea1d096cc175774bda797f18431b9572bc8c10f3a9931d0ba",
+    "firstParentSend": 65536,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0004944530001012026
+  },
+  {
+    "transport": "http-down",
+    "bytes": 65536,
+    "repetition": 4,
+    "expectedSha256": "2111bcbced1413832fce69bfd7f70937597609df32adc29f94372ba09d2b0f5b",
+    "observedSha256": "2111bcbced1413832fce69bfd7f70937597609df32adc29f94372ba09d2b0f5b",
+    "advertisedSha256": "2111bcbced1413832fce69bfd7f70937597609df32adc29f94372ba09d2b0f5b",
+    "receivedBytes": 65536,
+    "ok": true,
+    "elapsedS": 0.008007033000012598
+  },
+  {
+    "transport": "http-up",
+    "bytes": 65536,
+    "repetition": 4,
+    "expectedSha256": "2111bcbced1413832fce69bfd7f70937597609df32adc29f94372ba09d2b0f5b",
+    "response": {
+      "ok": true,
+      "bytes": 65536,
+      "sha256": "2111bcbced1413832fce69bfd7f70937597609df32adc29f94372ba09d2b0f5b"
+    },
+    "ok": true,
+    "elapsedS": 0.001373671999999715
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 65536,
+    "repetition": 4,
+    "expectedSha256": "e0fcac2a3eb7c570eaede4fb4402df7a24b03b71b943e3e1dabf6c2c23905f0f",
+    "observedSha256": "e0fcac2a3eb7c570eaede4fb4402df7a24b03b71b943e3e1dabf6c2c23905f0f",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005876180000541353
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 65536,
+    "repetition": 4,
+    "expectedSha256": "e0fcac2a3eb7c570eaede4fb4402df7a24b03b71b943e3e1dabf6c2c23905f0f",
+    "observedSha256": "e0fcac2a3eb7c570eaede4fb4402df7a24b03b71b943e3e1dabf6c2c23905f0f",
+    "firstParentSend": 65536,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005005830000754941
+  },
+  {
+    "transport": "http-down",
+    "bytes": 65536,
+    "repetition": 5,
+    "expectedSha256": "eca224cdc55b1bab6c07b5152b91ff9a5292054d811ee4d88a61f84df1d48cc2",
+    "observedSha256": "eca224cdc55b1bab6c07b5152b91ff9a5292054d811ee4d88a61f84df1d48cc2",
+    "advertisedSha256": "eca224cdc55b1bab6c07b5152b91ff9a5292054d811ee4d88a61f84df1d48cc2",
+    "receivedBytes": 65536,
+    "ok": true,
+    "elapsedS": 0.011713600000121005
+  },
+  {
+    "transport": "http-up",
+    "bytes": 65536,
+    "repetition": 5,
+    "expectedSha256": "eca224cdc55b1bab6c07b5152b91ff9a5292054d811ee4d88a61f84df1d48cc2",
+    "response": {
+      "ok": true,
+      "bytes": 65536,
+      "sha256": "eca224cdc55b1bab6c07b5152b91ff9a5292054d811ee4d88a61f84df1d48cc2"
+    },
+    "ok": true,
+    "elapsedS": 0.0013694189999569062
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 65536,
+    "repetition": 5,
+    "expectedSha256": "72aa719a930115d960fb2b8381febab6aee62eecc14501886555d58c79cf3706",
+    "observedSha256": "72aa719a930115d960fb2b8381febab6aee62eecc14501886555d58c79cf3706",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005287880001105805
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 65536,
+    "repetition": 5,
+    "expectedSha256": "72aa719a930115d960fb2b8381febab6aee62eecc14501886555d58c79cf3706",
+    "observedSha256": "72aa719a930115d960fb2b8381febab6aee62eecc14501886555d58c79cf3706",
+    "firstParentSend": 65536,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005049280000548606
+  },
+  {
+    "transport": "http-down",
+    "bytes": 65536,
+    "repetition": 6,
+    "expectedSha256": "1d7d438e6706797296f576eae53b739ad6d16da5d3efaf694d439c0186c00bae",
+    "observedSha256": "1d7d438e6706797296f576eae53b739ad6d16da5d3efaf694d439c0186c00bae",
+    "advertisedSha256": "1d7d438e6706797296f576eae53b739ad6d16da5d3efaf694d439c0186c00bae",
+    "receivedBytes": 65536,
+    "ok": true,
+    "elapsedS": 0.0065112219999718945
+  },
+  {
+    "transport": "http-up",
+    "bytes": 65536,
+    "repetition": 6,
+    "expectedSha256": "1d7d438e6706797296f576eae53b739ad6d16da5d3efaf694d439c0186c00bae",
+    "response": {
+      "ok": true,
+      "bytes": 65536,
+      "sha256": "1d7d438e6706797296f576eae53b739ad6d16da5d3efaf694d439c0186c00bae"
+    },
+    "ok": true,
+    "elapsedS": 0.00927725399992596
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 65536,
+    "repetition": 6,
+    "expectedSha256": "b7c7644b28e4a6898cfa5a17cbb36e3288158e513ab4cf1e527d77f344275130",
+    "observedSha256": "b7c7644b28e4a6898cfa5a17cbb36e3288158e513ab4cf1e527d77f344275130",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005580399999871588
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 65536,
+    "repetition": 6,
+    "expectedSha256": "b7c7644b28e4a6898cfa5a17cbb36e3288158e513ab4cf1e527d77f344275130",
+    "observedSha256": "b7c7644b28e4a6898cfa5a17cbb36e3288158e513ab4cf1e527d77f344275130",
+    "firstParentSend": 65536,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005255859998669621
+  },
+  {
+    "transport": "http-down",
+    "bytes": 65536,
+    "repetition": 7,
+    "expectedSha256": "752d1d588308ec71f3eafa37aedfcd2eff88f3240a3dcb1307ce8f030865e8d9",
+    "observedSha256": "752d1d588308ec71f3eafa37aedfcd2eff88f3240a3dcb1307ce8f030865e8d9",
+    "advertisedSha256": "752d1d588308ec71f3eafa37aedfcd2eff88f3240a3dcb1307ce8f030865e8d9",
+    "receivedBytes": 65536,
+    "ok": true,
+    "elapsedS": 0.004649353999866435
+  },
+  {
+    "transport": "http-up",
+    "bytes": 65536,
+    "repetition": 7,
+    "expectedSha256": "752d1d588308ec71f3eafa37aedfcd2eff88f3240a3dcb1307ce8f030865e8d9",
+    "response": {
+      "ok": true,
+      "bytes": 65536,
+      "sha256": "752d1d588308ec71f3eafa37aedfcd2eff88f3240a3dcb1307ce8f030865e8d9"
+    },
+    "ok": true,
+    "elapsedS": 0.0018252550000852352
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 65536,
+    "repetition": 7,
+    "expectedSha256": "2fc350f6e194fc7b3571bf9dde2ac86aa97742ae98258c510c66ba4f598a622f",
+    "observedSha256": "2fc350f6e194fc7b3571bf9dde2ac86aa97742ae98258c510c66ba4f598a622f",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.000581502000159162
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 65536,
+    "repetition": 7,
+    "expectedSha256": "2fc350f6e194fc7b3571bf9dde2ac86aa97742ae98258c510c66ba4f598a622f",
+    "observedSha256": "2fc350f6e194fc7b3571bf9dde2ac86aa97742ae98258c510c66ba4f598a622f",
+    "firstParentSend": 65536,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005165309999028977
+  },
+  {
+    "transport": "http-down",
+    "bytes": 65536,
+    "repetition": 8,
+    "expectedSha256": "5f7e2a25165ca85374b719ab5183b2dee4acd1de7a4d3de893464fc4b8b4f2d4",
+    "observedSha256": "5f7e2a25165ca85374b719ab5183b2dee4acd1de7a4d3de893464fc4b8b4f2d4",
+    "advertisedSha256": "5f7e2a25165ca85374b719ab5183b2dee4acd1de7a4d3de893464fc4b8b4f2d4",
+    "receivedBytes": 65536,
+    "ok": true,
+    "elapsedS": 0.004547009999896545
+  },
+  {
+    "transport": "http-up",
+    "bytes": 65536,
+    "repetition": 8,
+    "expectedSha256": "5f7e2a25165ca85374b719ab5183b2dee4acd1de7a4d3de893464fc4b8b4f2d4",
+    "response": {
+      "ok": true,
+      "bytes": 65536,
+      "sha256": "5f7e2a25165ca85374b719ab5183b2dee4acd1de7a4d3de893464fc4b8b4f2d4"
+    },
+    "ok": true,
+    "elapsedS": 0.0010510020001675002
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 65536,
+    "repetition": 8,
+    "expectedSha256": "ccb84811426f50dafd9459b2bcaf4f11edb42d3cfa83877b96dfbc562088407d",
+    "observedSha256": "ccb84811426f50dafd9459b2bcaf4f11edb42d3cfa83877b96dfbc562088407d",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005158220001248992
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 65536,
+    "repetition": 8,
+    "expectedSha256": "ccb84811426f50dafd9459b2bcaf4f11edb42d3cfa83877b96dfbc562088407d",
+    "observedSha256": "ccb84811426f50dafd9459b2bcaf4f11edb42d3cfa83877b96dfbc562088407d",
+    "firstParentSend": 65536,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0004889599999842176
+  },
+  {
+    "transport": "http-down",
+    "bytes": 65536,
+    "repetition": 9,
+    "expectedSha256": "57114beb7238266ee7000f5debd21b81664893f2a40bb2f6e64b8aeb9ee6a509",
+    "observedSha256": "57114beb7238266ee7000f5debd21b81664893f2a40bb2f6e64b8aeb9ee6a509",
+    "advertisedSha256": "57114beb7238266ee7000f5debd21b81664893f2a40bb2f6e64b8aeb9ee6a509",
+    "receivedBytes": 65536,
+    "ok": true,
+    "elapsedS": 0.004509276000135287
+  },
+  {
+    "transport": "http-up",
+    "bytes": 65536,
+    "repetition": 9,
+    "expectedSha256": "57114beb7238266ee7000f5debd21b81664893f2a40bb2f6e64b8aeb9ee6a509",
+    "response": {
+      "ok": true,
+      "bytes": 65536,
+      "sha256": "57114beb7238266ee7000f5debd21b81664893f2a40bb2f6e64b8aeb9ee6a509"
+    },
+    "ok": true,
+    "elapsedS": 0.0011631149998265755
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 65536,
+    "repetition": 9,
+    "expectedSha256": "9f51030c37fe3864e8fb64259b14f4ac95f2676a1d3c5679d46ac1c781e4bb1c",
+    "observedSha256": "9f51030c37fe3864e8fb64259b14f4ac95f2676a1d3c5679d46ac1c781e4bb1c",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0005155440001090028
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 65536,
+    "repetition": 9,
+    "expectedSha256": "9f51030c37fe3864e8fb64259b14f4ac95f2676a1d3c5679d46ac1c781e4bb1c",
+    "observedSha256": "9f51030c37fe3864e8fb64259b14f4ac95f2676a1d3c5679d46ac1c781e4bb1c",
+    "firstParentSend": 65536,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0004959429998052656
+  },
+  {
+    "transport": "http-down",
+    "bytes": 1048576,
+    "repetition": 0,
+    "expectedSha256": "a73c49a9c73c4cb31c92ec0a78b6df40771033b023cfd5c0e1d485657e5392c2",
+    "observedSha256": "a73c49a9c73c4cb31c92ec0a78b6df40771033b023cfd5c0e1d485657e5392c2",
+    "advertisedSha256": "a73c49a9c73c4cb31c92ec0a78b6df40771033b023cfd5c0e1d485657e5392c2",
+    "receivedBytes": 1048576,
+    "ok": true,
+    "elapsedS": 0.08912428200005706
+  },
+  {
+    "transport": "http-up",
+    "bytes": 1048576,
+    "repetition": 0,
+    "expectedSha256": "a73c49a9c73c4cb31c92ec0a78b6df40771033b023cfd5c0e1d485657e5392c2",
+    "response": {
+      "ok": true,
+      "bytes": 1048576,
+      "sha256": "a73c49a9c73c4cb31c92ec0a78b6df40771033b023cfd5c0e1d485657e5392c2"
+    },
+    "ok": true,
+    "elapsedS": 0.005358023999860961
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 1048576,
+    "repetition": 0,
+    "expectedSha256": "2c80f31d66319ead3f4d7ebaa5ab89d2e61710a90fa196c670c5d7cd3c441d3f",
+    "observedSha256": "2c80f31d66319ead3f4d7ebaa5ab89d2e61710a90fa196c670c5d7cd3c441d3f",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.004936781999958839
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 1048576,
+    "repetition": 0,
+    "expectedSha256": "2c80f31d66319ead3f4d7ebaa5ab89d2e61710a90fa196c670c5d7cd3c441d3f",
+    "observedSha256": "2c80f31d66319ead3f4d7ebaa5ab89d2e61710a90fa196c670c5d7cd3c441d3f",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.004131750999931683
+  },
+  {
+    "transport": "http-down",
+    "bytes": 1048576,
+    "repetition": 1,
+    "expectedSha256": "04bd8f03fe91b7bdea7f0dc5a7852f347350e4a0d4dc120696edfa0b6db61858",
+    "observedSha256": "04bd8f03fe91b7bdea7f0dc5a7852f347350e4a0d4dc120696edfa0b6db61858",
+    "advertisedSha256": "04bd8f03fe91b7bdea7f0dc5a7852f347350e4a0d4dc120696edfa0b6db61858",
+    "receivedBytes": 1048576,
+    "ok": true,
+    "elapsedS": 0.05453671200007193
+  },
+  {
+    "transport": "http-up",
+    "bytes": 1048576,
+    "repetition": 1,
+    "expectedSha256": "04bd8f03fe91b7bdea7f0dc5a7852f347350e4a0d4dc120696edfa0b6db61858",
+    "response": {
+      "ok": true,
+      "bytes": 1048576,
+      "sha256": "04bd8f03fe91b7bdea7f0dc5a7852f347350e4a0d4dc120696edfa0b6db61858"
+    },
+    "ok": true,
+    "elapsedS": 0.004411763999996765
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 1048576,
+    "repetition": 1,
+    "expectedSha256": "b44fcd8e9653d5b95bfef7a94f6c56747bd4f78df2c7b132d1a466da03a64837",
+    "observedSha256": "b44fcd8e9653d5b95bfef7a94f6c56747bd4f78df2c7b132d1a466da03a64837",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.004759397000043464
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 1048576,
+    "repetition": 1,
+    "expectedSha256": "b44fcd8e9653d5b95bfef7a94f6c56747bd4f78df2c7b132d1a466da03a64837",
+    "observedSha256": "b44fcd8e9653d5b95bfef7a94f6c56747bd4f78df2c7b132d1a466da03a64837",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0041810729999269824
+  },
+  {
+    "transport": "http-down",
+    "bytes": 1048576,
+    "repetition": 2,
+    "expectedSha256": "4ef23c916e217bf5e2e036055ccaa677aefa8308bc91db683583a0bd0ed7332e",
+    "observedSha256": "4ef23c916e217bf5e2e036055ccaa677aefa8308bc91db683583a0bd0ed7332e",
+    "advertisedSha256": "4ef23c916e217bf5e2e036055ccaa677aefa8308bc91db683583a0bd0ed7332e",
+    "receivedBytes": 1048576,
+    "ok": true,
+    "elapsedS": 0.08690104200013593
+  },
+  {
+    "transport": "http-up",
+    "bytes": 1048576,
+    "repetition": 2,
+    "expectedSha256": "4ef23c916e217bf5e2e036055ccaa677aefa8308bc91db683583a0bd0ed7332e",
+    "response": {
+      "ok": true,
+      "bytes": 1048576,
+      "sha256": "4ef23c916e217bf5e2e036055ccaa677aefa8308bc91db683583a0bd0ed7332e"
+    },
+    "ok": true,
+    "elapsedS": 0.004943651000075988
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 1048576,
+    "repetition": 2,
+    "expectedSha256": "0b6476b1fb8c0f5a37f4d1c0f4b14786c6f6f08a104132e485d17003eeee16d3",
+    "observedSha256": "0b6476b1fb8c0f5a37f4d1c0f4b14786c6f6f08a104132e485d17003eeee16d3",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.004771847000029084
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 1048576,
+    "repetition": 2,
+    "expectedSha256": "0b6476b1fb8c0f5a37f4d1c0f4b14786c6f6f08a104132e485d17003eeee16d3",
+    "observedSha256": "0b6476b1fb8c0f5a37f4d1c0f4b14786c6f6f08a104132e485d17003eeee16d3",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.003938730999834661
+  },
+  {
+    "transport": "http-down",
+    "bytes": 1048576,
+    "repetition": 3,
+    "expectedSha256": "6fb4d142412054fa0307c36396907a2fec67ec94a6d713221e28272279a59cd3",
+    "observedSha256": "6fb4d142412054fa0307c36396907a2fec67ec94a6d713221e28272279a59cd3",
+    "advertisedSha256": "6fb4d142412054fa0307c36396907a2fec67ec94a6d713221e28272279a59cd3",
+    "receivedBytes": 1048576,
+    "ok": true,
+    "elapsedS": 0.07700313299983463
+  },
+  {
+    "transport": "http-up",
+    "bytes": 1048576,
+    "repetition": 3,
+    "expectedSha256": "6fb4d142412054fa0307c36396907a2fec67ec94a6d713221e28272279a59cd3",
+    "response": {
+      "ok": true,
+      "bytes": 1048576,
+      "sha256": "6fb4d142412054fa0307c36396907a2fec67ec94a6d713221e28272279a59cd3"
+    },
+    "ok": true,
+    "elapsedS": 0.004555566000135514
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 1048576,
+    "repetition": 3,
+    "expectedSha256": "5e9ed0e2c06dd4c69f8c8ecaf31cb2c2e7806ac26b896f68cbb6ccdcf3f176d4",
+    "observedSha256": "5e9ed0e2c06dd4c69f8c8ecaf31cb2c2e7806ac26b896f68cbb6ccdcf3f176d4",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.004767893999996886
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 1048576,
+    "repetition": 3,
+    "expectedSha256": "5e9ed0e2c06dd4c69f8c8ecaf31cb2c2e7806ac26b896f68cbb6ccdcf3f176d4",
+    "observedSha256": "5e9ed0e2c06dd4c69f8c8ecaf31cb2c2e7806ac26b896f68cbb6ccdcf3f176d4",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.003944702000126199
+  },
+  {
+    "transport": "http-down",
+    "bytes": 1048576,
+    "repetition": 4,
+    "expectedSha256": "42949d05e950e811f76423f56dacd53d059c60cd3dcb1af0d5035c00242816ab",
+    "observedSha256": "42949d05e950e811f76423f56dacd53d059c60cd3dcb1af0d5035c00242816ab",
+    "advertisedSha256": "42949d05e950e811f76423f56dacd53d059c60cd3dcb1af0d5035c00242816ab",
+    "receivedBytes": 1048576,
+    "ok": true,
+    "elapsedS": 0.07646920399997725
+  },
+  {
+    "transport": "http-up",
+    "bytes": 1048576,
+    "repetition": 4,
+    "expectedSha256": "42949d05e950e811f76423f56dacd53d059c60cd3dcb1af0d5035c00242816ab",
+    "response": {
+      "ok": true,
+      "bytes": 1048576,
+      "sha256": "42949d05e950e811f76423f56dacd53d059c60cd3dcb1af0d5035c00242816ab"
+    },
+    "ok": true,
+    "elapsedS": 0.006411342000092191
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 1048576,
+    "repetition": 4,
+    "expectedSha256": "f992ba89457bcae2804b2ef9e0bcb6e25899e1eb01c610fc199e06ab6875b4ce",
+    "observedSha256": "f992ba89457bcae2804b2ef9e0bcb6e25899e1eb01c610fc199e06ab6875b4ce",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.008017061999908037
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 1048576,
+    "repetition": 4,
+    "expectedSha256": "f992ba89457bcae2804b2ef9e0bcb6e25899e1eb01c610fc199e06ab6875b4ce",
+    "observedSha256": "f992ba89457bcae2804b2ef9e0bcb6e25899e1eb01c610fc199e06ab6875b4ce",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0038983500000995264
+  },
+  {
+    "transport": "http-down",
+    "bytes": 1048576,
+    "repetition": 5,
+    "expectedSha256": "b461c1160c90aa05fc8b0c205d3748144c5b2d01b24f5b3496308db66e1aa7c1",
+    "observedSha256": "b461c1160c90aa05fc8b0c205d3748144c5b2d01b24f5b3496308db66e1aa7c1",
+    "advertisedSha256": "b461c1160c90aa05fc8b0c205d3748144c5b2d01b24f5b3496308db66e1aa7c1",
+    "receivedBytes": 1048576,
+    "ok": true,
+    "elapsedS": 0.05320886699996663
+  },
+  {
+    "transport": "http-up",
+    "bytes": 1048576,
+    "repetition": 5,
+    "expectedSha256": "b461c1160c90aa05fc8b0c205d3748144c5b2d01b24f5b3496308db66e1aa7c1",
+    "response": {
+      "ok": true,
+      "bytes": 1048576,
+      "sha256": "b461c1160c90aa05fc8b0c205d3748144c5b2d01b24f5b3496308db66e1aa7c1"
+    },
+    "ok": true,
+    "elapsedS": 0.008806864000007408
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 1048576,
+    "repetition": 5,
+    "expectedSha256": "4722d95816b7d6c73b48e60b727ea36c2b1e2b4a2daf91d0c9eb483903803d65",
+    "observedSha256": "4722d95816b7d6c73b48e60b727ea36c2b1e2b4a2daf91d0c9eb483903803d65",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.004748405999862371
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 1048576,
+    "repetition": 5,
+    "expectedSha256": "4722d95816b7d6c73b48e60b727ea36c2b1e2b4a2daf91d0c9eb483903803d65",
+    "observedSha256": "4722d95816b7d6c73b48e60b727ea36c2b1e2b4a2daf91d0c9eb483903803d65",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.003990587000089363
+  },
+  {
+    "transport": "http-down",
+    "bytes": 1048576,
+    "repetition": 6,
+    "expectedSha256": "36711a8b575c10f49f5e9b55c714d9b911efc35822a19d9d1b78ec607a24bce0",
+    "observedSha256": "36711a8b575c10f49f5e9b55c714d9b911efc35822a19d9d1b78ec607a24bce0",
+    "advertisedSha256": "36711a8b575c10f49f5e9b55c714d9b911efc35822a19d9d1b78ec607a24bce0",
+    "receivedBytes": 1048576,
+    "ok": true,
+    "elapsedS": 0.08004745199991703
+  },
+  {
+    "transport": "http-up",
+    "bytes": 1048576,
+    "repetition": 6,
+    "expectedSha256": "36711a8b575c10f49f5e9b55c714d9b911efc35822a19d9d1b78ec607a24bce0",
+    "response": {
+      "ok": true,
+      "bytes": 1048576,
+      "sha256": "36711a8b575c10f49f5e9b55c714d9b911efc35822a19d9d1b78ec607a24bce0"
+    },
+    "ok": true,
+    "elapsedS": 0.01124978400002874
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 1048576,
+    "repetition": 6,
+    "expectedSha256": "1d2d8d99c2f41a120aa959f963604a1b2db9e8e271a1612817d2d41c01b5a525",
+    "observedSha256": "1d2d8d99c2f41a120aa959f963604a1b2db9e8e271a1612817d2d41c01b5a525",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0046590680001372675
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 1048576,
+    "repetition": 6,
+    "expectedSha256": "1d2d8d99c2f41a120aa959f963604a1b2db9e8e271a1612817d2d41c01b5a525",
+    "observedSha256": "1d2d8d99c2f41a120aa959f963604a1b2db9e8e271a1612817d2d41c01b5a525",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0038904370001091593
+  },
+  {
+    "transport": "http-down",
+    "bytes": 1048576,
+    "repetition": 7,
+    "expectedSha256": "44ed85e2cd1cd37379e68849ec7e0dde65e1bc32c87145e2d2e5dc4ebfdb01c3",
+    "observedSha256": "44ed85e2cd1cd37379e68849ec7e0dde65e1bc32c87145e2d2e5dc4ebfdb01c3",
+    "advertisedSha256": "44ed85e2cd1cd37379e68849ec7e0dde65e1bc32c87145e2d2e5dc4ebfdb01c3",
+    "receivedBytes": 1048576,
+    "ok": true,
+    "elapsedS": 0.08101521399999001
+  },
+  {
+    "transport": "http-up",
+    "bytes": 1048576,
+    "repetition": 7,
+    "expectedSha256": "44ed85e2cd1cd37379e68849ec7e0dde65e1bc32c87145e2d2e5dc4ebfdb01c3",
+    "response": {
+      "ok": true,
+      "bytes": 1048576,
+      "sha256": "44ed85e2cd1cd37379e68849ec7e0dde65e1bc32c87145e2d2e5dc4ebfdb01c3"
+    },
+    "ok": true,
+    "elapsedS": 0.004099925999980769
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 1048576,
+    "repetition": 7,
+    "expectedSha256": "74c4081ca062adcdbcc3e42c1e7d56f30831be083e66acc64fd9a361645309b5",
+    "observedSha256": "74c4081ca062adcdbcc3e42c1e7d56f30831be083e66acc64fd9a361645309b5",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0047820980000778945
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 1048576,
+    "repetition": 7,
+    "expectedSha256": "74c4081ca062adcdbcc3e42c1e7d56f30831be083e66acc64fd9a361645309b5",
+    "observedSha256": "74c4081ca062adcdbcc3e42c1e7d56f30831be083e66acc64fd9a361645309b5",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.008923330000015994
+  },
+  {
+    "transport": "http-down",
+    "bytes": 1048576,
+    "repetition": 8,
+    "expectedSha256": "415624d167416423d491201d46d870a3a76f08a53b4b1e92f2788dcb09b6c994",
+    "observedSha256": "415624d167416423d491201d46d870a3a76f08a53b4b1e92f2788dcb09b6c994",
+    "advertisedSha256": "415624d167416423d491201d46d870a3a76f08a53b4b1e92f2788dcb09b6c994",
+    "receivedBytes": 1048576,
+    "ok": true,
+    "elapsedS": 0.07810855699995045
+  },
+  {
+    "transport": "http-up",
+    "bytes": 1048576,
+    "repetition": 8,
+    "expectedSha256": "415624d167416423d491201d46d870a3a76f08a53b4b1e92f2788dcb09b6c994",
+    "response": {
+      "ok": true,
+      "bytes": 1048576,
+      "sha256": "415624d167416423d491201d46d870a3a76f08a53b4b1e92f2788dcb09b6c994"
+    },
+    "ok": true,
+    "elapsedS": 0.006471328999850812
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 1048576,
+    "repetition": 8,
+    "expectedSha256": "bc7f727d1607b5432334a4f85ba2d14789e171a6ff6152460b02fa51f35b50e8",
+    "observedSha256": "bc7f727d1607b5432334a4f85ba2d14789e171a6ff6152460b02fa51f35b50e8",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.004794157999867821
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 1048576,
+    "repetition": 8,
+    "expectedSha256": "bc7f727d1607b5432334a4f85ba2d14789e171a6ff6152460b02fa51f35b50e8",
+    "observedSha256": "bc7f727d1607b5432334a4f85ba2d14789e171a6ff6152460b02fa51f35b50e8",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.00910723699985283
+  },
+  {
+    "transport": "http-down",
+    "bytes": 1048576,
+    "repetition": 9,
+    "expectedSha256": "b9989abd59636af033f5db46bb8d0ba50006ec16c83ac7981a4d20321f5455cd",
+    "observedSha256": "b9989abd59636af033f5db46bb8d0ba50006ec16c83ac7981a4d20321f5455cd",
+    "advertisedSha256": "b9989abd59636af033f5db46bb8d0ba50006ec16c83ac7981a4d20321f5455cd",
+    "receivedBytes": 1048576,
+    "ok": true,
+    "elapsedS": 0.05391918100008297
+  },
+  {
+    "transport": "http-up",
+    "bytes": 1048576,
+    "repetition": 9,
+    "expectedSha256": "b9989abd59636af033f5db46bb8d0ba50006ec16c83ac7981a4d20321f5455cd",
+    "response": {
+      "ok": true,
+      "bytes": 1048576,
+      "sha256": "b9989abd59636af033f5db46bb8d0ba50006ec16c83ac7981a4d20321f5455cd"
+    },
+    "ok": true,
+    "elapsedS": 0.003883722999944439
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 1048576,
+    "repetition": 9,
+    "expectedSha256": "bb8afef38a73bd15ae8865f3d92ef2778dddfa5bcf4e585904d61fd1bae47469",
+    "observedSha256": "bb8afef38a73bd15ae8865f3d92ef2778dddfa5bcf4e585904d61fd1bae47469",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.004705035999904794
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 1048576,
+    "repetition": 9,
+    "expectedSha256": "bb8afef38a73bd15ae8865f3d92ef2778dddfa5bcf4e585904d61fd1bae47469",
+    "observedSha256": "bb8afef38a73bd15ae8865f3d92ef2778dddfa5bcf4e585904d61fd1bae47469",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.0040973399998165405
+  },
+  {
+    "transport": "http-down",
+    "bytes": 4194304,
+    "repetition": 0,
+    "expectedSha256": "beaee856cfe15fb319f61f296303531ae84701d324d7184aa20feb6594f4ccb0",
+    "observedSha256": "beaee856cfe15fb319f61f296303531ae84701d324d7184aa20feb6594f4ccb0",
+    "advertisedSha256": "beaee856cfe15fb319f61f296303531ae84701d324d7184aa20feb6594f4ccb0",
+    "receivedBytes": 4194304,
+    "ok": true,
+    "elapsedS": 0.2904156109998439
+  },
+  {
+    "transport": "http-up",
+    "bytes": 4194304,
+    "repetition": 0,
+    "expectedSha256": "beaee856cfe15fb319f61f296303531ae84701d324d7184aa20feb6594f4ccb0",
+    "response": {
+      "ok": true,
+      "bytes": 4194304,
+      "sha256": "beaee856cfe15fb319f61f296303531ae84701d324d7184aa20feb6594f4ccb0"
+    },
+    "ok": true,
+    "elapsedS": 0.029229063000002498
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 4194304,
+    "repetition": 0,
+    "expectedSha256": "ce47815fdd01cd8b30dc7069a7b82ed23b5179c2c1ee736ff14c6519597b4b97",
+    "observedSha256": "ce47815fdd01cd8b30dc7069a7b82ed23b5179c2c1ee736ff14c6519597b4b97",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.020100718000094275
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 4194304,
+    "repetition": 0,
+    "expectedSha256": "ce47815fdd01cd8b30dc7069a7b82ed23b5179c2c1ee736ff14c6519597b4b97",
+    "observedSha256": "ce47815fdd01cd8b30dc7069a7b82ed23b5179c2c1ee736ff14c6519597b4b97",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.014425258000073882
+  },
+  {
+    "transport": "http-down",
+    "bytes": 4194304,
+    "repetition": 1,
+    "expectedSha256": "917f4e5b5b10ed6e242327664882b9867f86e6d567e5a70a0a8ae6511ad72e40",
+    "observedSha256": "917f4e5b5b10ed6e242327664882b9867f86e6d567e5a70a0a8ae6511ad72e40",
+    "advertisedSha256": "917f4e5b5b10ed6e242327664882b9867f86e6d567e5a70a0a8ae6511ad72e40",
+    "receivedBytes": 4194304,
+    "ok": true,
+    "elapsedS": 0.29141631800007417
+  },
+  {
+    "transport": "http-up",
+    "bytes": 4194304,
+    "repetition": 1,
+    "expectedSha256": "917f4e5b5b10ed6e242327664882b9867f86e6d567e5a70a0a8ae6511ad72e40",
+    "response": {
+      "ok": true,
+      "bytes": 4194304,
+      "sha256": "917f4e5b5b10ed6e242327664882b9867f86e6d567e5a70a0a8ae6511ad72e40"
+    },
+    "ok": true,
+    "elapsedS": 0.02857778300017344
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 4194304,
+    "repetition": 1,
+    "expectedSha256": "35df53d0fdb43c5605e72cb0dc4447efee85da83bdbc510c90ade9d98423615a",
+    "observedSha256": "35df53d0fdb43c5605e72cb0dc4447efee85da83bdbc510c90ade9d98423615a",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.018157248999841613
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 4194304,
+    "repetition": 1,
+    "expectedSha256": "35df53d0fdb43c5605e72cb0dc4447efee85da83bdbc510c90ade9d98423615a",
+    "observedSha256": "35df53d0fdb43c5605e72cb0dc4447efee85da83bdbc510c90ade9d98423615a",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.018911418000016056
+  },
+  {
+    "transport": "http-down",
+    "bytes": 4194304,
+    "repetition": 2,
+    "expectedSha256": "f80fc14d4c2bd6633d1bd04eca06f1a96ceca573d66b351b642d574009361e94",
+    "observedSha256": "f80fc14d4c2bd6633d1bd04eca06f1a96ceca573d66b351b642d574009361e94",
+    "advertisedSha256": "f80fc14d4c2bd6633d1bd04eca06f1a96ceca573d66b351b642d574009361e94",
+    "receivedBytes": 4194304,
+    "ok": true,
+    "elapsedS": 0.29109046799999305
+  },
+  {
+    "transport": "http-up",
+    "bytes": 4194304,
+    "repetition": 2,
+    "expectedSha256": "f80fc14d4c2bd6633d1bd04eca06f1a96ceca573d66b351b642d574009361e94",
+    "response": {
+      "ok": true,
+      "bytes": 4194304,
+      "sha256": "f80fc14d4c2bd6633d1bd04eca06f1a96ceca573d66b351b642d574009361e94"
+    },
+    "ok": true,
+    "elapsedS": 0.011746522000066761
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 4194304,
+    "repetition": 2,
+    "expectedSha256": "704734dff9d79090e9c2c2daada3b197cbaa6296b785c103034fbef22cacec78",
+    "observedSha256": "704734dff9d79090e9c2c2daada3b197cbaa6296b785c103034fbef22cacec78",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.01821769299999687
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 4194304,
+    "repetition": 2,
+    "expectedSha256": "704734dff9d79090e9c2c2daada3b197cbaa6296b785c103034fbef22cacec78",
+    "observedSha256": "704734dff9d79090e9c2c2daada3b197cbaa6296b785c103034fbef22cacec78",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.014199253000015233
+  },
+  {
+    "transport": "http-down",
+    "bytes": 4194304,
+    "repetition": 3,
+    "expectedSha256": "f23b22e083422c7f1dc48f0a920cced4fad63580a177656f8fe2e271e4150d00",
+    "observedSha256": "f23b22e083422c7f1dc48f0a920cced4fad63580a177656f8fe2e271e4150d00",
+    "advertisedSha256": "f23b22e083422c7f1dc48f0a920cced4fad63580a177656f8fe2e271e4150d00",
+    "receivedBytes": 4194304,
+    "ok": true,
+    "elapsedS": 0.31376684199995
+  },
+  {
+    "transport": "http-up",
+    "bytes": 4194304,
+    "repetition": 3,
+    "expectedSha256": "f23b22e083422c7f1dc48f0a920cced4fad63580a177656f8fe2e271e4150d00",
+    "response": {
+      "ok": true,
+      "bytes": 4194304,
+      "sha256": "f23b22e083422c7f1dc48f0a920cced4fad63580a177656f8fe2e271e4150d00"
+    },
+    "ok": true,
+    "elapsedS": 0.03095443899997008
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 4194304,
+    "repetition": 3,
+    "expectedSha256": "d4ed314f02e3729c44d9a745f780ca399c24572910753a9da2009e36f08aa762",
+    "observedSha256": "d4ed314f02e3729c44d9a745f780ca399c24572910753a9da2009e36f08aa762",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.01792929000021104
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 4194304,
+    "repetition": 3,
+    "expectedSha256": "d4ed314f02e3729c44d9a745f780ca399c24572910753a9da2009e36f08aa762",
+    "observedSha256": "d4ed314f02e3729c44d9a745f780ca399c24572910753a9da2009e36f08aa762",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.01506651700015027
+  },
+  {
+    "transport": "http-down",
+    "bytes": 4194304,
+    "repetition": 4,
+    "expectedSha256": "c6d6e64e2daa434b1fb30a2a491998181c07b3a667dd043b134c633e8756f334",
+    "observedSha256": "c6d6e64e2daa434b1fb30a2a491998181c07b3a667dd043b134c633e8756f334",
+    "advertisedSha256": "c6d6e64e2daa434b1fb30a2a491998181c07b3a667dd043b134c633e8756f334",
+    "receivedBytes": 4194304,
+    "ok": true,
+    "elapsedS": 0.28849484800002756
+  },
+  {
+    "transport": "http-up",
+    "bytes": 4194304,
+    "repetition": 4,
+    "expectedSha256": "c6d6e64e2daa434b1fb30a2a491998181c07b3a667dd043b134c633e8756f334",
+    "response": {
+      "ok": true,
+      "bytes": 4194304,
+      "sha256": "c6d6e64e2daa434b1fb30a2a491998181c07b3a667dd043b134c633e8756f334"
+    },
+    "ok": true,
+    "elapsedS": 0.03374965200009683
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 4194304,
+    "repetition": 4,
+    "expectedSha256": "247e216b535982b719e5de3d6d4b60cc0b6ef58821586b9ce356d7d9b4d463d8",
+    "observedSha256": "247e216b535982b719e5de3d6d4b60cc0b6ef58821586b9ce356d7d9b4d463d8",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.01852619299984326
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 4194304,
+    "repetition": 4,
+    "expectedSha256": "247e216b535982b719e5de3d6d4b60cc0b6ef58821586b9ce356d7d9b4d463d8",
+    "observedSha256": "247e216b535982b719e5de3d6d4b60cc0b6ef58821586b9ce356d7d9b4d463d8",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.026115088999858926
+  },
+  {
+    "transport": "http-down",
+    "bytes": 4194304,
+    "repetition": 5,
+    "expectedSha256": "b7fadfe116dc6f48b2011c098b75c1eaa2927d676d02f16c9418a99f36afa4fc",
+    "observedSha256": "b7fadfe116dc6f48b2011c098b75c1eaa2927d676d02f16c9418a99f36afa4fc",
+    "advertisedSha256": "b7fadfe116dc6f48b2011c098b75c1eaa2927d676d02f16c9418a99f36afa4fc",
+    "receivedBytes": 4194304,
+    "ok": true,
+    "elapsedS": 0.26310011999999006
+  },
+  {
+    "transport": "http-up",
+    "bytes": 4194304,
+    "repetition": 5,
+    "expectedSha256": "b7fadfe116dc6f48b2011c098b75c1eaa2927d676d02f16c9418a99f36afa4fc",
+    "response": {
+      "ok": true,
+      "bytes": 4194304,
+      "sha256": "b7fadfe116dc6f48b2011c098b75c1eaa2927d676d02f16c9418a99f36afa4fc"
+    },
+    "ok": true,
+    "elapsedS": 0.036104351999938444
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 4194304,
+    "repetition": 5,
+    "expectedSha256": "12f4fdd6e1b28d8ec3aa19413605daa67d654e29e2663f032d5d0ce8bd706575",
+    "observedSha256": "12f4fdd6e1b28d8ec3aa19413605daa67d654e29e2663f032d5d0ce8bd706575",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.02133536299993466
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 4194304,
+    "repetition": 5,
+    "expectedSha256": "12f4fdd6e1b28d8ec3aa19413605daa67d654e29e2663f032d5d0ce8bd706575",
+    "observedSha256": "12f4fdd6e1b28d8ec3aa19413605daa67d654e29e2663f032d5d0ce8bd706575",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.01902663000009852
+  },
+  {
+    "transport": "http-down",
+    "bytes": 4194304,
+    "repetition": 6,
+    "expectedSha256": "63caae1a7cc0a27636891376674e8461a9413493da21dd68b21334211c98796e",
+    "observedSha256": "63caae1a7cc0a27636891376674e8461a9413493da21dd68b21334211c98796e",
+    "advertisedSha256": "63caae1a7cc0a27636891376674e8461a9413493da21dd68b21334211c98796e",
+    "receivedBytes": 4194304,
+    "ok": true,
+    "elapsedS": 0.2851742140001079
+  },
+  {
+    "transport": "http-up",
+    "bytes": 4194304,
+    "repetition": 6,
+    "expectedSha256": "63caae1a7cc0a27636891376674e8461a9413493da21dd68b21334211c98796e",
+    "response": {
+      "ok": true,
+      "bytes": 4194304,
+      "sha256": "63caae1a7cc0a27636891376674e8461a9413493da21dd68b21334211c98796e"
+    },
+    "ok": true,
+    "elapsedS": 0.03258647100005874
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 4194304,
+    "repetition": 6,
+    "expectedSha256": "a6b9f1fe97ed964c3055929fb2cd6c989d3e10ae8941a77b9f25e80a943672e0",
+    "observedSha256": "a6b9f1fe97ed964c3055929fb2cd6c989d3e10ae8941a77b9f25e80a943672e0",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.01817163700002311
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 4194304,
+    "repetition": 6,
+    "expectedSha256": "a6b9f1fe97ed964c3055929fb2cd6c989d3e10ae8941a77b9f25e80a943672e0",
+    "observedSha256": "a6b9f1fe97ed964c3055929fb2cd6c989d3e10ae8941a77b9f25e80a943672e0",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.014875089000042863
+  },
+  {
+    "transport": "http-down",
+    "bytes": 4194304,
+    "repetition": 7,
+    "expectedSha256": "294b6e092eceb72c2e6276f97a9582e48309d48723570b7e23db1a2c768abb09",
+    "observedSha256": "294b6e092eceb72c2e6276f97a9582e48309d48723570b7e23db1a2c768abb09",
+    "advertisedSha256": "294b6e092eceb72c2e6276f97a9582e48309d48723570b7e23db1a2c768abb09",
+    "receivedBytes": 4194304,
+    "ok": true,
+    "elapsedS": 0.26454799899988757
+  },
+  {
+    "transport": "http-up",
+    "bytes": 4194304,
+    "repetition": 7,
+    "expectedSha256": "294b6e092eceb72c2e6276f97a9582e48309d48723570b7e23db1a2c768abb09",
+    "response": {
+      "ok": true,
+      "bytes": 4194304,
+      "sha256": "294b6e092eceb72c2e6276f97a9582e48309d48723570b7e23db1a2c768abb09"
+    },
+    "ok": true,
+    "elapsedS": 0.05410963100007393
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 4194304,
+    "repetition": 7,
+    "expectedSha256": "87a3902277a97e770b20e6d16de22e09aa45c8cd7e5c30e64adf5b8592496018",
+    "observedSha256": "87a3902277a97e770b20e6d16de22e09aa45c8cd7e5c30e64adf5b8592496018",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.018124379000028057
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 4194304,
+    "repetition": 7,
+    "expectedSha256": "87a3902277a97e770b20e6d16de22e09aa45c8cd7e5c30e64adf5b8592496018",
+    "observedSha256": "87a3902277a97e770b20e6d16de22e09aa45c8cd7e5c30e64adf5b8592496018",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.01493722300006084
+  },
+  {
+    "transport": "http-down",
+    "bytes": 4194304,
+    "repetition": 8,
+    "expectedSha256": "b07eb5b793393339a1c46b84ca41b59e9e85b95094ddf5b6c924fd71c68a6629",
+    "observedSha256": "b07eb5b793393339a1c46b84ca41b59e9e85b95094ddf5b6c924fd71c68a6629",
+    "advertisedSha256": "b07eb5b793393339a1c46b84ca41b59e9e85b95094ddf5b6c924fd71c68a6629",
+    "receivedBytes": 4194304,
+    "ok": true,
+    "elapsedS": 0.28825468299987733
+  },
+  {
+    "transport": "http-up",
+    "bytes": 4194304,
+    "repetition": 8,
+    "expectedSha256": "b07eb5b793393339a1c46b84ca41b59e9e85b95094ddf5b6c924fd71c68a6629",
+    "response": {
+      "ok": true,
+      "bytes": 4194304,
+      "sha256": "b07eb5b793393339a1c46b84ca41b59e9e85b95094ddf5b6c924fd71c68a6629"
+    },
+    "ok": true,
+    "elapsedS": 0.03273859499995524
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 4194304,
+    "repetition": 8,
+    "expectedSha256": "704dc30e62ed2acaf021f8412b296e90ae303febc5737df394f62296df097637",
+    "observedSha256": "704dc30e62ed2acaf021f8412b296e90ae303febc5737df394f62296df097637",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.03329167299989422
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 4194304,
+    "repetition": 8,
+    "expectedSha256": "704dc30e62ed2acaf021f8412b296e90ae303febc5737df394f62296df097637",
+    "observedSha256": "704dc30e62ed2acaf021f8412b296e90ae303febc5737df394f62296df097637",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.018834522999895853
+  },
+  {
+    "transport": "http-down",
+    "bytes": 4194304,
+    "repetition": 9,
+    "expectedSha256": "8eee4f859f0c9deb728a587e6d1cc7e2952043d3db487d84ac4ac4a22baf3884",
+    "observedSha256": "8eee4f859f0c9deb728a587e6d1cc7e2952043d3db487d84ac4ac4a22baf3884",
+    "advertisedSha256": "8eee4f859f0c9deb728a587e6d1cc7e2952043d3db487d84ac4ac4a22baf3884",
+    "receivedBytes": 4194304,
+    "ok": true,
+    "elapsedS": 0.28615413600005013
+  },
+  {
+    "transport": "http-up",
+    "bytes": 4194304,
+    "repetition": 9,
+    "expectedSha256": "8eee4f859f0c9deb728a587e6d1cc7e2952043d3db487d84ac4ac4a22baf3884",
+    "response": {
+      "ok": true,
+      "bytes": 4194304,
+      "sha256": "8eee4f859f0c9deb728a587e6d1cc7e2952043d3db487d84ac4ac4a22baf3884"
+    },
+    "ok": true,
+    "elapsedS": 0.01092592500003775
+  },
+  {
+    "transport": "raw-down",
+    "bytes": 4194304,
+    "repetition": 9,
+    "expectedSha256": "623c7d01dd962a9984ce0c0ba25d0f3c31f10cb1d312df10488840a4d20fc4c1",
+    "observedSha256": "623c7d01dd962a9984ce0c0ba25d0f3c31f10cb1d312df10488840a4d20fc4c1",
+    "firstParentSend": null,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.017470905999971365
+  },
+  {
+    "transport": "raw-up",
+    "bytes": 4194304,
+    "repetition": 9,
+    "expectedSha256": "623c7d01dd962a9984ce0c0ba25d0f3c31f10cb1d312df10488840a4d20fc4c1",
+    "observedSha256": "623c7d01dd962a9984ce0c0ba25d0f3c31f10cb1d312df10488840a4d20fc4c1",
+    "firstParentSend": 262128,
+    "enclaveByteMismatches": 0,
+    "ok": true,
+    "elapsedS": 0.02805243500006327
+  }
+]

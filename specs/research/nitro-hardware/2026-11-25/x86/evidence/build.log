@@ -1,0 +1,954 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.tools
+#1 transferring dockerfile: 2.27kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rust:1.94.1-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 101B done
+#3 DONE 0.0s
+
+#4 [ 1/11] FROM docker.io/library/rust:1.94.1-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55
+#4 DONE 0.0s
+
+#5 [ 2/11] RUN apt-get update && apt-get install -y --no-install-recommends     ca-certificates git pkg-config libssl-dev gcc-aarch64-linux-gnu     gcc-x86-64-linux-gnu libc6-dev-arm64-cross libc6-dev-amd64-cross cpio python3     && rm -rf /var/lib/apt/lists/*
+#5 CACHED
+
+#6 [ 3/11] WORKDIR /src
+#6 CACHED
+
+#7 [ 4/11] RUN git clone https://github.com/aws/aws-nitro-enclaves-image-format.git image-format &&     git -C image-format checkout --detach 5bf1c75115160429a9e1a7575336f77e5808c79a
+#7 CACHED
+
+#8 [internal] load build context
+#8 transferring context: 74.81kB done
+#8 DONE 0.0s
+
+#9 [ 5/11] COPY eif-build.Cargo.lock /src/image-format/Cargo.lock
+#9 DONE 0.0s
+
+#10 [ 6/11] RUN cd image-format && cargo build --release --locked -j 2 -p eif_build &&     cp target/release/eif_build /usr/local/bin/eif_build
+#10 0.210     Updating crates.io index
+#10 0.920  Downloading crates ...
+#10 0.972   Downloaded anstyle-parse v0.2.7
+#10 0.975   Downloaded autocfg v1.5.1
+#10 0.983   Downloaded anstyle-query v1.1.5
+#10 0.987   Downloaded atomic-waker v1.1.2
+#10 0.989   Downloaded anstyle v1.0.14
+#10 0.991   Downloaded anstream v0.6.21
+#10 0.996   Downloaded crc-catalog v2.5.0
+#10 0.998   Downloaded clap_lex v0.6.0
+#10 1.000   Downloaded aws-smithy-async v1.3.1
+#10 1.002   Downloaded arc-swap v1.9.5
+#10 1.008   Downloaded fnv v1.0.7
+#10 1.010   Downloaded aws-smithy-query v0.64.0
+#10 1.012   Downloaded aws-credential-types v1.3.1
+#10 1.015   Downloaded foreign-types-shared v0.1.1
+#10 1.017   Downloaded errno v0.3.15
+#10 1.020   Downloaded hybrid-array v0.4.15
+#10 1.025   Downloaded urlencoding v2.1.3
+#10 1.027   Downloaded utf8parse v0.2.2
+#10 1.032   Downloaded utf_types v1.0.0
+#10 1.036   Downloaded zerofrom v0.1.8
+#10 1.038   Downloaded yoke-derive v0.8.4
+#10 1.042   Downloaded zerofrom-derive v0.1.8
+#10 1.045   Downloaded zeroize v1.9.2
+#10 1.048   Downloaded uuid v1.29.3
+#10 1.054   Downloaded tower-service v0.3.3
+#10 1.056   Downloaded synstructure v0.14.0
+#10 1.060   Downloaded tracing-attributes v0.1.31
+#10 1.064   Downloaded zerovec-derive v0.11.7
+#10 1.069   Downloaded tinyvec v1.13.3
+#10 1.074   Downloaded zmij v1.0.23
+#10 1.077   Downloaded typenum v1.20.1
+#10 1.081   Downloaded jiff-core v1.0.2
+#10 1.086   Downloaded tokio-util v0.7.20
+#10 1.094   Downloaded serde_json v1.0.154
+#10 1.101   Downloaded regex v1.13.2
+#10 1.107   Downloaded idna v1.1.0
+#10 1.112   Downloaded serde_with v3.25.0
+#10 1.124   Downloaded aws-sdk-kms v1.133.0
+#10 1.165   Downloaded indexmap v2.14.2
+#10 1.169   Downloaded time v0.3.55
+#10 1.182   Downloaded jiff-core v0.1.8
+#10 1.186   Downloaded serde_derive v1.0.229
+#10 1.190   Downloaded syn v3.0.10
+#10 1.200   Downloaded openssl v0.10.82
+#10 1.209   Downloaded syn v2.0.119
+#10 1.219   Downloaded rustls v0.23.46
+#10 1.230   Downloaded icu_normalizer v2.4.0
+#10 1.238   Downloaded regex-syntax v0.8.12
+#10 1.246   Downloaded serde v1.0.229
+#10 1.250   Downloaded schemars v0.9.0
+#10 1.263   Downloaded tracing v0.1.44
+#10 1.276   Downloaded rustls-webpki v0.103.17
+#10 1.281   Downloaded regex-lite v0.1.9
+#10 1.284   Downloaded zerocopy v0.8.65
+#10 1.307   Downloaded mio v1.2.5
+#10 1.313   Downloaded icu_properties_data v2.4.0
+#10 1.323   Downloaded openssl-sys v0.9.118
+#10 1.328   Downloaded zerocopy-derive v0.8.65
+#10 1.340   Downloaded aws-smithy-http-client v1.5.3
+#10 1.351   Downloaded vcpkg v0.2.15
+#10 1.394   Downloaded regex-automata v0.4.19
+#10 1.407   Downloaded serde_core v1.0.229
+#10 1.410   Downloaded schemars v1.2.3
+#10 1.424   Downloaded jiff v0.2.46
+#10 1.437   Downloaded jiff v1.0.3
+#10 1.452   Downloaded proc-macro2 v1.0.107
+#10 1.455   Downloaded num-traits v0.2.19
+#10 1.458   Downloaded log v0.4.35
+#10 1.461   Downloaded hyper v1.13.0
+#10 1.467   Downloaded libc v0.2.191
+#10 1.504   Downloaded tracing-core v0.1.36
+#10 1.507   Downloaded tower v0.5.3
+#10 1.516   Downloaded time-macros v0.2.32
+#10 1.518   Downloaded socket2 v0.6.5
+#10 1.520   Downloaded smallvec v1.16.6
+#10 1.522   Downloaded sha2 v0.11.1
+#10 1.526   Downloaded serde_with_macros v3.25.0
+#10 1.528   Downloaded tokio v1.54.1
+#10 1.566   Downloaded semver v1.0.28
+#10 1.569   Downloaded ryu v1.0.23
+#10 1.572   Downloaded rustls-pki-types v1.16.0
+#10 1.574   Downloaded once_cell v1.21.4
+#10 1.577   Downloaded memchr v2.8.3
+#10 1.582   Downloaded ipnet v2.12.2
+#10 1.583   Downloaded icu_properties v2.4.0
+#10 1.587   Downloaded tokio-rustls v0.26.6
+#10 1.589   Downloaded tinystr v0.8.5
+#10 1.591   Downloaded strsim v0.11.1
+#10 1.592   Downloaded stable_deref_trait v1.2.1
+#10 1.593   Downloaded slab v0.4.12
+#10 1.595   Downloaded signal-hook-registry v1.4.8
+#10 1.596   Downloaded indexmap v1.9.3
+#10 1.599   Downloaded aws-lc-rs v1.19.0
+#10 1.608   Downloaded shlex v2.0.1
+#10 1.610   Downloaded sha1 v0.10.7
+#10 1.612   Downloaded quote v1.0.47
+#10 1.614   Downloaded potential_utf v0.1.6
+#10 1.616   Downloaded pin-project-lite v0.2.18
+#10 1.621   Downloaded litemap v0.8.3
+#10 1.623   Downloaded itoa v1.0.19
+#10 1.625   Downloaded chrono v0.4.45
+#10 1.631   Downloaded aws-sdk-sts v1.128.0
+#10 1.643   Downloaded tokio-macros v2.7.2
+#10 1.644   Downloaded ring v0.17.14
+#10 1.679   Downloaded strsim v0.10.0
+#10 1.680   Downloaded serde_repr v0.1.21
+#10 1.682   Downloaded serde_bytes v0.11.19
+#10 1.684   Downloaded rustversion v1.0.23
+#10 1.686   Downloaded rustc_version v0.4.1
+#10 1.688   Downloaded percent-encoding v2.3.2
+#10 1.689   Downloaded outref v0.5.2
+#10 1.690   Downloaded openssl-probe v0.2.2
+#10 1.691   Downloaded aws-smithy-schema v1.2.0
+#10 1.695   Downloaded aws-smithy-runtime v1.16.4
+#10 1.701   Downloaded try-lock v0.2.5
+#10 1.702   Downloaded is_terminal_polyfill v1.70.2
+#10 1.703   Downloaded hashbrown v0.17.2
+#10 1.708   Downloaded h2 v0.4.21
+#10 1.714   Downloaded futures-util v0.3.34
+#10 1.726   Downloaded clap_builder v4.4.18
+#10 1.732   Downloaded cc v1.11.3
+#10 1.736   Downloaded tower-layer v0.3.3
+#10 1.737   Downloaded sha2 v0.10.9
+#10 1.740   Downloaded openssl-macros v0.1.1
+#10 1.741   Downloaded idna_adapter v1.2.2
+#10 1.742   Downloaded hyper-util v0.1.21
+#10 1.747   Downloaded aws-smithy-json v0.65.1
+#10 1.751   Downloaded time-core v0.1.9
+#10 1.752   Downloaded subtle v2.6.1
+#10 1.753   Downloaded rustls-native-certs v0.8.5
+#10 1.755   Downloaded num-derive v0.5.1
+#10 1.757   Downloaded num-conv v0.2.2
+#10 1.758   Downloaded http v1.5.0
+#10 1.761   Downloaded hashbrown v0.12.3
+#10 1.764   Downloaded base64 v0.23.1
+#10 1.768   Downloaded aws-smithy-xml v0.64.1
+#10 1.770   Downloaded aws-smithy-types v1.9.5
+#10 1.775   Downloaded aws-smithy-runtime-api v1.22.1
+#10 1.780   Downloaded aws-sigv4 v1.6.6
+#10 1.821   Downloaded aws-sdk-sso v1.122.0
+#10 1.827   Downloaded yoke v0.8.4
+#10 1.830   Downloaded writeable v0.6.4
+#10 1.832   Downloaded vsimd v0.8.0
+#10 1.834   Downloaded url v2.5.9
+#10 1.836   Downloaded ident_case v1.0.1
+#10 1.837   Downloaded darling_core v0.24.1
+#10 1.843   Downloaded bytes v1.12.2
+#10 1.846   Downloaded aws-sdk-ssooidc v1.124.0
+#10 1.853   Downloaded xmlparser v0.13.6
+#10 1.856   Downloaded want v0.3.2
+#10 1.857   Downloaded version_check v0.9.5
+#10 1.858   Downloaded ref-cast-impl v1.0.27
+#10 1.859   Downloaded ref-cast v1.0.27
+#10 1.862   Downloaded powerfmt v0.2.1
+#10 1.863   Downloaded pkg-config v0.3.34
+#10 1.865   Downloaded icu_locale_core v2.4.0
+#10 1.871   Downloaded httparse v1.10.1
+#10 1.873   Downloaded half v2.7.1
+#10 1.876   Downloaded futures-channel v0.3.34
+#10 1.878   Downloaded darling v0.24.1
+#10 1.884   Downloaded ctutils v0.4.8
+#10 1.886   Downloaded clap v4.4.18
+#10 1.895   Downloaded bitflags v2.13.2
+#10 1.899   Downloaded aws-types v1.7.0
+#10 1.901   Downloaded aws-runtime v1.10.4
+#10 1.905   Downloaded unicode-ident v1.0.27
+#10 1.907   Downloaded jobserver v0.1.35
+#10 1.909   Downloaded icu_normalizer_data v2.4.0
+#10 1.912   Downloaded hmac v0.13.0
+#10 1.914   Downloaded getrandom v0.2.17
+#10 1.917   Downloaded find-msvc-tools v0.1.15
+#10 1.918   Downloaded const-oid v0.10.3
+#10 1.921   Downloaded ciborium v0.2.2
+#10 1.923   Downloaded utf8_iter v1.1.0
+#10 1.925   Downloaded icu_collections v2.4.0
+#10 1.930   Downloaded iana-time-zone v0.1.65
+#10 1.933   Downloaded hyper-rustls v0.27.10
+#10 1.935   Downloaded http-body-util v0.1.5
+#10 1.937   Downloaded generic-array v0.14.7
+#10 1.938   Downloaded fs_extra v1.3.0
+#10 1.940   Downloaded fastrand v2.5.0
+#10 1.941   Downloaded either v1.19.0
+#10 1.943   Downloaded dyn-clone v1.0.20
+#10 1.945   Downloaded displaydoc v0.2.7
+#10 1.947   Downloaded digest v0.11.3
+#10 1.949   Downloaded digest v0.10.7
+#10 1.951   Downloaded deranged v0.5.9
+#10 1.952   Downloaded cmov v0.5.4
+#10 1.954   Downloaded cmake v0.1.58
+#10 1.955   Downloaded clap_derive v4.4.7
+#10 1.957   Downloaded bytes-utils v0.1.4
+#10 1.959   Downloaded byteorder v1.5.0
+#10 1.960   Downloaded bs58 v0.5.1
+#10 1.962   Downloaded aws-smithy-observability v0.3.1
+#10 1.964   Downloaded zerotrie v0.2.5
+#10 1.968   Downloaded aws-smithy-http v0.64.3
+#10 1.970   Downloaded aws-nitro-enclaves-cose v0.6.1
+#10 1.972   Downloaded aws-config v1.13.3
+#10 1.978   Downloaded untrusted v0.9.0
+#10 1.980   Downloaded aws-lc-sys v0.47.0
+#10 2.192   Downloaded icu_provider v2.4.0
+#10 2.194   Downloaded http-body v1.1.0
+#10 2.195   Downloaded futures-core v0.3.34
+#10 2.197   Downloaded zerovec v0.11.9
+#10 2.202   Downloaded foreign-types v0.3.2
+#10 2.203   Downloaded equivalent v1.0.3
+#10 2.204   Downloaded colorchoice v1.0.5
+#10 2.205   Downloaded aws-smithy-runtime-api-macros v1.2.0
+#10 2.206   Downloaded hex v0.4.3
+#10 2.207   Downloaded heck v0.4.1
+#10 2.208   Downloaded futures-task v0.3.34
+#10 2.209   Downloaded futures-sink v0.3.34
+#10 2.210   Downloaded form_urlencoded v1.2.3
+#10 2.211   Downloaded darling_macro v0.24.1
+#10 2.212   Downloaded cpufeatures v0.2.17
+#10 2.213   Downloaded cfg-if v1.0.5
+#10 2.214   Downloaded block-buffer v0.12.1
+#10 2.215   Downloaded aho-corasick v1.1.5
+#10 2.220   Downloaded dunce v1.0.5
+#10 2.221   Downloaded crypto-common v0.2.2
+#10 2.222   Downloaded crypto-common v0.1.7
+#10 2.223   Downloaded crc v3.4.0
+#10 2.225   Downloaded cpufeatures v0.3.1
+#10 2.226   Downloaded ciborium-ll v0.2.2
+#10 2.227   Downloaded ciborium-io v0.2.2
+#10 2.228   Downloaded block-buffer v0.10.4
+#10 2.229   Downloaded base64-simd v0.8.0
+#10 2.326    Compiling proc-macro2 v1.0.107
+#10 2.328    Compiling quote v1.0.47
+#10 2.445    Compiling unicode-ident v1.0.27
+#10 2.523    Compiling libc v0.2.191
+#10 3.317    Compiling syn v3.0.10
+#10 3.904    Compiling syn v2.0.119
+#10 8.436    Compiling bytes v1.12.2
+#10 8.481    Compiling pin-project-lite v0.2.18
+#10 8.520    Compiling errno v0.3.15
+#10 8.614    Compiling futures-core v0.3.34
+#10 8.699    Compiling signal-hook-registry v1.4.8
+#10 9.172    Compiling tokio-macros v2.7.2
+#10 9.413    Compiling mio v1.2.5
+#10 9.687    Compiling socket2 v0.6.5
+#10 10.14    Compiling itoa v1.0.19
+#10 10.76    Compiling tokio v1.54.1
+#10 11.47    Compiling once_cell v1.21.4
+#10 11.66    Compiling jobserver v0.1.35
+#10 11.93    Compiling http v1.5.0
+#10 13.98    Compiling zeroize v1.9.2
+#10 14.11    Compiling find-msvc-tools v0.1.15
+#10 14.28    Compiling shlex v2.0.1
+#10 14.40    Compiling cc v1.11.3
+#10 16.25    Compiling futures-sink v0.3.34
+#10 16.30    Compiling slab v0.4.12
+#10 16.45    Compiling tokio-util v0.7.20
+#10 17.75    Compiling http-body v1.1.0
+#10 17.84    Compiling tracing-core v0.1.36
+#10 18.93    Compiling tracing-attributes v0.1.31
+#10 20.01    Compiling pkg-config v0.3.34
+#10 20.48    Compiling tracing v0.1.44
+#10 20.79    Compiling futures-task v0.3.34
+#10 20.90    Compiling futures-util v0.3.34
+#10 23.02    Compiling time-core v0.1.9
+#10 23.17    Compiling either v1.19.0
+#10 23.34    Compiling num-conv v0.2.2
+#10 23.45    Compiling outref v0.5.2
+#10 23.49    Compiling vsimd v0.8.0
+#10 23.93    Compiling powerfmt v0.2.1
+#10 24.06    Compiling deranged v0.5.9
+#10 25.02    Compiling base64-simd v0.8.0
+#10 25.35    Compiling time v0.3.55
+#10 25.53    Compiling bytes-utils v0.1.4
+#10 25.81    Compiling http-body-util v0.1.5
+#10 26.07    Compiling ryu v1.0.23
+#10 26.33    Compiling typenum v1.20.1
+#10 27.25    Compiling aws-smithy-async v1.3.1
+#10 27.49    Compiling aws-smithy-types v1.9.5
+#10 28.67    Compiling cmake v0.1.58
+#10 29.00    Compiling aws-smithy-runtime-api-macros v1.2.0
+#10 29.20    Compiling dunce v1.0.5
+#10 29.24    Compiling fs_extra v1.3.0
+#10 29.46    Compiling aws-lc-sys v0.47.0
+#10 30.62    Compiling aws-smithy-runtime-api v1.22.1
+#10 35.28    Compiling synstructure v0.14.0
+#10 35.79    Compiling smallvec v1.16.6
+#10 35.99    Compiling aws-lc-rs v1.19.0
+#10 36.13    Compiling zerofrom-derive v0.1.8
+#10 37.21    Compiling cfg-if v1.0.5
+#10 37.24    Compiling percent-encoding v2.3.2
+#10 37.46    Compiling zerofrom v0.1.8
+#10 37.54    Compiling yoke-derive v0.8.4
+#10 38.43    Compiling rustls-pki-types v1.16.0
+#10 39.35    Compiling stable_deref_trait v1.2.1
+#10 39.38    Compiling httparse v1.10.1
+#10 39.56    Compiling hashbrown v0.17.2
+#10 40.28    Compiling equivalent v1.0.3
+#10 40.31    Compiling indexmap v2.14.2
+#10 41.24    Compiling yoke v0.8.4
+#10 41.39    Compiling hybrid-array v0.4.15
+#10 41.97    Compiling rustls v0.23.46
+#10 42.04    Compiling atomic-waker v1.1.2
+#10 42.09    Compiling fnv v1.0.7
+#10 42.13    Compiling untrusted v0.9.0
+#10 42.20    Compiling try-lock v0.2.5
+#10 42.25    Compiling want v0.3.2
+#10 42.35    Compiling h2 v0.4.21
+#10 50.71    Compiling aws-smithy-schema v1.2.0
+#10 56.96    Compiling futures-channel v0.3.34
+#10 57.15    Compiling zerovec-derive v0.11.7
+#10 58.14    Compiling subtle v2.6.1
+#10 58.23    Compiling cmov v0.5.4
+#10 58.42    Compiling tower-service v0.3.3
+#10 58.46    Compiling ctutils v0.4.8
+#10 58.66    Compiling zerovec v0.11.9
+#10 59.32    Compiling hyper v1.13.0
+#10 63.92    Compiling crypto-common v0.2.2
+#10 65.40    Compiling block-buffer v0.12.1
+#10 65.52    Compiling displaydoc v0.2.7
+#10 66.06    Compiling base64 v0.23.1
+#10 66.81    Compiling const-oid v0.10.3
+#10 67.04    Compiling openssl-probe v0.2.2
+#10 67.24    Compiling semver v1.0.28
+#10 67.50    Compiling ipnet v2.12.2
+#10 68.91    Compiling hyper-util v0.1.21
+#10 71.77    Compiling rustc_version v0.4.1
+#10 71.99    Compiling rustls-native-certs v0.8.5
+#10 73.07    Compiling digest v0.11.3
+#10 73.22    Compiling tower-layer v0.3.3
+#10 73.39    Compiling tower v0.5.3
+#10 73.44    Compiling aws-types v1.7.0
+#10 73.54    Compiling form_urlencoded v1.2.3
+#10 73.75    Compiling aws-smithy-http v0.64.3
+#10 74.57    Compiling aws-credential-types v1.3.1
+#10 75.61    Compiling version_check v0.9.5
+#10 75.84    Compiling cpufeatures v0.3.1
+#10 75.87    Compiling rustversion v1.0.23
+#10 76.07    Compiling sha2 v0.11.1
+#10 78.43    Compiling generic-array v0.14.7
+#10 78.52    Compiling hmac v0.13.0
+#10 78.64    Compiling tinystr v0.8.5
+#10 78.79    Compiling aws-smithy-observability v0.3.1
+#10 79.61    Compiling serde_core v1.0.229
+#10 79.77    Compiling fastrand v2.5.0
+#10 80.00    Compiling litemap v0.8.3
+#10 80.18    Compiling hex v0.4.3
+#10 80.43    Compiling writeable v0.6.4
+#10 80.68    Compiling utf_types v1.0.0
+#10 80.91    Compiling utf8_iter v1.1.0
+#10 81.03    Compiling icu_locale_core v2.4.0
+#10 84.55    Compiling aws-sigv4 v1.6.6
+#10 89.78    Compiling zerotrie v0.2.5
+#10 90.19    Compiling potential_utf v0.1.6
+#10 90.30    Compiling uuid v1.29.3
+#10 90.88    Compiling icu_normalizer_data v2.4.0
+#10 90.96    Compiling icu_properties_data v2.4.0
+#10 91.04    Compiling icu_collections v2.4.0
+#10 91.83    Compiling icu_provider v2.4.0
+#10 92.50    Compiling arc-swap v1.9.5
+#10 96.01    Compiling aws-smithy-json v0.65.1
+#10 100.8    Compiling zerocopy v0.8.65
+#10 101.0    Compiling strsim v0.11.1
+#10 101.2    Compiling ident_case v1.0.1
+#10 101.3    Compiling regex-lite v0.1.9
+#10 104.3    Compiling vcpkg v0.2.15
+#10 104.9    Compiling openssl-sys v0.9.118
+#10 105.2    Compiling rustls-webpki v0.103.17
+#10 108.3    Compiling darling_core v0.24.1
+#10 111.6    Compiling zerocopy-derive v0.8.65
+#10 113.3    Compiling tokio-rustls v0.26.6
+#10 113.6    Compiling hyper-rustls v0.27.10
+#10 114.4    Compiling aws-smithy-http-client v1.5.3
+#10 132.6    Compiling aws-smithy-runtime v1.16.4
+#10 143.8    Compiling aws-runtime v1.10.4
+#10 154.7    Compiling icu_properties v2.4.0
+#10 156.0    Compiling icu_normalizer v2.4.0
+#10 156.6    Compiling darling_macro v0.24.1
+#10 156.9    Compiling block-buffer v0.10.4
+#10 157.0    Compiling crypto-common v0.1.7
+#10 157.1    Compiling xmlparser v0.13.6
+#10 157.4    Compiling memchr v2.8.3
+#10 158.2    Compiling autocfg v1.5.1
+#10 158.5    Compiling serde v1.0.229
+#10 158.7    Compiling num-traits v0.2.19
+#10 158.7    Compiling aws-smithy-xml v0.64.1
+#10 158.8    Compiling digest v0.10.7
+#10 158.9    Compiling darling v0.24.1
+#10 159.0    Compiling idna_adapter v1.2.2
+#10 159.0    Compiling half v2.7.1
+#10 159.3    Compiling serde_derive v1.0.229
+#10 162.3    Compiling ciborium-io v0.2.2
+#10 162.3    Compiling openssl v0.10.82
+#10 162.4    Compiling zmij v1.0.23
+#10 162.5    Compiling utf8parse v0.2.2
+#10 162.6    Compiling foreign-types-shared v0.1.1
+#10 162.6    Compiling cpufeatures v0.2.17
+#10 162.6    Compiling urlencoding v2.1.3
+#10 162.8    Compiling aws-smithy-query v0.64.0
+#10 163.3    Compiling foreign-types v0.3.2
+#10 163.4    Compiling anstyle-parse v0.2.7
+#10 163.5    Compiling ciborium-ll v0.2.2
+#10 164.3    Compiling idna v1.1.0
+#10 164.4    Compiling serde_with_macros v3.25.0
+#10 165.4    Compiling aho-corasick v1.1.5
+#10 167.3    Compiling openssl-macros v0.1.1
+#10 167.5    Compiling bitflags v2.13.2
+#10 167.8    Compiling anstyle-query v1.1.5
+#10 167.9    Compiling is_terminal_polyfill v1.70.2
+#10 167.9    Compiling regex-syntax v0.8.12
+#10 172.1    Compiling colorchoice v1.0.5
+#10 172.2    Compiling serde_json v1.0.154
+#10 172.3    Compiling anstyle v1.0.14
+#10 172.5    Compiling anstream v0.6.21
+#10 173.0    Compiling regex-automata v0.4.19
+#10 185.2    Compiling serde_with v3.25.0
+#10 186.9    Compiling url v2.5.9
+#10 187.6    Compiling ciborium v0.2.2
+#10 188.8    Compiling aws-sdk-sts v1.128.0
+#10 189.7    Compiling sha1 v0.10.7
+#10 190.2    Compiling aws-sdk-sso v1.122.0
+#10 209.6    Compiling aws-sdk-ssooidc v1.124.0
+#10 217.1    Compiling aws-sdk-kms v1.133.0
+#10 229.9    Compiling serde_bytes v0.11.19
+#10 230.1    Compiling serde_repr v0.1.21
+#10 230.4    Compiling strsim v0.10.0
+#10 231.2    Compiling iana-time-zone v0.1.65
+#10 231.7    Compiling heck v0.4.1
+#10 231.8    Compiling clap_lex v0.6.0
+#10 232.1    Compiling crc-catalog v2.5.0
+#10 232.1    Compiling crc v3.4.0
+#10 232.3    Compiling clap_builder v4.4.18
+#10 247.0    Compiling aws-nitro-enclaves-cose v0.6.1
+#10 257.7    Compiling clap_derive v4.4.7
+#10 259.4    Compiling chrono v0.4.45
+#10 263.6    Compiling aws-config v1.13.3
+#10 295.1    Compiling regex v1.13.2
+#10 296.8    Compiling sha2 v0.10.9
+#10 298.5    Compiling num-derive v0.5.1
+#10 299.3    Compiling byteorder v1.5.0
+#10 299.5    Compiling aws-nitro-enclaves-image-format v0.9.0 (/src/image-format)
+#10 309.8    Compiling clap v4.4.18
+#10 312.4    Compiling eif_build v0.4.0 (/src/image-format/eif_build)
+#10 315.0     Finished `release` profile [optimized] target(s) in 5m 14s
+#10 DONE 315.2s
+
+#11 [ 7/11] RUN git clone https://github.com/aws/aws-nitro-enclaves-sdk-bootstrap.git bootstrap &&     git -C bootstrap checkout --detach f718dea60a9d9bb8b8682fd852ad793912f3c5db &&     mkdir -p /tools/x86_64 /tools/aarch64 &&     x86_64-linux-gnu-gcc -static -O2 -Wall -Wextra -o /tools/x86_64/init bootstrap/init/init.c &&     aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -o /tools/aarch64/init bootstrap/init/init.c &&     x86_64-linux-gnu-strip /tools/x86_64/init && aarch64-linux-gnu-strip /tools/aarch64/init &&     sha256sum bootstrap/init/init.c /tools/*/init > /tools/init-sha256sums &&     rustc --version > /tools/compiler.txt &&     x86_64-linux-gnu-gcc --version >> /tools/compiler.txt &&     aarch64-linux-gnu-gcc --version >> /tools/compiler.txt &&     dpkg-query -W > /tools/packages.txt
+#11 0.173 Cloning into 'bootstrap'...
+#11 0.459 HEAD is now at f718dea kernel: Bump to latest upstream version v6.6.79
+#11 DONE 0.8s
+
+#12 [ 8/11] COPY kernel-check.c /src/kernel-check.c
+#12 DONE 0.0s
+
+#13 [ 9/11] COPY raw-vsock.c /src/raw-vsock.c
+#13 DONE 0.0s
+
+#14 [10/11] RUN x86_64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror -o /tools/x86_64/kernel-check /src/kernel-check.c &&     aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror -o /tools/aarch64/kernel-check /src/kernel-check.c &&     x86_64-linux-gnu-gcc -static -pthread -O2 -Wall -Wextra -Werror -o /tools/x86_64/raw-vsock /src/raw-vsock.c &&     aarch64-linux-gnu-gcc -static -pthread -O2 -Wall -Wextra -Werror -o /tools/aarch64/raw-vsock /src/raw-vsock.c &&     ln -s x86_64 /tools/amd64 && ln -s aarch64 /tools/arm64
+#14 DONE 0.6s
+
+#15 [11/11] WORKDIR /work
+#15 DONE 0.0s
+
+#16 exporting to image
+#16 exporting layers
+#16 exporting layers 2.8s done
+#16 writing image sha256:a2365306fd934d2fcb937a23b1019e8f0b8dada9381f16a3fde9aca65331fde3 done
+#16 naming to docker.io/library/nitro-hardware-tools done
+#16 DONE 2.8s
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 6.34kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+#2 DONE 0.4s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 421B done
+#3 DONE 0.0s
+
+#4 [zig-amd64 1/2] FROM docker.io/library/node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+#4 resolve docker.io/library/node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 0.0s done
+#4 sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 3.93kB / 3.93kB done
+#4 sha256:40168539433ce47c04c4106f8ca42aee6f493cff42c08dede9e1f2ca0398b05b 1.74kB / 1.74kB done
+#4 sha256:603e13973e56aafc6a3e29d38c8dd8b8f3a7e9abfacdf898bb6b6d6b0f699fa9 4.41kB / 4.41kB done
+#4 sha256:b1dd3d113aab1041fd80cc61d9db7ffbc058f756bf46fc149a0d9aa8b85935f4 15.73MB / 28.25MB 0.1s
+#4 sha256:18f32166aa1387b1de5a3b50b8c6d15fcbfbc8021c37a22544117b2b6c649ed5 0B / 55.85MB 0.1s
+#4 ...
+
+#5 [internal] load build context
+#5 transferring context: 1.71MB 0.1s done
+#5 DONE 0.2s
+
+#4 [zig-amd64 1/2] FROM docker.io/library/node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+#4 sha256:b1dd3d113aab1041fd80cc61d9db7ffbc058f756bf46fc149a0d9aa8b85935f4 28.25MB / 28.25MB 0.2s done
+#4 sha256:18f32166aa1387b1de5a3b50b8c6d15fcbfbc8021c37a22544117b2b6c649ed5 20.97MB / 55.85MB 0.2s
+#4 sha256:24ba9232e7ab25f8b6a718e784c08278266aecca4e35e71a18867fdfe5a999f4 3.31kB / 3.31kB 0.1s done
+#4 sha256:c36b0ce17939466444d2305740f7fdf470d9d03b943e9870d85d20c86a25e184 447B / 447B 0.2s done
+#4 ...
+
+#6 https://github.com/chainsafe/zbuild/archive/f7d5f19de09f2808e54acf599605f9e18c9bd804.tar.gz
+#6 DONE 0.2s
+
+#7 https://github.com/ChainSafe/zapi/archive/0cc6b2cd22e5a7be1a204bc4a1d13b0a368b3f69.tar.gz
+#7 DONE 0.3s
+
+#4 [zig-amd64 1/2] FROM docker.io/library/node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+#4 sha256:18f32166aa1387b1de5a3b50b8c6d15fcbfbc8021c37a22544117b2b6c649ed5 44.04MB / 55.85MB 0.3s
+#4 extracting sha256:b1dd3d113aab1041fd80cc61d9db7ffbc058f756bf46fc149a0d9aa8b85935f4 0.1s
+#4 sha256:18f32166aa1387b1de5a3b50b8c6d15fcbfbc8021c37a22544117b2b6c649ed5 55.85MB / 55.85MB 0.4s done
+#4 extracting sha256:b1dd3d113aab1041fd80cc61d9db7ffbc058f756bf46fc149a0d9aa8b85935f4 1.0s done
+#4 extracting sha256:24ba9232e7ab25f8b6a718e784c08278266aecca4e35e71a18867fdfe5a999f4
+#4 extracting sha256:24ba9232e7ab25f8b6a718e784c08278266aecca4e35e71a18867fdfe5a999f4 done
+#4 extracting sha256:18f32166aa1387b1de5a3b50b8c6d15fcbfbc8021c37a22544117b2b6c649ed5 0.1s
+#4 extracting sha256:18f32166aa1387b1de5a3b50b8c6d15fcbfbc8021c37a22544117b2b6c649ed5 1.2s done
+#4 extracting sha256:c36b0ce17939466444d2305740f7fdf470d9d03b943e9870d85d20c86a25e184 done
+#4 DONE 2.6s
+
+#8 https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz
+#8 ...
+
+#9 [build_deps  2/10] WORKDIR /usr/app
+#9 DONE 1.1s
+
+#10 [build_deps  3/10] RUN npm install -g corepack@0.36.0
+#10 0.647 
+#10 0.647 added 1 package in 407ms
+#10 DONE 0.7s
+
+#11 [build_deps  4/10] COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+#11 DONE 0.0s
+
+#12 [build_deps  5/10] COPY packages/clock/package.json packages/clock/
+#12 DONE 0.0s
+
+#13 [build_deps  6/10] COPY packages/ha-validator/package.json packages/ha-validator/
+#13 DONE 0.0s
+
+#14 [build_deps  7/10] COPY packages/remote-signer/package.json packages/remote-signer/
+#14 DONE 0.0s
+
+#15 [build_deps  8/10] COPY packages/signer/package.json packages/signer/
+#15 DONE 0.0s
+
+#16 [build_deps  9/10] COPY bindings/package.json bindings/
+#16 DONE 0.0s
+
+#17 [build_deps 10/10] RUN --mount=type=cache,target=/root/.local/share/pnpm/store   corepack enable && corepack prepare --activate &&   pnpm install --frozen-lockfile &&   pnpm exec tsc --version
+#17 0.273 Preparing pnpm@11.0.0+sha512.5bd187500e49cc6c3d891d973b432c02b844a5eb7209172c90a517a3ef4f579ed5c23d409b699e6a9dc418ff7b2b1890e63f6d74f1d3fc49848f37779c89c84c for immediate activation...
+#17 1.392 Scope: all 6 workspace projects
+#17 1.477 Lockfile is up to date, resolution step is skipped
+#17 1.513 Progress: resolved 1, reused 0, downloaded 0, added 0
+#17 1.539 Packages: +249
+#17 1.539 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+#17 2.515 Progress: resolved 249, reused 0, downloaded 42, added 8
+#17 3.516 Progress: resolved 249, reused 0, downloaded 159, added 47
+#17 4.403 Progress: resolved 249, reused 0, downloaded 249, added 249, done
+#17 4.482 .../esbuild@0.28.2/node_modules/esbuild postinstall$ node install.js
+#17 4.537 .../esbuild@0.28.2/node_modules/esbuild postinstall: Done
+#17 4.625 
+#17 4.625 devDependencies:
+#17 4.625 + @biomejs/biome 2.6.6
+#17 4.625 + @chainsafe/biomejs-config 1.0.0
+#17 4.625 + @lodestar/params 1.51.0
+#17 4.625 + @types/node 24.19.2
+#17 4.625 + @vitest/coverage-v8 4.1.12
+#17 4.625 + dotenv 16.6.1
+#17 4.625 + tsx 4.23.15
+#17 4.625 + typescript 7.0.2
+#17 4.625 + vitest 4.1.12
+#17 4.625 
+#17 4.651 Done in 3.5s using pnpm v11.0.0
+#17 5.132 Version 7.0.2
+#17 DONE 10.2s
+
+#8 https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz
+#8 ...
+
+#18 [build_src 1/2] COPY . .
+#18 DONE 0.1s
+
+#19 [build_src 2/2] RUN --mount=type=cache,target=/root/.local/share/pnpm/store   pnpm install --frozen-lockfile --offline &&   pnpm --filter "./packages/*" build &&   pnpm clean:nm &&   pnpm install --frozen-lockfile --prod --offline
+#19 0.584 Scope: all 6 workspace projects
+#19 0.588 Already up to date
+#19 0.589 Done in 288ms using pnpm v11.0.0
+#19 1.005 Scope: 4 of 6 workspace projects
+#19 1.011 packages/clock build$ tsc -p tsconfig.build.json
+#19 1.012 packages/ha-validator build$ tsc -p tsconfig.build.json
+#19 1.468 packages/ha-validator build: Done
+#19 1.513 packages/clock build: Done
+#19 1.514 packages/signer build$ tsc -p tsconfig.build.json
+#19 2.429 packages/signer build: Done
+#19 2.429 packages/remote-signer build$ tsc -p tsconfig.build.json
+#19 3.569 packages/remote-signer build: Done
+#19 3.984 $ rm -rf ./packages/*/node_modules ./bindings/node_modules ./node_modules
+#19 4.835 Scope: all 6 workspace projects
+#19 4.882 Lockfile is up to date, resolution step is skipped
+#19 4.897 Progress: resolved 1, reused 0, downloaded 0, added 0
+#19 4.918 Packages: +159
+#19 4.918 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+#19 5.559 Progress: resolved 159, reused 159, downloaded 0, added 159, done
+#19 5.672 
+#19 5.672 devDependencies: skipped
+#19 5.672 
+#19 5.693 Done in 1.1s using pnpm v11.0.0
+#19 DONE 6.6s
+
+#8 https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz
+#8 ...
+
+#20 [remote-signer 3/3] COPY --from=build_src /usr/app .
+#20 DONE 0.9s
+
+#8 https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz
+#8 DONE 579.6s
+
+#21 [zig-amd64 2/2] ADD --checksum=sha256:70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00   https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz /zig.tar.xz
+#21 DONE 0.1s
+
+#22 [build_native 1/8] RUN apt-get update &&   apt-get install -y --no-install-recommends xz-utils ca-certificates &&   rm -rf /var/lib/apt/lists/* &&   mkdir /opt/zig && tar -xJf /zig.tar.xz -C /opt/zig --strip-components=1
+#22 0.219 Get:1 http://deb.debian.org/debian bookworm InRelease [151 kB]
+#22 0.251 Get:2 http://deb.debian.org/debian bookworm-updates InRelease [55.4 kB]
+#22 0.263 Get:3 http://deb.debian.org/debian-security bookworm-security InRelease [34.8 kB]
+#22 0.299 Get:4 http://deb.debian.org/debian bookworm/main amd64 Packages [8790 kB]
+#22 0.381 Get:5 http://deb.debian.org/debian bookworm-updates/main amd64 Packages [6924 B]
+#22 0.393 Get:6 http://deb.debian.org/debian-security bookworm-security/main amd64 Packages [381 kB]
+#22 1.172 Fetched 9420 kB in 1s (9642 kB/s)
+#22 1.172 Reading package lists...
+#22 1.651 Reading package lists...
+#22 2.125 Building dependency tree...
+#22 2.253 Reading state information...
+#22 2.365 The following additional packages will be installed:
+#22 2.366   libssl3 openssl
+#22 2.383 The following NEW packages will be installed:
+#22 2.384   ca-certificates libssl3 openssl xz-utils
+#22 2.417 0 upgraded, 4 newly installed, 0 to remove and 0 not upgraded.
+#22 2.417 Need to get 4114 kB of archives.
+#22 2.417 After this operation, 10.2 MB of additional disk space will be used.
+#22 2.417 Get:1 http://deb.debian.org/debian-security bookworm-security/main amd64 libssl3 amd64 3.0.22-1~deb12u2 [2040 kB]
+#22 2.485 Get:2 http://deb.debian.org/debian-security bookworm-security/main amd64 openssl amd64 3.0.22-1~deb12u2 [1442 kB]
+#22 2.488 Get:3 http://deb.debian.org/debian-security bookworm-security/main amd64 ca-certificates all 20250419~deb12u2 [161 kB]
+#22 2.488 Get:4 http://deb.debian.org/debian-security bookworm-security/main amd64 xz-utils amd64 5.4.1-1+deb12u2 [471 kB]
+#22 2.577 debconf: delaying package configuration, since apt-utils is not installed
+#22 2.597 Fetched 4114 kB in 0s (40.8 MB/s)
+#22 2.613 Selecting previously unselected package libssl3:amd64.
+#22 2.613 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 6099 files and directories currently installed.)
+#22 2.618 Preparing to unpack .../libssl3_3.0.22-1~deb12u2_amd64.deb ...
+#22 2.622 Unpacking libssl3:amd64 (3.0.22-1~deb12u2) ...
+#22 2.758 Selecting previously unselected package openssl.
+#22 2.759 Preparing to unpack .../openssl_3.0.22-1~deb12u2_amd64.deb ...
+#22 2.761 Unpacking openssl (3.0.22-1~deb12u2) ...
+#22 2.862 Selecting previously unselected package ca-certificates.
+#22 2.863 Preparing to unpack .../ca-certificates_20250419~deb12u2_all.deb ...
+#22 2.865 Unpacking ca-certificates (20250419~deb12u2) ...
+#22 2.903 Selecting previously unselected package xz-utils.
+#22 2.904 Preparing to unpack .../xz-utils_5.4.1-1+deb12u2_amd64.deb ...
+#22 2.906 Unpacking xz-utils (5.4.1-1+deb12u2) ...
+#22 2.959 Setting up libssl3:amd64 (3.0.22-1~deb12u2) ...
+#22 2.965 Setting up xz-utils (5.4.1-1+deb12u2) ...
+#22 2.971 update-alternatives: using /usr/bin/xz to provide /usr/bin/lzma (lzma) in auto mode
+#22 2.972 update-alternatives: warning: skip creation of /usr/share/man/man1/lzma.1.gz because associated file /usr/share/man/man1/xz.1.gz (of link group lzma) doesn't exist
+#22 2.972 update-alternatives: warning: skip creation of /usr/share/man/man1/unlzma.1.gz because associated file /usr/share/man/man1/unxz.1.gz (of link group lzma) doesn't exist
+#22 2.972 update-alternatives: warning: skip creation of /usr/share/man/man1/lzcat.1.gz because associated file /usr/share/man/man1/xzcat.1.gz (of link group lzma) doesn't exist
+#22 2.972 update-alternatives: warning: skip creation of /usr/share/man/man1/lzmore.1.gz because associated file /usr/share/man/man1/xzmore.1.gz (of link group lzma) doesn't exist
+#22 2.972 update-alternatives: warning: skip creation of /usr/share/man/man1/lzless.1.gz because associated file /usr/share/man/man1/xzless.1.gz (of link group lzma) doesn't exist
+#22 2.972 update-alternatives: warning: skip creation of /usr/share/man/man1/lzdiff.1.gz because associated file /usr/share/man/man1/xzdiff.1.gz (of link group lzma) doesn't exist
+#22 2.972 update-alternatives: warning: skip creation of /usr/share/man/man1/lzcmp.1.gz because associated file /usr/share/man/man1/xzcmp.1.gz (of link group lzma) doesn't exist
+#22 2.972 update-alternatives: warning: skip creation of /usr/share/man/man1/lzgrep.1.gz because associated file /usr/share/man/man1/xzgrep.1.gz (of link group lzma) doesn't exist
+#22 2.972 update-alternatives: warning: skip creation of /usr/share/man/man1/lzegrep.1.gz because associated file /usr/share/man/man1/xzegrep.1.gz (of link group lzma) doesn't exist
+#22 2.972 update-alternatives: warning: skip creation of /usr/share/man/man1/lzfgrep.1.gz because associated file /usr/share/man/man1/xzfgrep.1.gz (of link group lzma) doesn't exist
+#22 2.976 Setting up openssl (3.0.22-1~deb12u2) ...
+#22 2.982 Setting up ca-certificates (20250419~deb12u2) ...
+#22 3.041 debconf: unable to initialize frontend: Dialog
+#22 3.041 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#22 3.041 debconf: falling back to frontend: Readline
+#22 3.041 debconf: unable to initialize frontend: Readline
+#22 3.041 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.36.0 /usr/local/share/perl/5.36.0 /usr/lib/x86_64-linux-gnu/perl5/5.36 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.36 /usr/share/perl/5.36 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#22 3.041 debconf: falling back to frontend: Teletype
+#22 3.326 Updating certificates in /etc/ssl/certs...
+#22 3.767 148 added, 0 removed; done.
+#22 3.785 Processing triggers for libc-bin (2.36-9+deb12u14) ...
+#22 3.796 Processing triggers for ca-certificates (20250419~deb12u2) ...
+#22 3.800 Updating certificates in /etc/ssl/certs...
+#22 4.140 0 added, 0 removed; done.
+#22 4.141 Running hooks in /etc/ca-certificates/update.d...
+#22 4.141 done.
+#22 DONE 10.5s
+
+#23 [build_native 2/8] WORKDIR /usr/app
+#23 DONE 0.0s
+
+#24 [build_native 3/8] COPY build.zig build.zig.zon LICENSE ./
+#24 DONE 0.0s
+
+#25 [build_native 4/8] COPY packages-zig packages-zig
+#25 DONE 0.0s
+
+#26 [build_native 5/8] COPY bindings/napi bindings/napi
+#26 DONE 0.0s
+
+#27 [build_native 6/8] ADD --checksum=sha256:646916ec05d39b74b10375467e67ae4ae88969d3184c0ddade99d099ffcc54ec   https://github.com/chainsafe/zbuild/archive/f7d5f19de09f2808e54acf599605f9e18c9bd804.tar.gz /tmp/zig-deps/zbuild.tar.gz
+#27 DONE 0.0s
+
+#28 [build_native 7/8] ADD --checksum=sha256:031bee6535123ea00439d87c1cff28239f6ee45f96d61a4ba27b88e6583217ec   https://github.com/ChainSafe/zapi/archive/0cc6b2cd22e5a7be1a204bc4a1d13b0a368b3f69.tar.gz /tmp/zig-deps/zapi.tar.gz
+#28 DONE 0.0s
+
+#29 [build_native 8/8] RUN --network=none /opt/zig/zig fetch /tmp/zig-deps/zbuild.tar.gz &&   /opt/zig/zig fetch /tmp/zig-deps/zapi.tar.gz &&   /opt/zig/zig build build-lib:bindings -Dtarget="x86_64-linux-gnu.2.28" -Doptimize=ReleaseSafe -Dcpu=baseline   --prefix bindings/zig-out
+#29 0.093 zbuild-0.4.0-XJFav-1nAgDmfVY1nVSIIzbkcbuHZj7yMb7Fv8yvznPO
+#29 0.128 zapi-4.4.0-rIqzUe89BQBd8Mt_CgWRegsTad7Y7EmgfZmuI6usk-jT
+#29 DONE 65.6s
+
+#30 [nitro 1/3] COPY --from=build_native /usr/app/bindings/zig-out bindings/zig-out
+#30 DONE 0.1s
+
+#31 [nitro 2/3] WORKDIR /usr/app/packages/remote-signer
+#31 DONE 0.0s
+
+#32 [nitro 3/3] RUN node --input-type=module -e   "const n = await import('@lodestar/native-nitro'); if (!n.vsock.supported) process.exit(1)"
+#32 DONE 0.2s
+
+#33 exporting to image
+#33 exporting layers
+#33 exporting layers 7.5s done
+#33 writing image sha256:c7c94d0c996d3d2b56ecdb00768688f685483efb352eaf7dbe358d36e7b811a8 done
+#33 naming to docker.io/library/nitro-probe-base done
+#33 DONE 7.5s
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.probe
+#1 transferring dockerfile: 657B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/nitro-probe-base:latest
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/nitro-hardware-tools:latest
+#3 DONE 0.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 101B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 287B done
+#5 DONE 0.0s
+
+#6 [stage-1 1/6] FROM docker.io/library/nitro-probe-base:latest
+#6 DONE 0.1s
+
+#7 [tools 1/1] FROM docker.io/library/nitro-hardware-tools:latest
+#7 DONE 0.3s
+
+#8 [stage-1 2/6] RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+#8 0.229 Get:1 http://deb.debian.org/debian bookworm InRelease [151 kB]
+#8 0.256 Get:2 http://deb.debian.org/debian bookworm-updates InRelease [55.4 kB]
+#8 0.265 Get:3 http://deb.debian.org/debian-security bookworm-security InRelease [34.8 kB]
+#8 0.307 Get:4 http://deb.debian.org/debian bookworm/main amd64 Packages [8790 kB]
+#8 0.375 Get:5 http://deb.debian.org/debian bookworm-updates/main amd64 Packages [6924 B]
+#8 0.408 Get:6 http://deb.debian.org/debian-security bookworm-security/main amd64 Packages [381 kB]
+#8 1.176 Fetched 9420 kB in 1s (9727 kB/s)
+#8 1.176 Reading package lists...
+#8 1.654 Reading package lists...
+#8 2.135 Building dependency tree...
+#8 2.270 Reading state information...
+#8 2.387 The following additional packages will be installed:
+#8 2.388   libssl3
+#8 2.389 Suggested packages:
+#8 2.389   ca-certificates
+#8 2.404 The following NEW packages will be installed:
+#8 2.405   libssl3 openssl
+#8 2.434 0 upgraded, 2 newly installed, 0 to remove and 0 not upgraded.
+#8 2.434 Need to get 3482 kB of archives.
+#8 2.434 After this operation, 8558 kB of additional disk space will be used.
+#8 2.434 Get:1 http://deb.debian.org/debian-security bookworm-security/main amd64 libssl3 amd64 3.0.22-1~deb12u2 [2040 kB]
+#8 2.489 Get:2 http://deb.debian.org/debian-security bookworm-security/main amd64 openssl amd64 3.0.22-1~deb12u2 [1442 kB]
+#8 2.580 debconf: delaying package configuration, since apt-utils is not installed
+#8 2.601 Fetched 3482 kB in 0s (42.5 MB/s)
+#8 2.625 Selecting previously unselected package libssl3:amd64.
+#8 2.625 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 6099 files and directories currently installed.)
+#8 2.630 Preparing to unpack .../libssl3_3.0.22-1~deb12u2_amd64.deb ...
+#8 2.637 Unpacking libssl3:amd64 (3.0.22-1~deb12u2) ...
+#8 2.785 Selecting previously unselected package openssl.
+#8 2.786 Preparing to unpack .../openssl_3.0.22-1~deb12u2_amd64.deb ...
+#8 2.789 Unpacking openssl (3.0.22-1~deb12u2) ...
+#8 2.894 Setting up libssl3:amd64 (3.0.22-1~deb12u2) ...
+#8 2.905 Setting up openssl (3.0.22-1~deb12u2) ...
+#8 2.921 Processing triggers for libc-bin (2.36-9+deb12u14) ...
+#8 DONE 3.0s
+
+#9 [stage-1 3/6] COPY --from=tools /tools/amd64/kernel-check /usr/local/bin/kernel-check
+#9 DONE 0.0s
+
+#10 [stage-1 4/6] COPY --from=tools /tools/amd64/raw-vsock /usr/local/bin/raw-vsock
+#10 DONE 0.1s
+
+#11 [stage-1 5/6] COPY probe-entrypoint.sh /usr/local/bin/probe-entrypoint
+#11 DONE 0.0s
+
+#12 [stage-1 6/6] RUN chmod 0755 /usr/local/bin/probe-entrypoint
+#12 DONE 0.2s
+
+#13 exporting to image
+#13 exporting layers 0.1s done
+#13 writing image sha256:13bb13d2531748e6a923a32e22647cd0ef320da7324ef92e3afa17fb14d7d4c5 done
+#13 naming to docker.io/library/nitro-probe done
+#13 DONE 0.1s
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 6.34kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 421B done
+#3 DONE 0.0s
+
+#4 [build_deps  1/10] FROM docker.io/library/node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+#4 DONE 0.0s
+
+#5 https://github.com/ChainSafe/zapi/archive/0cc6b2cd22e5a7be1a204bc4a1d13b0a368b3f69.tar.gz
+#5 DONE 0.0s
+
+#6 https://github.com/chainsafe/zbuild/archive/f7d5f19de09f2808e54acf599605f9e18c9bd804.tar.gz
+#6 DONE 0.0s
+
+#7 https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz
+#7 DONE 0.0s
+
+#8 [internal] load build context
+#8 transferring context: 48.19kB 0.0s done
+#8 DONE 0.0s
+
+#9 [build_deps  3/10] RUN npm install -g corepack@0.36.0
+#9 CACHED
+
+#10 [build_deps  6/10] COPY packages/ha-validator/package.json packages/ha-validator/
+#10 CACHED
+
+#11 [build_native 3/8] COPY build.zig build.zig.zon LICENSE ./
+#11 CACHED
+
+#12 [build_native 2/8] WORKDIR /usr/app
+#12 CACHED
+
+#13 [nitro 1/3] COPY --from=build_native /usr/app/bindings/zig-out bindings/zig-out
+#13 CACHED
+
+#14 [remote-signer 3/3] COPY --from=build_src /usr/app .
+#14 CACHED
+
+#15 [zig-amd64 2/2] ADD --checksum=sha256:70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00   https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz /zig.tar.xz
+#15 CACHED
+
+#16 [build_native 4/8] COPY packages-zig packages-zig
+#16 CACHED
+
+#17 [build_deps  8/10] COPY packages/signer/package.json packages/signer/
+#17 CACHED
+
+#18 [build_native 6/8] ADD --checksum=sha256:646916ec05d39b74b10375467e67ae4ae88969d3184c0ddade99d099ffcc54ec   https://github.com/chainsafe/zbuild/archive/f7d5f19de09f2808e54acf599605f9e18c9bd804.tar.gz /tmp/zig-deps/zbuild.tar.gz
+#18 CACHED
+
+#19 [build_deps  2/10] WORKDIR /usr/app
+#19 CACHED
+
+#20 [build_src 1/2] COPY . .
+#20 CACHED
+
+#21 [build_deps 10/10] RUN --mount=type=cache,target=/root/.local/share/pnpm/store   corepack enable && corepack prepare --activate &&   pnpm install --frozen-lockfile &&   pnpm exec tsc --version
+#21 CACHED
+
+#22 [build_src 2/2] RUN --mount=type=cache,target=/root/.local/share/pnpm/store   pnpm install --frozen-lockfile --offline &&   pnpm --filter "./packages/*" build &&   pnpm clean:nm &&   pnpm install --frozen-lockfile --prod --offline
+#22 CACHED
+
+#23 [nitro 2/3] WORKDIR /usr/app/packages/remote-signer
+#23 CACHED
+
+#24 [build_deps  5/10] COPY packages/clock/package.json packages/clock/
+#24 CACHED
+
+#25 [build_native 8/8] RUN --network=none /opt/zig/zig fetch /tmp/zig-deps/zbuild.tar.gz &&   /opt/zig/zig fetch /tmp/zig-deps/zapi.tar.gz &&   /opt/zig/zig build build-lib:bindings -Dtarget="x86_64-linux-gnu.2.28" -Doptimize=ReleaseSafe -Dcpu=baseline   --prefix bindings/zig-out
+#25 CACHED
+
+#26 [build_deps  9/10] COPY bindings/package.json bindings/
+#26 CACHED
+
+#27 [build_native 5/8] COPY bindings/napi bindings/napi
+#27 CACHED
+
+#28 [build_native 1/8] RUN apt-get update &&   apt-get install -y --no-install-recommends xz-utils ca-certificates &&   rm -rf /var/lib/apt/lists/* &&   mkdir /opt/zig && tar -xJf /zig.tar.xz -C /opt/zig --strip-components=1
+#28 CACHED
+
+#29 [build_deps  7/10] COPY packages/remote-signer/package.json packages/remote-signer/
+#29 CACHED
+
+#30 [build_deps  4/10] COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+#30 CACHED
+
+#31 [build_native 7/8] ADD --checksum=sha256:031bee6535123ea00439d87c1cff28239f6ee45f96d61a4ba27b88e6583217ec   https://github.com/ChainSafe/zapi/archive/0cc6b2cd22e5a7be1a204bc4a1d13b0a368b3f69.tar.gz /tmp/zig-deps/zapi.tar.gz
+#31 CACHED
+
+#32 [nitro 3/3] RUN node --input-type=module -e   "const n = await import('@lodestar/native-nitro'); if (!n.vsock.supported) process.exit(1)"
+#32 CACHED
+
+#33 [parent 1/3] COPY --from=nitro /usr/app /app
+#33 DONE 1.2s
+
+#34 [parent 2/3] COPY --from=nitro /usr/local/bin/node /bin/node
+#34 DONE 0.0s
+
+#35 [parent 3/3] COPY enclave/parent/remote-signer /bin/remote-signer
+#35 DONE 0.0s
+
+#36 exporting to client directory
+#36 copying files 4.00MB 0.1s
+#36 copying files 202.47MB 2.3s done
+#36 DONE 3.2s
+f374fd65435739c49dd52559aaf3fd7a57c7458f4dc9d10972c5cd994e34b227

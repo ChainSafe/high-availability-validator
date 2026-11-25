@@ -1,0 +1,9 @@
+{
+  "signal": "kill",
+  "elapsedS": 10.214778009000383,
+  "enclaves": [],
+  "exit": {
+    "code": -9,
+    "exitedMs": 1795605167081
+  }
+}

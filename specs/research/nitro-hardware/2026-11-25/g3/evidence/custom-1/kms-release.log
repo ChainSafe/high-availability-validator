@@ -1,0 +1,13 @@
+{
+  "keyArn": "arn:aws:kms:us-east-2:304817156294:key/5a0cfe60-dbc9-49bf-bbd1-3365908c011f",
+  "callerArn": "arn:aws:sts::304817156294:assumed-role/test-nitro-1125-g3-parent/i-04ed8a43b87df529c",
+  "expectDenied": false,
+  "released": true,
+  "encryptedRecipientBytes": 541,
+  "enclaveResult": {
+    "ok": true,
+    "bytes": 83,
+    "sha256": "1d58d7382a4fd6155253f5cf2aef4f63d1d95c2cd42601154151e7d8fbeb8b49"
+  },
+  "ok": true
+}

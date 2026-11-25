@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "dialMs": 10,
+  "handshakeMs": 7,
+  "protocol": "TLSv1.3",
+  "verified": true,
+  "verificationError": null,
+  "certificate": {
+    "subject": "time.cloudflare.com",
+    "issuer": "SSL.com SSL Intermediate CA ECC R2",
+    "validFrom": "Feb 17 21:30:57 2026 GMT",
+    "validTo": "Feb 17 21:30:57 2027 GMT"
+  }
+}

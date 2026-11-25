@@ -1,0 +1,16 @@
+{
+  "sha256": "a7b594f210e693c8875196978aecf6d2a262295e91f99db8a471ce2ce2b70255",
+  "bytes": 226803,
+  "remote": "/opt/nitro-hw/evidence-final.tar.gz",
+  "command": {
+    "CommandId": "c74ae72a-e896-40f5-8e13-712b2f799a17",
+    "InstanceId": "i-04ed8a43b87df529c",
+    "ResponseCode": 0,
+    "ExecutionStartDateTime": "2026-11-25T11:14:19.385Z",
+    "ExecutionElapsedTime": "PT0.085S",
+    "ExecutionEndDateTime": "2026-11-25T11:14:19.385Z",
+    "Status": "Success",
+    "StandardOutputContent": "a7b594f210e693c8875196978aecf6d2a262295e91f99db8a471ce2ce2b70255  /opt/nitro-hw/evidence-final.tar.gz\n",
+    "StandardErrorContent": ""
+  }
+}

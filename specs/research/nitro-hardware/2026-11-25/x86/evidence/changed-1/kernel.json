@@ -1,0 +1,36 @@
+{
+  "timeMs": 1795605185356,
+  "randomBytesMs": 0.06520500000010543,
+  "startup": {
+    "text": "{\"userspaceMonotonicS\":2.829517269,\"realtimeS\":1795605184.170489550,\"getrandomNonblockBytes\":32,\"getrandomNonblockErrno\":0,\"getrandomBytes\":32,\"getrandomErrno\":0,\"getrandomElapsedMs\":0.002834,\"securityfsMount\":0,\"securityfsErrno\":0}"
+  },
+  "rawVsock": {
+    "text": "raw AF_VSOCK ready on 9001; maximum 64 workers; per-I/O timeout 5 seconds\n",
+    "truncated": false
+  },
+  "exists": {
+    "/proc/kcore": false,
+    "/dev/mem": false,
+    "/dev/port": false,
+    "/proc/modules": false,
+    "/dev/ptp0": true
+  },
+  "lockdown": {
+    "text": "none integrity [confidentiality]"
+  },
+  "meminfo": {
+    "text": "MemTotal:        4014788 kB\nMemFree:         3527708 kB\nMemAvailable:    3412388 kB\nBuffers:               0 kB\nCached:           339428 kB\nSwapCached:            0 kB\nActive:            44028 kB\nInactive:         349420 kB\nActive(anon):      44028 kB\nInactive(anon):   349420 kB\nActive(file):          0 kB\nInactive(file):        0 kB\nUnevictable:           0 kB\nMlocked:               0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nZswap:                 0 kB\nZswapped:              0 kB\nDirty:                 0 kB\nWriteback:             0 kB\nAnonPages:         54032 kB\nMapped:            59396 kB\nShmem:            339428 kB\nKReclaimable:       7496 kB\nSlab:              34952 kB\nSReclaimable:       7496 kB\nSUnreclaim:        27456 kB\nKernelStack:        1104 kB\nPageTables:         2264 kB\nSecPageTables:         0 kB\nNFS_Unstable:          0 kB\nBounce:                0 kB\nWritebackTmp:          0 kB\nCommitLimit:     2007392 kB\nCommitted_AS:     478792 kB\nVmallocTotal:   34359738367 kB\nVmallocUsed:        3204 kB\nVmallocChunk:          0 kB\nPercpu:              536 kB\nAnonHugePages:         0 kB\nShmemHugePages:        0 kB\nShmemPmdMapped:        0 kB\nFileHugePages:         0 kB\nFilePmdMapped:         0 kB\nHugePages_Total:       0\nHugePages_Free:        0\nHugePages_Rsvd:        0\nHugePages_Surp:        0\nHugepagesize:       2048 kB\nHugetlb:               0 kB\nDirectMap4k:       22524 kB\nDirectMap2M:     3115008 kB\nDirectMap1G:     1048576 kB"
+  },
+  "cgroups": {
+    "text": "#subsys_name\thierarchy\tnum_cgroups\tenabled\ncpu\t1\t1\t1\ncpuacct\t2\t1\t1\nblkio\t3\t1\t1\ndevices\t4\t1\t1\nfreezer\t5\t1\t1\nnet_cls\t6\t1\t1\nperf_event\t7\t1\t1\nnet_prio\t8\t1\t1\nhugetlb\t9\t1\t1\npids\t10\t1\t1"
+  },
+  "cpuinfo": {
+    "text": "processor\t: 0\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 106\nmodel name\t: Intel(R) Xeon(R) Processor @ 2.90GHz\nstepping\t: 6\nmicrocode\t: 0x1\ncpu MHz\t\t: 2899.934\ncache size\t: 55296 KB\nphysical id\t: 0\nsiblings\t: 2\ncore id\t\t: 0\ncpu cores\t: 1\napicid\t\t: 0\ninitial apicid\t: 0\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 27\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves wbnoinvd arat avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg tme avx512_vpopcntdq rdpid fsrm md_clear flush_l1d arch_capabilities\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs taa mmio_stale_data eibrs_pbrsb gds bhi ibpb_no_ret its its_native_only\nbogomips\t: 5799.86\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 46 bits physical, 57 bits virtual\npower management:\n\nprocessor\t: 1\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 106\nmodel name\t: Intel(R) Xeon(R) Processor @ 2.90GHz\nstepping\t: 6\nmicrocode\t: 0x1\ncpu MHz\t\t: 2899.934\ncache size\t: 55296 KB\nphysical id\t: 0\nsiblings\t: 2\ncore id\t\t: 0\ncpu cores\t: 1\napicid\t\t: 1\ninitial apicid\t: 1\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 27\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves wbnoinvd arat avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg tme avx512_vpopcntdq rdpid fsrm md_clear flush_l1d arch_capabilities\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs taa mmio_stale_data eibrs_pbrsb gds bhi ibpb_no_ret its its_native_only\nbogomips\t: 5799.86\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 46 bits physical, 57 bits virtual\npower management:"
+  },
+  "kernelText": [
+    "ffffffff83000000 T _text"
+  ],
+  "kernelCode": [
+    "  9c000000-9cdfffff : Kernel code"
+  ]
+}

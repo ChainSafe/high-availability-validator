@@ -1,0 +1,54 @@
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+1346 blocks
+641513 blocks
+Output file: enclave/hardware/out/control/probe.eif
+{
+  "HashAlgorithm": "Sha512_48 { .. }",
+  "PCR0": "e6ffb480bfc3eda791315b6cfc4e5904f1a6defb4f9f4fef922f1625cd68ee72e236cf5bf41037d331d7e1e7314f3479",
+  "PCR1": "fa7f6362356c29757914e49ca9e553e80e83e78ae0869bc19a36a9581be430b94c1f3911c858d2511feb09ab9cef8911",
+  "PCR2": "37ea4bf961e24832df958f0d222021ba94b88a97c2e28476c528a841fd074558b5c6f9121f33736a28492efeae07cab3"
+}
+
+1301 blocks
+641513 blocks
+Output file: enclave/hardware/out/custom/probe.eif
+{
+  "HashAlgorithm": "Sha512_48 { .. }",
+  "PCR0": "401f08f7ede0a98ff717cf7e41e8e6e0b98c43aeb684d6d20b3e2db759e3ed0c8a1a21c9e6bd107d22e83c0cecf43806",
+  "PCR1": "913787b3915c0addf5798fe87877eee548873cac2108a8a7afd8242412e3d3e0de0ed9754bb6381f8d1197bf3da337ad",
+  "PCR2": "37ea4bf961e24832df958f0d222021ba94b88a97c2e28476c528a841fd074558b5c6f9121f33736a28492efeae07cab3"
+}
+
+1301 blocks
+641513 blocks
+Output file: enclave/hardware/out/custom-repeat/probe.eif
+{
+  "HashAlgorithm": "Sha512_48 { .. }",
+  "PCR0": "401f08f7ede0a98ff717cf7e41e8e6e0b98c43aeb684d6d20b3e2db759e3ed0c8a1a21c9e6bd107d22e83c0cecf43806",
+  "PCR1": "913787b3915c0addf5798fe87877eee548873cac2108a8a7afd8242412e3d3e0de0ed9754bb6381f8d1197bf3da337ad",
+  "PCR2": "37ea4bf961e24832df958f0d222021ba94b88a97c2e28476c528a841fd074558b5c6f9121f33736a28492efeae07cab3"
+}
+
+1301 blocks
+641513 blocks
+Output file: enclave/hardware/out/offset-zero/probe.eif
+{
+  "HashAlgorithm": "Sha512_48 { .. }",
+  "PCR0": "88141e10eee420110e2ac751d0fe8298b6143d5fd82449ff1de49a781e607502764fa8f6a0c3a692a236fc664d5c1619",
+  "PCR1": "d52d922843ac787d5c6a067954d5f65e43ad9de75e612c9fa230e79778f9a3ba522044b49bdc274db20a2fa7fef7edd5",
+  "PCR2": "37ea4bf961e24832df958f0d222021ba94b88a97c2e28476c528a841fd074558b5c6f9121f33736a28492efeae07cab3"
+}
+

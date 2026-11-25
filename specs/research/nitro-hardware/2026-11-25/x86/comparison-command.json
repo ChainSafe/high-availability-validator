@@ -1,0 +1,11 @@
+{
+  "CommandId": "28a49d46-5b97-431a-a158-d5e021523bec",
+  "InstanceId": "i-0bb6cdbaf9ea5ce1c",
+  "ResponseCode": 0,
+  "ExecutionStartDateTime": "2026-11-25T11:12:00.943Z",
+  "ExecutionElapsedTime": "PT2M14.462S",
+  "ExecutionEndDateTime": "2026-11-25T11:14:14.943Z",
+  "Status": "Success",
+  "StandardOutputContent": "saturation-retry 0\nkms-release 0\nlifecycle-stop 0\ncustom-2-launch 0\nbaseline 0\nattestation-verification 0\nlifecycle-kill 0\nchanged-1-launch 0\nbaseline 0\nattestation-verification 0\nkms-release 0\nlifecycle-stop 0\ndebug-1-launch 0\nbaseline 0\nattestation-verification 0\nconsole 124\nkms-release 0\nlifecycle-stop 0\nfinal-enclaves 0\ncontrol-2-launch 0\nbaseline 0\nattestation-verification 0\nsaturation 0\nlifecycle-stop 0\nfinal-enclaves 0\n",
+  "StandardErrorContent": ""
+}
