@@ -1,0 +1,134 @@
+# Nitro hardware qualification tooling
+
+This is a diagnostic image and test procedure, not a signer deployment. Use only
+test material. Results live in `specs/research/nitro-kernel-hardware-results.md`.
+
+## Build inputs
+
+- Kernel and **unmodified** command-line file: one successful Nitro kernel CI run,
+  including its `build-inputs.json`, `build-info.txt`, configuration and checksums.
+- AWS static init: bootstrap commit `f718dea60a9d9bb8b8682fd852ad793912f3c5db`.
+- EIF builder: image-format commit `5bf1c75115160429a9e1a7575336f77e5808c79a`.
+- Stock control: the parent CLI's kernel and matching `nsm.ko`, recorded by hash.
+- Probe userspace: this branch's committed source and the CI manifest's Node image.
+
+Run `pnpm lint`, `pnpm check-types`, and `pnpm test:unit` before building the probe.
+Record baseline failures separately from changed-file checks. On macOS use OpenSSL
+3, not the system LibreSSL, for the existing TLS fixtures. Native runtime checks
+belong on Linux. The root Dockerfile's `test` target provides Linux validation.
+
+## Explicit EIF assembly
+
+Run Docker directly from the repository root. The image architecture must match
+the parent; `amd64` below becomes `arm64` for Graviton. Build the tools once on the
+build machine; it emits static init and test helpers for **both** architectures.
+
+```sh
+docker build -f enclave/hardware/Dockerfile.tools -t nitro-hardware-tools enclave/hardware
+docker build --platform linux/amd64 --target enclave-probe --build-arg NODE_IMAGE=<manifest-image> -t nitro-probe-base .
+docker build --platform linux/amd64 -f enclave/hardware/Dockerfile.probe -t nitro-probe enclave/hardware
+docker build --platform linux/amd64 --target parent --build-arg NODE_IMAGE=<manifest-image> --output type=local,dest=enclave/hardware/out/parent .
+docker create --name nitro-probe-export nitro-probe
+docker export --output enclave/hardware/out/rootfs.tar nitro-probe-export
+docker image inspect nitro-probe
+docker rm nitro-probe-export
+```
+
+Save the complete image-inspection JSON as `out/image-config.json`. Do not store
+runtime secrets in image environment variables. With kernel inputs under
+`out/kernel/` and the repository mounted at `/work`:
+
+```sh
+docker run --rm --mount type=bind,src=<absolute-repository>,dst=/work nitro-hardware-tools python3 enclave/hardware/assemble.py --arch x86_64 --rootfs-tar enclave/hardware/out/rootfs.tar --image-config enclave/hardware/out/image-config.json --kernel enclave/hardware/out/kernel/bzImage --cmdline enclave/hardware/out/kernel/cmdline --init /tools/x86_64/init --output enclave/hardware/out/custom
+nitro-cli describe-eif --eif-path enclave/hardware/out/custom/probe.eif
+```
+
+For arm64 use `--arch aarch64`, `Image`, and `/tools/aarch64/init`. The script reads
+the command line as bytes and preserves trailing newlines. Shell command
+substitution would strip them. It uses the layout from CLI `ramfs_config.rs` at
+`536dca352e130e23bb39b6227753c91ad702048d`: bootstrap `/init`, `/dev`, then a separate
+ramdisk with `/rootfs`, `/cmd`, `/env`. Command selection follows the CLI's CMD-first
+semantics. Container-specific hostname/resolver files are normalized. Cpio order,
+ownership, timestamps and gzip timestamps are fixed. Save the printed PCR0/1/2,
+`manifest.json`, and `describe-eif` output. Compare PCRs and build twice before
+claiming reproducibility.
+
+For the control, run the same script with the stock kernel and `--nsm-module`
+pointing to its matching stock module. Reuse the custom command line, static init,
+image configuration and rootfs tar. **The module is a necessary control difference**:
+stock 4.14 cannot attest without it; our modules-disabled kernel aborts if it is
+present. Custom bootstrap ramdisk 0 contains no `nsm.ko`.
+
+## Run and collect
+
+Use the normal forwarder command in `enclave/README.md`, with the newly assembled
+EIF and exported parent executable. Require at least four times the EIF size in
+enclave memory. Start with the control, then the custom kernel. Use debug mode
+only to diagnose failures, and never authorize zero PCRs in KMS.
+
+The image runs `kernel-check` after AWS init and before Node. It records actual
+blocking/nonblocking `getrandom()` results, wall/monotonic time, a kernel-log
+userspace marker, and the securityfs mount result. `/kernel` exposes the saved
+startup facts, memory, cgroups, root-visible placement, and interface existence.
+`/kmsg` reads the kernel ring buffer nonblockingly with explicit loss/truncation.
+
+```sh
+python3 enclave/hardware/parent-checks.py baseline --output evidence/custom-boot1
+python3 enclave/hardware/parent-checks.py payloads --repetitions 10 --output evidence/custom-boot1
+python3 enclave/hardware/parent-checks.py saturation --seconds 30 --output evidence/custom-boot1
+python3 enclave/hardware/parent-checks.py flood --seconds 30 --output evidence/custom-boot1
+```
+
+Repeat baseline/payload checks for the control and baseline for a second custom
+boot. Preserve forwarder logs, normal-mode flags, shutdown/SIGKILL outcomes, and
+debug consoles where needed. Per-request failures do not skip independent tests.
+
+`/bytes?n=N&seed=HEX` returns SHA-256(seed || uint32be(block-index)) blocks,
+truncated to N bytes, with `x-sha256`. `POST /bytes` returns received length/hash.
+Requests are capped at 8 MiB and four active payload responses. **The native
+bridge writes only 16 KiB at a time**, so these HTTP checks alone do not qualify
+large kernel writes. `raw-vsock` on port 9001 bypasses that bridge, sends the full
+buffer in one initial `send()`, verifies upload bytes, and records successful
+write lengths in `/tmp/raw-vsock.jsonl`. Its protocol is documented in the two
+source files; the parent independently checks SHA-256 and byte counts.
+
+Pressure tests use 64 concurrent parent sockets, stopped readers, resets and
+reconnects, then verify recovery. The closed-port flood uses ordinary sockets:
+it **cannot force the parent kernel to stop consuming virtqueue replies**. A
+stable memory trace is evidence for this bounded workload, not a proof against
+an adversarial parent kernel. No unpatched-kernel comparison or 24-hour drift run
+belongs to this qualification.
+
+## Attested KMS test
+
+`GET /kms/recipient?nonce=HEX` creates a fresh RSA-2048 key in the probe and attests
+its public key. The parent uses its instance role to call KMS Decrypt with this
+document as Recipient, against test ciphertext made with the module's public
+RSA-4096 key. `POST /kms/decrypt` accepts the returned CMS bytes once and reports
+only the plaintext's SHA-256 and length. Private recipient keys and plaintext
+never leave the probe. OpenSSL is included only in this diagnostic image.
+
+Verify the attestation certificate chain against AWS's Nitro root, COSE signature,
+nonce and PCR0/1/2 independently. Compare the plaintext digest with the known test
+material. Repeat against a changed image and debug mode using the **same** KMS
+policy; both must be denied. Test keys are scheduled for deletion after seven
+days; record the exact retained-until date from AWS.
+
+## Infrastructure and cleanup
+
+`infrastructure/aws/deployments/nitro-hardware/{x86,g3,g4}` each has its own local
+state and shares the reviewed template. Supply explicit `name`, `ami_id`,
+`instance_type`, `admin_arn`, and later `measurements` in ignored tfvars. Confirm
+STS account `304817156294`, profile `lodestar-stage`, region `us-east-2`. Review a
+saved plan, apply/destroy through `infrastructure/aws/log-terraform.py`, and commit
+the appended resource log after each operation. Never alter a plan's dependency
+lock after saving it. No ingress, SSH keys, NAT gateway, database or validator keys.
+
+`remote.py` uses the controller's explicit profile and SSM to reach only tagged
+qualification hosts. It logs command IDs and temporary S3 objects, verifies
+transfer SHA-256, and removes objects after transfers. Presigned URLs remain in
+memory and are redacted from saved command output. Run it using the Ansible venv's
+Python. Do not commit state, tfvars, credentials, presigned URLs or private keys.
+
+Destroy promptly, inspect partial state on failures, verify resource absence
+directly through AWS APIs, append deletion records, and retain sanitized evidence.

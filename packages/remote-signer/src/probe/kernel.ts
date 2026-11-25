@@ -18,6 +18,7 @@ export function kernelState(): unknown {
   return {
     timeMs: Date.now(),
     randomBytesMs: performance.now() - started,
+    startup: read("/tmp/kernel-facts.json"),
     exists: Object.fromEntries(
       ["/proc/kcore", "/dev/mem", "/dev/port", "/proc/modules", "/dev/ptp0"].map((path) => [path, fs.existsSync(path)])
     ),
