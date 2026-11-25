@@ -189,12 +189,9 @@ checked-in defaults (Linux 6.12.119):
 Both report kernel `6.12.119` and glibc `2.36`. Source signature verification,
 strict patch application and all configuration invariants passed.
 
-Kernel SHA-256:
-
-```text
-efd4e8536920cc889b39a11e683694a1de3df65b2d69b26a9bcad1bb33600ebb  x86_64/bzImage
-f90f4b37b6966e45891f872543816078c3884e30bddafe0d55421ae9c52e2a13  aarch64/Image
-```
+Kernel hashes are not recorded here: they change with every configuration or
+release change. Each CI run uploads `sha256sums` and the exact inputs with its
+artifacts, and compares two clean builds.
 
 These are local evidence, not Nitro qualification or a promise of identical
 output from a different build-host architecture.
