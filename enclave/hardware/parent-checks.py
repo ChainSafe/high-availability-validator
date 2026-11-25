@@ -90,6 +90,15 @@ def save(directory, name, value):
     (directory / name).write_text(json.dumps(value, indent=2) + "\n")
 
 
+def after_workload(args, name):
+    for kind in ("kernel", "kmsg"):
+        try:
+            value = snapshot(args.cid, "/" + kind)
+        except Exception as error:
+            value = {"error": str(error)}
+        save(args.output, kind + "-" + name + ".json", value)
+
+
 def baseline(args):
     paths = {"info": "/", "kernel": "/kernel", "kmsg": "/kmsg",
              "attestation": "/attest?nonce=" + args.nonce,
@@ -135,6 +144,7 @@ def payloads(args):
                 # Keep partial evidence even if a later test loses the enclave.
                 save(args.output, "payloads.json", rows)
                 print(transport, n, repetition, row["ok"], flush=True)
+    after_workload(args, "payloads")
 
 
 def pressure(args, flood=False):
@@ -196,6 +206,7 @@ def pressure(args, flood=False):
               "samples": samples, "recovery": recovery,
               "limitation": "Userspace sockets cannot force the parent kernel to stop processing virtqueue replies."}
     save(args.output, "flood.json" if flood else "saturation.json", result)
+    after_workload(args, "flood" if flood else "saturation")
     print(json.dumps({"counts": counts, "samples": len(samples), "recovery": recovery}), flush=True)
 
 
