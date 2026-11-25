@@ -92,3 +92,29 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-24T06:57:12+00:00 | single-file-signer | retained by AWS | AWS-managed EBS KMS key and alias | abed1eb2-0ea6-4692-b383-c5d7d30326bc; alias/aws/ebs; AWS-managed keys cannot be deleted by customers; original creation entries preserved |
 | 2026-11-25T10:11:13+00:00 | nitro-hardware | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=create.tfplan |
 | 2026-11-25T10:11:14+00:00 | nitro-hardware | end | Terraform saved plan | exit=1; managed resources remaining=0 |
+| 2026-11-25T10:13:23+00:00 | nitro-hardware | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=create.tfplan |
+| 2026-11-25T10:13:49+00:00 | nitro-hardware | create | aws_iam_role.parent | test-nitro-1125-x86-parent |
+| 2026-11-25T10:13:54+00:00 | nitro-hardware | create | aws_iam_role_policy.ssm | test-nitro-1125-x86-parent:ssm-transport |
+| 2026-11-25T10:13:56+00:00 | nitro-hardware | create | module.network.aws_vpc.test | vpc-024c2dc90d9d97b36 |
+| 2026-11-25T10:14:03+00:00 | nitro-hardware | create | module.network.aws_subnet.test["us-east-2a"] | subnet-0459e46653d5f791c |
+| 2026-11-25T10:14:04+00:00 | nitro-hardware | create | module.network.aws_internet_gateway.test | igw-068e45a85e235c23b |
+| 2026-11-25T10:14:04+00:00 | nitro-hardware | create | module.network.aws_route_table.test | rtb-0bf6f6a686db0f264 |
+| 2026-11-25T10:14:05+00:00 | nitro-hardware | create | aws_iam_instance_profile.parent | test-nitro-1125-x86-parent |
+| 2026-11-25T10:14:06+00:00 | nitro-hardware | create | module.network.aws_s3_bucket.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T10:14:08+00:00 | nitro-hardware | create | module.network.aws_route_table_association.test["us-east-2a"] | rtbassoc-0b4c0135b98b95efe |
+| 2026-11-25T10:14:10+00:00 | nitro-hardware | create | module.network.aws_route.internet | r-rtb-0bf6f6a686db0f2641080289494 |
+| 2026-11-25T10:14:11+00:00 | nitro-hardware | create | aws_security_group.parent | sg-0e7da02634692b928 |
+| 2026-11-25T10:14:11+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_ownership_controls.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T10:14:11+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_public_access_block.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T10:14:13+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_server_side_encryption_configuration.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T10:14:15+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_versioning.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T10:14:15+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_policy.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T10:14:40+00:00 | nitro-hardware | create | aws_instance.parent | i-0bb6cdbaf9ea5ce1c |
+| 2026-11-25T10:14:50+00:00 | nitro-hardware | create | aws_eip.parent | eipalloc-0a9e8334a678c3274 |
+| 2026-11-25T10:15:21+00:00 | nitro-hardware | create | module.network.aws_s3_bucket_lifecycle_configuration.transfer | test-nitro-1125-x86-ansible-960ada67c0013ec779124a7be1 |
+| 2026-11-25T10:15:23+00:00 | nitro-hardware | create with parent | aws_instance.parent: root EBS volume | vol-08c76508daaa50e83 |
+| 2026-11-25T10:15:23+00:00 | nitro-hardware | create with parent | aws_instance.parent: primary network interface | eni-00b3425aa0e2ca3e9 |
+| 2026-11-25T10:15:23+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_network_acl_id | acl-052f8d05dc12f712e |
+| 2026-11-25T10:15:23+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_route_table_id | rtb-071fc2e2c8dcbd37b |
+| 2026-11-25T10:15:23+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_security_group_id | sg-02236267d6009a9a4 |
+| 2026-11-25T10:15:32+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=19 |
