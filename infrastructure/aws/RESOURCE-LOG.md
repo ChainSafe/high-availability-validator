@@ -344,3 +344,7 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-25T11:06:44+00:00 | nitro-hardware | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=key.tfplan |
 | 2026-11-25T11:06:58+00:00 | nitro-hardware | create | module.release[0].aws_kms_key.bundle | 5d39bac3-7bb1-4d5d-9235-f2aa6ac722e6 |
 | 2026-11-25T11:07:00+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=20 |
+| 2026-11-25T11:07:16+00:00 | nitro-hardware | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=key.tfplan |
+| 2026-11-25T11:07:18+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | 7eac3bb8-01f2-4235-90b7-d31c245a9cab; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=4f2211f7bd1b1b2665587407ce73d01d808a43d461fb8a93a8ebc328e9ab15ef |
+| 2026-11-25T11:07:30+00:00 | nitro-hardware | create | module.release[0].aws_kms_key.bundle | 5a0cfe60-dbc9-49bf-bbd1-3365908c011f |
+| 2026-11-25T11:07:32+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=20 |
