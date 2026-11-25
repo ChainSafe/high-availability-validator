@@ -1,0 +1,33 @@
+{
+  "workflow": {
+    "conclusion": "success",
+    "createdAt": "2026-11-25T08:37:13Z",
+    "event": "pull_request",
+    "headBranch": "feat/nitro-kernel",
+    "headSha": "442570d67cdc3afaf7653e566b1f723c920c5273",
+    "url": "https://github.com/ChainSafe/high-availability-validator/actions/runs/45577882117"
+  },
+  "checkout": {
+    "sha": "80a491bf7801a2ed8f37c4d06ea5d99d281544ce",
+    "message": "Merge 442570d67cdc3afaf7653e566b1f723c920c5273 into 7497d51b351e5f42762ca625468446dc6037af20",
+    "parents": [
+      "7497d51b351e5f42762ca625468446dc6037af20",
+      "442570d67cdc3afaf7653e566b1f723c920c5273"
+    ]
+  },
+  "base": "b863d591a52cce07cda82cb622e6ba576871461b",
+  "files": {
+    "enclave/kernel/build.sh": {
+      "sha256": "d225f8381f74bc2d4f58442ab79f1e4024fff0da4037017d670f6338199da149",
+      "matchesWorkflowHead": true
+    },
+    "enclave/kernel/nitro.config": {
+      "sha256": "4f7b619046caaa2c55f12a44bd8ce95b363c5c328ecfe3abbe28494e616d0c03",
+      "matchesWorkflowHead": true
+    },
+    "enclave/kernel/required.config": {
+      "sha256": "3f0efc62fe9666fa574b14aca7d4b3e16aca9f3fcf14639d3a32007cfb6d3e51",
+      "matchesWorkflowHead": true
+    }
+  }
+}

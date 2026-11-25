@@ -1,0 +1,11 @@
+{
+  "CommandId": "e58d3229-4062-41ae-9dfb-235d65e4031b",
+  "InstanceId": "i-0bb6cdbaf9ea5ce1c",
+  "ResponseCode": 22,
+  "ExecutionStartDateTime": "2026-11-25T10:19:45.079Z",
+  "ExecutionElapsedTime": "PT0.056S",
+  "ExecutionEndDateTime": "2026-11-25T10:19:45.079Z",
+  "Status": "Failed",
+  "StandardOutputContent": "",
+  "StandardErrorContent": "curl: (22) The requested URL returned error: 400\nfailed to run commands: exit status 22"
+}

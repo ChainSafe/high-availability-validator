@@ -1,0 +1,120 @@
+{
+  "tables": [
+    {
+      "Associations": [
+        {
+          "Main": false,
+          "RouteTableAssociationId": "rtbassoc-0b4c0135b98b95efe",
+          "RouteTableId": "rtb-0bf6f6a686db0f264",
+          "SubnetId": "subnet-0459e46653d5f791c",
+          "AssociationState": {
+            "State": "associated"
+          }
+        }
+      ],
+      "PropagatingVgws": [],
+      "RouteTableId": "rtb-0bf6f6a686db0f264",
+      "Routes": [
+        {
+          "DestinationCidrBlock": "10.78.0.0/16",
+          "GatewayId": "local",
+          "Origin": "CreateRouteTable",
+          "State": "active"
+        },
+        {
+          "DestinationCidrBlock": "0.0.0.0/0",
+          "GatewayId": "igw-068e45a85e235c23b",
+          "Origin": "CreateRoute",
+          "State": "active"
+        }
+      ],
+      "Tags": [
+        {
+          "Key": "Purpose",
+          "Value": "nitro-kernel-qualification"
+        },
+        {
+          "Key": "Deployment",
+          "Value": "test-nitro-1125-x86"
+        },
+        {
+          "Key": "ManagedBy",
+          "Value": "terraform"
+        }
+      ],
+      "VpcId": "vpc-024c2dc90d9d97b36",
+      "OwnerId": "304817156294"
+    },
+    {
+      "Associations": [
+        {
+          "Main": true,
+          "RouteTableAssociationId": "rtbassoc-0611fe688c2dcf051",
+          "RouteTableId": "rtb-071fc2e2c8dcbd37b",
+          "AssociationState": {
+            "State": "associated"
+          }
+        }
+      ],
+      "PropagatingVgws": [],
+      "RouteTableId": "rtb-071fc2e2c8dcbd37b",
+      "Routes": [
+        {
+          "DestinationCidrBlock": "10.78.0.0/16",
+          "GatewayId": "local",
+          "Origin": "CreateRouteTable",
+          "State": "active"
+        }
+      ],
+      "Tags": [],
+      "VpcId": "vpc-024c2dc90d9d97b36",
+      "OwnerId": "304817156294"
+    }
+  ],
+  "acls": [
+    {
+      "Associations": [
+        {
+          "NetworkAclAssociationId": "aclassoc-0c1bc2b92793d15bd",
+          "NetworkAclId": "acl-052f8d05dc12f712e",
+          "SubnetId": "subnet-0459e46653d5f791c"
+        }
+      ],
+      "Entries": [
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        }
+      ],
+      "IsDefault": true,
+      "NetworkAclId": "acl-052f8d05dc12f712e",
+      "Tags": [],
+      "VpcId": "vpc-024c2dc90d9d97b36",
+      "OwnerId": "304817156294"
+    }
+  ]
+}
