@@ -118,3 +118,11 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-25T10:15:23+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_route_table_id | rtb-071fc2e2c8dcbd37b |
 | 2026-11-25T10:15:23+00:00 | nitro-hardware | create with parent | module.network.aws_vpc.test: default_security_group_id | sg-02236267d6009a9a4 |
 | 2026-11-25T10:15:32+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=19 |
+| 2026-11-25T10:17:27+00:00 | test-nitro-1125-x86 | execute | SSM Run Command | cca09d16-0f67-427b-8ba7-b20cea3467a5; instance=i-0bb6cdbaf9ea5ce1c; script_sha256=4c3bce621083cced6fe013e732cb24996107335c19095f24261e7f604cf2f70b |
+| 2026-11-25T10:18:21+00:00 | test-nitro-1125-x86 | create with group | Security group rule | sgr-0aae6c9af00aff201; group=sg-02236267d6009a9a4; egress=False; protocol=-1; port=-1 |
+| 2026-11-25T10:18:21+00:00 | test-nitro-1125-x86 | create with group | Security group rule | sgr-0ec5c30c4f1fc748e; group=sg-0e7da02634692b928; egress=True; protocol=udp; port=123 |
+| 2026-11-25T10:18:21+00:00 | test-nitro-1125-x86 | create with group | Security group rule | sgr-028cf96750ad90c18; group=sg-0e7da02634692b928; egress=True; protocol=tcp; port=80 |
+| 2026-11-25T10:18:21+00:00 | test-nitro-1125-x86 | create with group | Security group rule | sgr-0301ae3d7b563df05; group=sg-02236267d6009a9a4; egress=True; protocol=-1; port=-1 |
+| 2026-11-25T10:18:21+00:00 | test-nitro-1125-x86 | create with group | Security group rule | sgr-0382237aa9c96c86d; group=sg-0e7da02634692b928; egress=True; protocol=tcp; port=443 |
+| 2026-11-25T10:18:21+00:00 | test-nitro-1125-x86 | create with group | Security group rule | sgr-05c9fce97d10655b9; group=sg-0e7da02634692b928; egress=True; protocol=tcp; port=4460 |
+| 2026-11-25T10:18:22+00:00 | test-nitro-1125-x86 | create with EIP | Elastic IP association | eipassoc-033aef8081a2e6419 |
