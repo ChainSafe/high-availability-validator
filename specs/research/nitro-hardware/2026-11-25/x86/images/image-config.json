@@ -1,0 +1,93 @@
+[
+    {
+        "Id": "sha256:13bb13d2531748e6a923a32e22647cd0ef320da7324ef92e3afa17fb14d7d4c5",
+        "RepoTags": [
+            "nitro-probe:latest"
+        ],
+        "RepoDigests": [],
+        "Parent": "",
+        "Comment": "buildkit.dockerfile.v0",
+        "Created": "2026-11-25T10:51:27.566254931Z",
+        "Container": "",
+        "ContainerConfig": {
+            "Hostname": "",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": false,
+            "AttachStderr": false,
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": null,
+            "Cmd": null,
+            "Image": "",
+            "Volumes": null,
+            "WorkingDir": "",
+            "Entrypoint": null,
+            "OnBuild": null,
+            "Labels": null
+        },
+        "DockerVersion": "",
+        "Author": "",
+        "Config": {
+            "Hostname": "",
+            "Domainname": "",
+            "User": "root",
+            "AttachStdin": false,
+            "AttachStdout": false,
+            "AttachStderr": false,
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "NODE_VERSION=26.13.1"
+            ],
+            "Cmd": [
+                "/usr/local/bin/probe-entrypoint"
+            ],
+            "ArgsEscaped": true,
+            "Image": "",
+            "Volumes": null,
+            "WorkingDir": "/usr/app/packages/remote-signer",
+            "Entrypoint": null,
+            "OnBuild": null,
+            "Labels": null
+        },
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 305135675,
+        "GraphDriver": {
+            "Data": {
+                "LowerDir": "/var/lib/docker/overlay2/ij26zluxzfbbxrlmmvegnggis/diff:/var/lib/docker/overlay2/3tb5nvx7mekpp6su7xa62mep1/diff:/var/lib/docker/overlay2/p3xvtj0hlom95dpwftxuiek0l/diff:/var/lib/docker/overlay2/rr7oyshqio2yjqvriikivss8o/diff:/var/lib/docker/overlay2/5ec78xlqdc40ve4gszzsn595d/diff:/var/lib/docker/overlay2/ljyc9u49woxl7ti8ed9czuyf8/diff:/var/lib/docker/overlay2/isg2sldf0oep2t2f7j3dgkmj1/diff:/var/lib/docker/overlay2/2lbmz4sp1ryfl1ifl34k1avj1/diff:/var/lib/docker/overlay2/e6jwubobpiek4ekxsuqp66xoh/diff:/var/lib/docker/overlay2/b423dfda39b5cc87be23994469e00da8c87936f6303113a9783c118ff4c4bf99/diff:/var/lib/docker/overlay2/d9c0d453d4706d424bfab28e88e7683d79039eb8683f2be19c2d4cad59032937/diff:/var/lib/docker/overlay2/830a852c873d8481c4ffb1086cb68c618a48b1d4a5d8c8556efba50f0dae4461/diff:/var/lib/docker/overlay2/921804b1c90b4e952f62addb4adfb96bf59f72679352baea5c973c271bfd8fd9/diff",
+                "MergedDir": "/var/lib/docker/overlay2/ivmgmsuk00k1j314jg6mbhl2r/merged",
+                "UpperDir": "/var/lib/docker/overlay2/ivmgmsuk00k1j314jg6mbhl2r/diff",
+                "WorkDir": "/var/lib/docker/overlay2/ivmgmsuk00k1j314jg6mbhl2r/work"
+            },
+            "Name": "overlay2"
+        },
+        "RootFS": {
+            "Type": "layers",
+            "Layers": [
+                "sha256:606229031e76a82c486df00d2565c45a89bb848a4df0fb315d9c4c47b3682530",
+                "sha256:446cd65ce68df8ab56c7f9ac1d21b38d392b6f7e6b6820bb4d0883f0bb90c3d0",
+                "sha256:9f03f6168f54f7af018f57f7b11dd5194054fbae1fe43174b8ea9f917e612593",
+                "sha256:ce31a954d7126dd99be508816784d71e2ff73f9fc2f1b5a4d7117ed332d1f2a8",
+                "sha256:920f8118bd14b190ee255a8edea666957e6d17c4040e1be99ce41bf65151b1d0",
+                "sha256:435d3cc91d31b153c5df12c157246e116aaa8cfddbff10a6ebc7f2ba628ded8e",
+                "sha256:420a7f4df30806f980b90ef7490627d0af0b006d234cdae0e60b8bdb649c04e5",
+                "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+                "sha256:6ba345ca5631abed1fd3fe88e567ef36d9f5f2dd85bed35cda1dbe082b047889",
+                "sha256:db340b3d610d33066082831655440dfc897797bba9e47ee1fc90f14f3d9a3ab0",
+                "sha256:2d789a7e23d2ca660f4b1a7c9b8ad9367384b711ade27df799d0bbd5c6fb2828",
+                "sha256:105d43a3cd110ab06801f309a49852ceb67902fd76773eff0cf0b5cc8ffa2249",
+                "sha256:8834122aa019b94d2a63e8ee7384fa5622d64d2db3c46e22d5a5c52fd4b008c3",
+                "sha256:7f72281d697f3b4a48864b0dba9d30bc356d95ae772a01f41f0cab0dc8db2e1d"
+            ]
+        },
+        "Metadata": {
+            "LastTagTime": "2026-11-25T10:51:27.699606695Z"
+        }
+    }
+]

@@ -1,0 +1,14 @@
+rustc 1.94.1 (e408947bf 2026-03-25)
+x86_64-linux-gnu-gcc (Debian 12.2.0-14+deb12u1) 12.2.0
+Copyright (C) 2022 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+aarch64-linux-gnu-gcc (Debian 12.2.0-14) 12.2.0
+Copyright (C) 2022 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+72343e84be7058dd1bfaae4074afd53251f106046eabc94b82651b67d8bab62f  bootstrap/init/init.c
+5c265be0cfe6e5a0dd7685434c7f7b4cb6c10d0cdcfad833d4c7b6279dbce6d8  /tools/aarch64/init
+cfbdb931debc32c67b5a4ec90da97310e3576d261c76a98fb82486937e251011  /tools/x86_64/init

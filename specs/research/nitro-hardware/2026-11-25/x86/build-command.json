@@ -1,0 +1,11 @@
+{
+  "CommandId": "b19450b0-d298-4de3-b3f4-6103bfb1396e",
+  "InstanceId": "i-0bb6cdbaf9ea5ce1c",
+  "ResponseCode": 1,
+  "ExecutionStartDateTime": "2026-11-25T10:34:59.635Z",
+  "ExecutionElapsedTime": "PT16M36.811S",
+  "ExecutionEndDateTime": "2026-11-25T10:51:35.635Z",
+  "Status": "Failed",
+  "StandardOutputContent": "",
+  "StandardErrorContent": "Job for nitro-enclaves-allocator.service failed because the control process exited with error code.\nSee \"systemctl status nitro-enclaves-allocator.service\" and \"journalctl -xeu nitro-enclaves-allocator.service\" for details.\nfailed to run commands: exit status 1"
+}

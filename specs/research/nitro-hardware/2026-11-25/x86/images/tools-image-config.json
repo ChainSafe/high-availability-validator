@@ -1,0 +1,97 @@
+[
+    {
+        "Id": "sha256:a2365306fd934d2fcb937a23b1019e8f0b8dada9381f16a3fde9aca65331fde3",
+        "RepoTags": [
+            "nitro-hardware-tools:latest"
+        ],
+        "RepoDigests": [],
+        "Parent": "",
+        "Comment": "buildkit.dockerfile.v0",
+        "Created": "2026-11-25T10:40:16.488605128Z",
+        "Container": "",
+        "ContainerConfig": {
+            "Hostname": "",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": false,
+            "AttachStderr": false,
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": null,
+            "Cmd": null,
+            "Image": "",
+            "Volumes": null,
+            "WorkingDir": "",
+            "Entrypoint": null,
+            "OnBuild": null,
+            "Labels": null
+        },
+        "DockerVersion": "",
+        "Author": "",
+        "Config": {
+            "Hostname": "",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": false,
+            "AttachStderr": false,
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "RUSTUP_HOME=/usr/local/rustup",
+                "CARGO_HOME=/usr/local/cargo",
+                "RUST_VERSION=1.94.1"
+            ],
+            "Cmd": [
+                "bash"
+            ],
+            "Image": "",
+            "Volumes": null,
+            "WorkingDir": "/work",
+            "Entrypoint": null,
+            "OnBuild": null,
+            "Labels": {
+                "org.opencontainers.image.source": "https://github.com/rust-lang/docker-rust"
+            }
+        },
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 2695445278,
+        "GraphDriver": {
+            "Data": {
+                "LowerDir": "/var/lib/docker/overlay2/855seu6q69th3psx345ou5qr0/diff:/var/lib/docker/overlay2/ygbz9nizbc0oiccvuwbk6uz4i/diff:/var/lib/docker/overlay2/vrnwe39h86nynbx5u0rxvnt31/diff:/var/lib/docker/overlay2/yqf8c19vr88wyptsfuq94v2c2/diff:/var/lib/docker/overlay2/3vktlhycw1wg1e33fbjnivh0y/diff:/var/lib/docker/overlay2/ptsn333fldkrboqj6obkbv6bg/diff:/var/lib/docker/overlay2/uvkjcr2x034sd5fucpgszy1tn/diff:/var/lib/docker/overlay2/lsa0sfo8s5pyogkbltewqlmfz/diff:/var/lib/docker/overlay2/5d5videt1de6xv3t019tuoh7c/diff:/var/lib/docker/overlay2/5cddbe4de17654eadf2c4d87cd49afa516c4a4361ba2ee9312bcd149d4aca494/diff:/var/lib/docker/overlay2/0066b154fbbc45f706d7475426ae2f54d203c4c8fb55e4d89e1a496780f16522/diff:/var/lib/docker/overlay2/68d8f093d657f442d6309b18b573f961276a6a59f56decce41f62ed669e60ff6/diff:/var/lib/docker/overlay2/b111076470421ed6d3001ed7f6161a36f169e5904b42d6a1fe9ab868653debe3/diff:/var/lib/docker/overlay2/7f8aeb8f622649b0e772753bebd01bb71136e164be14b66c5b5ccc295c8e1702/diff",
+                "MergedDir": "/var/lib/docker/overlay2/6gxbelfoq5bunwca5c7k9kae5/merged",
+                "UpperDir": "/var/lib/docker/overlay2/6gxbelfoq5bunwca5c7k9kae5/diff",
+                "WorkDir": "/var/lib/docker/overlay2/6gxbelfoq5bunwca5c7k9kae5/work"
+            },
+            "Name": "overlay2"
+        },
+        "RootFS": {
+            "Type": "layers",
+            "Layers": [
+                "sha256:eaa7304345ff8f4a9b0628fc5c0cde472ffac173a24e660e3b0b98d9c38eeb83",
+                "sha256:986cbc3b49c0fc52f9fc8dbcef6e9b20e640a704c98db04997c168741577abbe",
+                "sha256:343e053d61dd59342963cd21f8590b0ea09eeabee2572abf364e0170bc382318",
+                "sha256:74d5fa8a944edac30589c195076cb69fdfb98c71e15c8d4f31e1f16cc7d7c37b",
+                "sha256:9cf561caee060b05e00f370164b61c0b08b0f7843fe2b59b0fbb1c82a26536c4",
+                "sha256:915c8426bc194bac56f1645cf2a5698943afb89aff7fbc91702847623a5dbdb1",
+                "sha256:c4635629dec536a70dd1202ac5505169b896693609a29e77165a4abaee88a9ba",
+                "sha256:3291019c384fdce0e4bf11ac36b44654e0e97ed0cb086ce3a0db6527bbb6963d",
+                "sha256:dfd415104f0c22e1a88ef9cd3d80dc48ddcbf64241e512655539710835d31342",
+                "sha256:153899baf3aeec90fd2f78f004aca483310cc0115b6fa636abf7571d0a9c3ad7",
+                "sha256:315a4efde04394d2269608f89fc410ac6fa1ee41d51bc784ad8f161f4f0073ee",
+                "sha256:91c87af0a5a8b9979c3ef45b027e684b41f699b7d966e7821afb6b918081f85f",
+                "sha256:1d7a779b9b456f59430bd5e72204e0f34a1d14a17f01f12bc7d61dfe6bb01a07",
+                "sha256:d95c2e63a3bbb01ed95453583071d9c446b144cb3fed53ea88a3981e0776aec9",
+                "sha256:a86b73be76aa3929777542fce78b28c9530a5c3aa3b333a12b79d30a619e8f1a"
+            ]
+        },
+        "Metadata": {
+            "LastTagTime": "2026-11-25T10:40:19.297384391Z"
+        }
+    }
+]

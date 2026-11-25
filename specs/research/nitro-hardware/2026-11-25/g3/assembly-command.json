@@ -1,0 +1,11 @@
+{
+  "CommandId": "681be04e-ddaa-4785-8206-fae0d6210d30",
+  "InstanceId": "i-04ed8a43b87df529c",
+  "ResponseCode": 0,
+  "ExecutionStartDateTime": "2026-11-25T10:52:50.537Z",
+  "ExecutionElapsedTime": "PT3M15.803S",
+  "ExecutionEndDateTime": "2026-11-25T10:56:05.537Z",
+  "Status": "Success",
+  "StandardOutputContent": "7f6ac4b4ec3548b209de0243967f8684adc09a0f73130f9cde8d42ea941e01c7  enclave/hardware/out/control/probe.eif\n89f33a9fe730bfea4abc639fb3e8d5bd0cdfa9e41d276183e7d6b641d00ab44d  enclave/hardware/out/custom-repeat/probe.eif\n89f33a9fe730bfea4abc639fb3e8d5bd0cdfa9e41d276183e7d6b641d00ab44d  enclave/hardware/out/custom/probe.eif\nff5f84051e03c1f33999ca272758ee77e4739e6771c2f2e76e0c500ffc18bedf  enclave/hardware/out/offset-zero/probe.eif\n",
+  "StandardErrorContent": ""
+}

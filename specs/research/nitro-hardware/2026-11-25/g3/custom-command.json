@@ -1,0 +1,11 @@
+{
+  "CommandId": "e7befc81-34e5-4c37-9184-5f8587a26d7d",
+  "InstanceId": "i-04ed8a43b87df529c",
+  "ResponseCode": 0,
+  "ExecutionStartDateTime": "2026-11-25T10:59:07.672Z",
+  "ExecutionElapsedTime": "PT1M34.714S",
+  "ExecutionEndDateTime": "2026-11-25T11:00:41.672Z",
+  "Status": "Success",
+  "StandardOutputContent": "{\n  \"signal\": \"stop\",\n  \"elapsedS\": 0.4046184269998321,\n  \"enclaves\": [],\n  \"exit\": {\n    \"code\": 0,\n    \"exitedMs\": 1795604347993\n  }\n}\n{\"ready\": true, \"output\": \"/opt/nitro-hw/evidence/custom-1\"}\n",
+  "StandardErrorContent": ""
+}

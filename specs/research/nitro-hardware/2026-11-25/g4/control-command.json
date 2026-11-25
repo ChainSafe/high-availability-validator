@@ -1,0 +1,11 @@
+{
+  "CommandId": "5c42cfee-9b01-4347-b24f-a551b84351e5",
+  "InstanceId": "i-09cd34efb0a74fb57",
+  "ResponseCode": 0,
+  "ExecutionStartDateTime": "2026-11-25T10:56:34.813Z",
+  "ExecutionElapsedTime": "PT1M27.355S",
+  "ExecutionEndDateTime": "2026-11-25T10:58:01.813Z",
+  "Status": "Success",
+  "StandardOutputContent": "{\"ready\": true, \"output\": \"/opt/nitro-hw/evidence/control-1\"}\n",
+  "StandardErrorContent": ""
+}

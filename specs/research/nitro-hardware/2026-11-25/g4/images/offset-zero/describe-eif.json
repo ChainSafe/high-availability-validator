@@ -1,0 +1,21 @@
+{
+  "EifVersion": 4,
+  "Measurements": {
+    "HashAlgorithm": "Sha512_48 { .. }",
+    "PCR0": "e722b9c286312595c7db1d06829f64acc6e7f88ebad2e67aa7fbe64b0c50460be2f8b4c4a6ba8388d506621d39454849",
+    "PCR1": "d52d922843ac787d5c6a067954d5f65e43ad9de75e612c9fa230e79778f9a3ba522044b49bdc274db20a2fa7fef7edd5",
+    "PCR2": "e586f992c22fbd057fbda8cd8deb501ef7e150fdfba3cc91266d5d19b9b265eebe890385ec7a75cdf3d7c3f977cbd64b"
+  },
+  "IsSigned": false,
+  "CheckCRC": true,
+  "ImageName": "nitro-hardware-probe",
+  "ImageVersion": "1",
+  "Metadata": {
+    "BuildTime": "2026-11-25T00:00:00Z",
+    "BuildTool": "eif_build",
+    "BuildToolVersion": "0.4.0",
+    "OperatingSystem": "OS",
+    "KernelVersion": "kernel",
+    "DockerInfo": null
+  }
+}
