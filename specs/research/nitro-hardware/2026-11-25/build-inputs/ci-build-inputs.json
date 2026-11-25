@@ -1,0 +1,17 @@
+{
+  "build_args": {
+    "LINUX_SHA256": "143b287965acb9e270095b95894e59e2eba306d7e1f6b260d4ba74fca70c0333",
+    "LINUX_SIGNATURE_SHA256": "b970487aa431c35efb3d3eab3c5cc59f64c033ee9ced59113fc29447ad140665",
+    "LINUX_VERSION": "6.12.119",
+    "NODE24_IMAGE": "node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530",
+    "NODE26_IMAGE": "node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9",
+    "SOURCE_DATE_EPOCH": "1795392000"
+  },
+  "commit": "80a491bf7801a2ed8f37c4d06ea5d99d281544ce",
+  "resolved_at": "2026-11-25T08:37:29.181024+00:00",
+  "schema": 1,
+  "toolchain": {
+    "DEBIAN_IMAGE": "debian@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+    "DEBIAN_SNAPSHOT": "20261124T000000Z"
+  }
+}

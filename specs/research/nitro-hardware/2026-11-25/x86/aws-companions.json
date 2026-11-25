@@ -1,0 +1,221 @@
+{
+  "groups": [
+    {
+      "GroupId": "sg-02236267d6009a9a4",
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "UserIdGroupPairs": [],
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "Ipv6Ranges": [],
+          "PrefixListIds": []
+        }
+      ],
+      "VpcId": "vpc-024c2dc90d9d97b36",
+      "SecurityGroupArn": "arn:aws:ec2:us-east-2:304817156294:security-group/sg-02236267d6009a9a4",
+      "OwnerId": "304817156294",
+      "GroupName": "default",
+      "Description": "default VPC security group",
+      "IpPermissions": [
+        {
+          "IpProtocol": "-1",
+          "UserIdGroupPairs": [
+            {
+              "UserId": "304817156294",
+              "GroupId": "sg-02236267d6009a9a4"
+            }
+          ],
+          "IpRanges": [],
+          "Ipv6Ranges": [],
+          "PrefixListIds": []
+        }
+      ]
+    },
+    {
+      "GroupId": "sg-0e7da02634692b928",
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 80,
+          "ToPort": 80,
+          "UserIdGroupPairs": [],
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "Ipv6Ranges": [],
+          "PrefixListIds": []
+        },
+        {
+          "IpProtocol": "udp",
+          "FromPort": 123,
+          "ToPort": 123,
+          "UserIdGroupPairs": [],
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "Ipv6Ranges": [],
+          "PrefixListIds": []
+        },
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 443,
+          "ToPort": 443,
+          "UserIdGroupPairs": [],
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "Ipv6Ranges": [],
+          "PrefixListIds": []
+        },
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 4460,
+          "ToPort": 4460,
+          "UserIdGroupPairs": [],
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "Ipv6Ranges": [],
+          "PrefixListIds": []
+        }
+      ],
+      "Tags": [
+        {
+          "Key": "Deployment",
+          "Value": "test-nitro-1125-x86"
+        },
+        {
+          "Key": "Purpose",
+          "Value": "nitro-kernel-qualification"
+        },
+        {
+          "Key": "ManagedBy",
+          "Value": "terraform"
+        }
+      ],
+      "VpcId": "vpc-024c2dc90d9d97b36",
+      "SecurityGroupArn": "arn:aws:ec2:us-east-2:304817156294:security-group/sg-0e7da02634692b928",
+      "OwnerId": "304817156294",
+      "GroupName": "test-nitro-1125-x86",
+      "Description": "Managed by Terraform",
+      "IpPermissions": []
+    }
+  ],
+  "rules": [
+    {
+      "SecurityGroupRuleId": "sgr-0aae6c9af00aff201",
+      "GroupId": "sg-02236267d6009a9a4",
+      "GroupOwnerId": "304817156294",
+      "IsEgress": false,
+      "IpProtocol": "-1",
+      "FromPort": -1,
+      "ToPort": -1,
+      "ReferencedGroupInfo": {
+        "GroupId": "sg-02236267d6009a9a4",
+        "UserId": "304817156294"
+      },
+      "Tags": [],
+      "SecurityGroupRuleArn": "arn:aws:ec2:us-east-2:304817156294:security-group-rule/sgr-0aae6c9af00aff201"
+    },
+    {
+      "SecurityGroupRuleId": "sgr-0ec5c30c4f1fc748e",
+      "GroupId": "sg-0e7da02634692b928",
+      "GroupOwnerId": "304817156294",
+      "IsEgress": true,
+      "IpProtocol": "udp",
+      "FromPort": 123,
+      "ToPort": 123,
+      "CidrIpv4": "0.0.0.0/0",
+      "Tags": [],
+      "SecurityGroupRuleArn": "arn:aws:ec2:us-east-2:304817156294:security-group-rule/sgr-0ec5c30c4f1fc748e"
+    },
+    {
+      "SecurityGroupRuleId": "sgr-028cf96750ad90c18",
+      "GroupId": "sg-0e7da02634692b928",
+      "GroupOwnerId": "304817156294",
+      "IsEgress": true,
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIpv4": "0.0.0.0/0",
+      "Tags": [],
+      "SecurityGroupRuleArn": "arn:aws:ec2:us-east-2:304817156294:security-group-rule/sgr-028cf96750ad90c18"
+    },
+    {
+      "SecurityGroupRuleId": "sgr-0301ae3d7b563df05",
+      "GroupId": "sg-02236267d6009a9a4",
+      "GroupOwnerId": "304817156294",
+      "IsEgress": true,
+      "IpProtocol": "-1",
+      "FromPort": -1,
+      "ToPort": -1,
+      "CidrIpv4": "0.0.0.0/0",
+      "Tags": [],
+      "SecurityGroupRuleArn": "arn:aws:ec2:us-east-2:304817156294:security-group-rule/sgr-0301ae3d7b563df05"
+    },
+    {
+      "SecurityGroupRuleId": "sgr-0382237aa9c96c86d",
+      "GroupId": "sg-0e7da02634692b928",
+      "GroupOwnerId": "304817156294",
+      "IsEgress": true,
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIpv4": "0.0.0.0/0",
+      "Tags": [],
+      "SecurityGroupRuleArn": "arn:aws:ec2:us-east-2:304817156294:security-group-rule/sgr-0382237aa9c96c86d"
+    },
+    {
+      "SecurityGroupRuleId": "sgr-05c9fce97d10655b9",
+      "GroupId": "sg-0e7da02634692b928",
+      "GroupOwnerId": "304817156294",
+      "IsEgress": true,
+      "IpProtocol": "tcp",
+      "FromPort": 4460,
+      "ToPort": 4460,
+      "CidrIpv4": "0.0.0.0/0",
+      "Tags": [],
+      "SecurityGroupRuleArn": "arn:aws:ec2:us-east-2:304817156294:security-group-rule/sgr-05c9fce97d10655b9"
+    }
+  ],
+  "addresses": [
+    {
+      "AllocationId": "eipalloc-0a9e8334a678c3274",
+      "AssociationId": "eipassoc-033aef8081a2e6419",
+      "Domain": "vpc",
+      "NetworkInterfaceId": "eni-00b3425aa0e2ca3e9",
+      "NetworkInterfaceOwnerId": "304817156294",
+      "PrivateIpAddress": "10.78.0.10",
+      "Tags": [
+        {
+          "Key": "ManagedBy",
+          "Value": "terraform"
+        },
+        {
+          "Key": "Purpose",
+          "Value": "nitro-kernel-qualification"
+        },
+        {
+          "Key": "Deployment",
+          "Value": "test-nitro-1125-x86"
+        }
+      ],
+      "PublicIpv4Pool": "amazon",
+      "NetworkBorderGroup": "us-east-2",
+      "InstanceId": "i-0bb6cdbaf9ea5ce1c",
+      "PublicIp": "3.132.118.69"
+    }
+  ]
+}

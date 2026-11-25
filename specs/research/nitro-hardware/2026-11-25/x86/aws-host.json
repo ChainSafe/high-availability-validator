@@ -1,0 +1,170 @@
+{
+  "Architecture": "x86_64",
+  "BlockDeviceMappings": [
+    {
+      "DeviceName": "/dev/xvda",
+      "Ebs": {
+        "AttachTime": "2026-11-25 10:14:15+00:00",
+        "DeleteOnTermination": true,
+        "Status": "attached",
+        "VolumeId": "vol-08c76508daaa50e83",
+        "EbsCardIndex": 0
+      }
+    }
+  ],
+  "ClientToken": "terraform-TEThJQS5DpD9yp9XGath3W3f2J",
+  "EbsOptimized": false,
+  "EnaSupport": true,
+  "Hypervisor": "xen",
+  "IamInstanceProfile": {
+    "Arn": "arn:aws:iam::304817156294:instance-profile/test-nitro-1125-x86-parent",
+    "Id": "AIPAUN6EEWDDKPJ2TBYQA"
+  },
+  "NetworkInterfaces": [
+    {
+      "Association": {
+        "IpOwnerId": "304817156294",
+        "PublicDnsName": "ec2-3-132-118-69.us-east-2.compute.amazonaws.com",
+        "PublicIp": "3.132.118.69"
+      },
+      "Attachment": {
+        "AttachTime": "2026-11-25 10:14:14+00:00",
+        "AttachmentId": "eni-attach-0230aeb77ac5c6c83",
+        "DeleteOnTermination": true,
+        "DeviceIndex": 0,
+        "Status": "attached",
+        "NetworkCardIndex": 0
+      },
+      "Description": "",
+      "Groups": [
+        {
+          "GroupId": "sg-0e7da02634692b928",
+          "GroupName": "test-nitro-1125-x86"
+        }
+      ],
+      "Ipv6Addresses": [],
+      "MacAddress": "02:ff:ee:9e:f4:73",
+      "NetworkInterfaceId": "eni-00b3425aa0e2ca3e9",
+      "OwnerId": "304817156294",
+      "PrivateDnsName": "ip-10-78-0-10.us-east-2.compute.internal",
+      "PrivateIpAddress": "10.78.0.10",
+      "PrivateIpAddresses": [
+        {
+          "Association": {
+            "IpOwnerId": "304817156294",
+            "PublicDnsName": "ec2-3-132-118-69.us-east-2.compute.amazonaws.com",
+            "PublicIp": "3.132.118.69"
+          },
+          "Primary": true,
+          "PrivateDnsName": "ip-10-78-0-10.us-east-2.compute.internal",
+          "PrivateIpAddress": "10.78.0.10"
+        }
+      ],
+      "SourceDestCheck": true,
+      "Status": "in-use",
+      "SubnetId": "subnet-0459e46653d5f791c",
+      "VpcId": "vpc-024c2dc90d9d97b36",
+      "InterfaceType": "interface",
+      "Operator": {
+        "Managed": false
+      }
+    }
+  ],
+  "RootDeviceName": "/dev/xvda",
+  "RootDeviceType": "ebs",
+  "SecurityGroups": [
+    {
+      "GroupId": "sg-0e7da02634692b928",
+      "GroupName": "test-nitro-1125-x86"
+    }
+  ],
+  "SourceDestCheck": true,
+  "Tags": [
+    {
+      "Key": "Name",
+      "Value": "test-nitro-1125-x86"
+    },
+    {
+      "Key": "Deployment",
+      "Value": "test-nitro-1125-x86"
+    },
+    {
+      "Key": "Purpose",
+      "Value": "nitro-kernel-qualification"
+    },
+    {
+      "Key": "ManagedBy",
+      "Value": "terraform"
+    }
+  ],
+  "VirtualizationType": "hvm",
+  "CpuOptions": {
+    "CoreCount": 2,
+    "ThreadsPerCore": 2
+  },
+  "CapacityReservationSpecification": {
+    "CapacityReservationPreference": "open"
+  },
+  "HibernationOptions": {
+    "Configured": false
+  },
+  "MetadataOptions": {
+    "State": "applied",
+    "HttpTokens": "required",
+    "HttpPutResponseHopLimit": 1,
+    "HttpEndpoint": "enabled",
+    "HttpProtocolIpv6": "disabled",
+    "InstanceMetadataTags": "disabled"
+  },
+  "EnclaveOptions": {
+    "Enabled": true
+  },
+  "BootMode": "uefi-preferred",
+  "PlatformDetails": "Linux/UNIX",
+  "UsageOperation": "RunInstances",
+  "UsageOperationUpdateTime": "2026-11-25 10:14:14+00:00",
+  "PrivateDnsNameOptions": {
+    "HostnameType": "ip-name",
+    "EnableResourceNameDnsARecord": false,
+    "EnableResourceNameDnsAAAARecord": false
+  },
+  "MaintenanceOptions": {
+    "AutoRecovery": "default",
+    "RebootMigration": "default"
+  },
+  "CurrentInstanceBootMode": "uefi",
+  "NetworkPerformanceOptions": {
+    "BandwidthWeighting": "default"
+  },
+  "Operator": {
+    "Managed": false,
+    "HiddenByDefault": false
+  },
+  "SecondaryInterfaces": [],
+  "InstanceId": "i-0bb6cdbaf9ea5ce1c",
+  "ImageId": "ami-01e4a7224fcbfe81f",
+  "State": {
+    "Code": 16,
+    "Name": "running"
+  },
+  "PrivateDnsName": "ip-10-78-0-10.us-east-2.compute.internal",
+  "PublicDnsName": "ec2-3-132-118-69.us-east-2.compute.amazonaws.com",
+  "StateTransitionReason": "",
+  "AmiLaunchIndex": 0,
+  "ProductCodes": [],
+  "InstanceType": "c6i.xlarge",
+  "LaunchTime": "2026-11-25 10:14:14+00:00",
+  "Placement": {
+    "AvailabilityZoneId": "use2-az1",
+    "GroupName": "",
+    "Tenancy": "default",
+    "AvailabilityZone": "us-east-2a"
+  },
+  "Monitoring": {
+    "State": "disabled"
+  },
+  "SubnetId": "subnet-0459e46653d5f791c",
+  "VpcId": "vpc-024c2dc90d9d97b36",
+  "PrivateIpAddress": "10.78.0.10",
+  "PublicIpAddress": "3.132.118.69"
+}
