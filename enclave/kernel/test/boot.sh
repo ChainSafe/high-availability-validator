@@ -54,7 +54,7 @@ timeout 600 "$@" -m 1536 -smp 2 -display none -monitor none -no-reboot \
   -kernel "$out/$image" -initrd "$work/../initrd.gz" \
   -append "$(cat "$out/cmdline") $console" </dev/null | tee "$work/log"
 
-for expected in "NSM_DRIVER ok" "VSOCK ok" "MODULES disabled" "BOOT_OK"; do
+for expected in "NSM_DRIVER ok" "VSOCK ok" "MODULES disabled" "AWS_INIT_MOUNTS ok" "BOOT_OK"; do
   if ! grep -q "^$expected" "$work/log"; then
     echo "Boot check failed: no line \"$expected\"" >&2
     exit 1

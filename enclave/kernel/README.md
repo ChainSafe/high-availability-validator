@@ -55,7 +55,8 @@ docker build --platform linux/arm64 --target node-test -t nitro-node-test:arm64 
 
 The `node-test` target boots **the built guest kernel** in QEMU and runs both
 Node runtimes with their own shared libraries, including Node 26's `libatomic`.
-It checks NSM driver registration, AF_VSOCK, disabled modules, random bytes,
+It checks NSM driver registration, AF_VSOCK, disabled modules, the mounts AWS init
+dies without (shm, devpts, each cgroup v1 controller), random bytes,
 OpenSSL signatures, asynchronous crypto, workers/64-bit atomics, WebAssembly,
 file I/O, timers, and authenticated TLS over a Unix socket. Test-only certificates,
 PID 1 and Node files never enter the kernel artifacts. A timeout or child-process

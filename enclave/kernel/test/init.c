@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/socket.h>
@@ -27,6 +28,50 @@ static void fail(const char *step) {
 static void mount_fs(const char *name, const char *path) {
   if (mkdir(path, 0755) != 0 && errno != EEXIST) fail("mkdir");
   if (mount(name, path, name, 0, NULL) != 0) fail(path);
+}
+
+// AWS init exits on any failure here, which ends the enclave (aws-nitro-enclaves-sdk-bootstrap
+// init/init.c: `ops` and `init_cgroups`). The same mounts, so a kernel that cannot serve them
+// fails this test instead of the first boot on hardware.
+static void mount_like_aws_init(void) {
+  const int flags = MS_NODEV | MS_NOSUID | MS_NOEXEC;
+  if (mkdir("/dev/shm", 0755) != 0) fail("mkdir /dev/shm");
+  if (mount("shm", "/dev/shm", "tmpfs", flags, NULL) != 0) fail("/dev/shm");
+  if (mkdir("/dev/pts", 0755) != 0) fail("mkdir /dev/pts");
+  if (mount("devpts", "/dev/pts", "devpts", MS_NOSUID | MS_NOEXEC, NULL) != 0) fail("/dev/pts");
+  if (mount("cgroup_root", "/sys/fs/cgroup", "tmpfs", flags, "mode=0755") != 0) fail("/sys/fs/cgroup");
+
+  // Every enabled controller as its own cgroup v1 hierarchy
+  FILE *controllers = fopen("/proc/cgroups", "r");
+  if (controllers == NULL) fail("/proc/cgroups");
+  int header;
+  do {
+    header = fgetc(controllers);
+  } while (header != EOF && header != '\n');
+  static const char base[] = "/sys/fs/cgroup/";
+  int mounted = 0;
+  for (int line = 0; line < 64; line++) {
+    char path[sizeof(base) + 64];
+    char *name = path + sizeof(base) - 1;
+    int hierarchy, groups, enabled;
+    int fields = fscanf(controllers, "%64s %d %d %d\n", name, &hierarchy, &groups, &enabled);
+    if (fields == EOF) break;
+    if (fields != 4) {
+      errno = EINVAL;
+      fail("/proc/cgroups format");
+    }
+    if (!enabled) continue;
+    memcpy(path, base, sizeof(base) - 1);
+    if (mkdir(path, 0755) != 0) fail(path);
+    if (mount(name, path, "cgroup", flags, name) != 0) fail(path);
+    mounted++;
+  }
+  fclose(controllers);
+  if (mounted == 0) {
+    errno = ENOENT;
+    fail("cgroup controllers");
+  }
+  printf("AWS_INIT_MOUNTS ok cgroups=%d\n", mounted);
 }
 
 #ifdef TEST_NODE
@@ -77,6 +122,7 @@ int main(void) {
   puts("VSOCK ok");
   if (exists("/proc/modules")) fail("modules enabled");
   puts("MODULES disabled");
+  mount_like_aws_init();
 
 #ifdef TEST_NODE
   run_node("/node26", "26");
