@@ -1,7 +1,7 @@
 name: Nitro kernel
 
-# Not a code CI: signer code changes do not rebuild or retest the kernel. Runs weekly to find
-# new kernel, Node and image releases, and on a pull request only when the kernel build changes.
+# Signer code changes do not rebuild the kernel. Each run resolves the latest maintained
+# kernel/Node releases once, then builds those exact inputs with our Nitro configuration.
 on:
   pull_request:
     paths:
@@ -20,17 +20,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # An upstream release is not a defect of a pull request: never gates one.
   updates:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      manifest: ${{ steps.resolve.outputs.manifest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: python3 enclave/kernel/check-updates.py --images
+      - name: Test release selection and manifest replay
+        run: python3 -m unittest discover -s enclave/kernel/test -p '*_test.py'
+      - name: Resolve current kernel and Node releases
+        id: resolve
+        run: python3 enclave/kernel/resolve-updates.py --output enclave/kernel/out/build-inputs.json --github-output "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: nitro-build-inputs
+          path: enclave/kernel/out/build-inputs.json
+          retention-days: 30
 
   # A new Node image is a dependency change. Code changes get their own workflow.
   signer:
+    needs: updates
     if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
@@ -41,6 +51,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Apply this run's exact build inputs
+        env:
+          BUILD_INPUTS: ${{ needs.updates.outputs.manifest }}
+        run: |
+          printf '%s\n' "$BUILD_INPUTS" |
+            python3 enclave/kernel/resolve-updates.py --apply - --output enclave/kernel/out/build-inputs.json
       - name: Build, type-check and test the signer
         run: |
           image=$(sed -n 's/^ARG NODE${{ matrix.node }}_IMAGE=//p' enclave/kernel/Dockerfile)
@@ -53,6 +69,7 @@ jobs:
           docker build --target enclave --build-arg NODE_IMAGE="$image" --progress plain .
 
   kernel:
+    needs: updates
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +82,12 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Apply this run's exact build inputs
+        env:
+          BUILD_INPUTS: ${{ needs.updates.outputs.manifest }}
+        run: |
+          printf '%s\n' "$BUILD_INPUTS" |
+            python3 enclave/kernel/resolve-updates.py --apply - --output enclave/kernel/out/build-inputs.json
       - name: Build guest kernel and test both Node LTS runtimes
         id: guest
         run: docker build --platform linux/${{ matrix.arch }} --target node-test --progress plain -t nitro-node-test enclave/kernel

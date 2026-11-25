@@ -4,6 +4,7 @@
 set -euo pipefail
 
 arch="$1" # Docker TARGETARCH: amd64 | arm64
+expected_version="$2"
 src=/src
 out=/out
 tree=/build/linux
@@ -34,6 +35,13 @@ xz -dc "$src/linux.tar.xz" | sqv --keyring "$src/gregkh.asc" \
   --signature-file "$src/linux.tar.sign" /dev/stdin
 tar -xf "$src/linux.tar.xz" --strip-components=1 -C "$tree"
 cd "$tree"
+
+# A valid signature must belong to the selected release, not an older signed tarball.
+kernel_version="$(make -s kernelversion)"
+if [ "$kernel_version" != "$expected_version" ]; then
+  echo "Signed kernel source is $kernel_version, expected $expected_version" >&2
+  exit 1
+fi
 
 # Not in mainline: without it parent and enclave can deadlock on full vsock queues (05a, Kernel)
 patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch <"$src/vsock-pushback.patch"
@@ -86,6 +94,7 @@ fi
 
 cp "$src/aws-cmdline-$aws_arch" "$out/cmdline"
 {
+  printf 'LINUX_VERSION=%s\n' "$kernel_version"
   printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
   printf 'BUILD_ARCH=%s\nTARGET_ARCH=%s\n' "$(uname -m)" "$arch"
   "$triple-gcc" --version

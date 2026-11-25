@@ -1,6 +1,7 @@
 """Release-selection and replay guarantees; no network or Docker required."""
 
 from copy import deepcopy
+from datetime import date
 import hashlib
 import importlib.util
 import json
@@ -51,6 +52,9 @@ class ResolveUpdatesTest(unittest.TestCase):
         responses = {
             "https://www.kernel.org/releases.json": json.dumps(releases).encode(),
             "https://nodejs.org/dist/index.json": json.dumps(nodes).encode(),
+            "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json": json.dumps({
+                f"v{major}": {"lts": "2000-01-01", "end": "2099-01-01"} for major in (24, 26)
+            }).encode(),
             "https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc":
                 ("1" * 64 + "  linux-6.12.120.tar.xz\n").encode(),
             "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.120.tar.sign": b"signature fixture",
@@ -113,6 +117,13 @@ class ResolveUpdatesTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     resolver.apply(self.root, manifest)
                 self.assertEqual(resolver.baseline(self.root), self.pins)
+
+    def test_historical_lts_releases_are_not_treated_as_still_supported(self):
+        schedule = {"v24": {"lts": "2025-10-28", "end": "2028-04-30"}}
+        resolver.require_supported_node(schedule, 24, date(2026, 11, 25))
+        for today in (date(2025, 10, 27), date(2028, 4, 30), date(2029, 1, 1)):
+            with self.subTest(today=today), self.assertRaises(ValueError):
+                resolver.require_supported_node(schedule, 24, today)
 
     def test_replay_requires_the_same_commit_and_toolchain(self):
         for field, value in (("commit", "0" * 40), ("toolchain", {}), ("schema", 2)):

@@ -1,5 +1,5 @@
 # Linux kernel for the Nitro enclave image (specs/remote-signer/05a-tee-aws.md, "Kernel").
-# Upstream inputs are pinned; local changes are versioned here. Usage: README.md.
+# Reviewed defaults are pinned; CI resolves current releases into per-run pins. Usage: README.md.
 
 # debian:trixie-slim
 ARG DEBIAN_IMAGE=debian@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
@@ -53,7 +53,7 @@ COPY patches/0001-vsock-virtio-remove-reply-pushback.patch /src/vsock-pushback.p
 COPY build.sh /build/build.sh
 
 ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
-RUN /build/build.sh "${TARGETARCH}"
+RUN /build/build.sh "${TARGETARCH}" "${LINUX_VERSION}"
 
 # Test utilities run on the build platform; QEMU emulates the target CPU.
 FROM toolchain AS boot-tools

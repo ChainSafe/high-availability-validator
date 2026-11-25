@@ -10,8 +10,9 @@ been validated on Nitro hardware.
 Use **Node 26.13.1 with glibc**, retaining **24.22.3** as the fallback, on a
 maintained **Linux 6.12 LTS** guest kernel. Start with **6.12.119**, released
 November 23. Keep AWS's microvm configuration, build the upstream NSM driver in,
-and carry a reviewed port of AWS's vsock deadlock fix. Pin build inputs; update
-them through reviewed releases. Do not compile Node solely to accommodate 4.14.
+and carry a reviewed port of AWS's vsock deadlock fix. Resolve current releases
+into immutable build inputs, then qualify the resulting images for deployment.
+Do not compile Node solely to accommodate 4.14.
 
 This is a small downstream kernel build, but it is still **our security-update
 responsibility**. AWS hypervisor maintenance and parent-instance patching do not
@@ -37,8 +38,12 @@ are maintained upstream; we own integrating, testing and deploying them.
 
 **Each update is an image release.** Build and test a replacement EIF, authorize
 its measurements, and restart enclaves onto it. Running enclaves do not receive
-updates automatically. Automation can detect new releases and run the local
-tests; a release owner still reviews the patch/configuration differences, runs
+updates automatically. The workflow now selects and builds the newest 6.12.y and
+Node 26/24 releases, including refreshed Node image digests, on each weekly,
+manual or relevant PR run. All jobs share a saved version/hash manifest; local
+Dockerfile defaults remain the reviewed baseline. The compiler image and package
+snapshot remain a separately reviewed pair. A release owner reviews the
+patch/configuration differences, runs
 Nitro validation, and promotes the image. This is manageable if it is routine,
 but should not be treated as a one-time kernel compilation.
 
@@ -123,9 +128,9 @@ Vendor backports also mean an old version string alone is not a CVE inventory.
    timestamps, host/user and build number. Cross-host reproducibility requires
    testing or a fixed build-platform architecture.
    [Kernel reproducibility](https://docs.kernel.org/kbuild/reproducible-builds.html)
-3. **Automate detection and tests; review promotion.** CI should build both
-   architectures, check configuration invariants, boot the resulting kernels with
-   both Node runtimes, and retain logs. Hardware tests qualify releases, including
+3. **Automate selection, builds and tests; review promotion.** CI builds both
+   architectures, checks configuration invariants, boots the resulting kernels with
+   both Node runtimes, and retains logs. Hardware tests qualify releases, including
    vsock pressure, NSM/KMS and production-mode measurements. An upstream patch that
    supersedes ours should trigger explicit removal and retesting.
 4. **Replace EIFs and restart.** Kernel/bootstrap changes alter PCR0/PCR1;

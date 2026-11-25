@@ -82,6 +82,12 @@ def latest_node(releases, floor):
     return selected
 
 
+def require_supported_node(schedule, major, today):
+    entry = schedule[f"v{major}"]
+    if not date.fromisoformat(entry["lts"]) <= today < date.fromisoformat(entry["end"]):
+        raise ValueError(f"Node {major} is outside its supported LTS lifetime; review the selected majors")
+
+
 def checksum(text, filename):
     matches = re.findall(rf"^({SHA256})\s+\*?{re.escape(filename)}$", text, re.M)
     if len(matches) != 1:
@@ -127,8 +133,10 @@ def resolve(root, mirror=False):
         "SOURCE_DATE_EPOCH": epoch,
     }
     nodes = json.loads(fetch("https://nodejs.org/dist/index.json"))
+    schedule = json.loads(fetch("https://raw.githubusercontent.com/nodejs/Release/main/schedule.json"))
     tags = {}
     for major in (24, 26):
+        require_supported_node(schedule, major, datetime.now(timezone.utc).date())
         match = re.fullmatch(IMAGE, pins[f"NODE{major}_IMAGE"])
         if match is None or version(match[1])[0] != major:
             raise ValueError(f"Invalid Node {major} baseline image")

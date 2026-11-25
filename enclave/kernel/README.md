@@ -1,7 +1,8 @@
 # Enclave kernel
 
-Linux **6.12.119** for x86_64 and aarch64 Nitro guests, with Node **26.13.1**
-preferred and **24.22.3** retained as the fallback. See the
+Checked-in baseline: Linux **6.12.119** for x86_64 and aarch64 Nitro guests, with
+Node **26.13.1** preferred and **24.22.3** retained as the fallback. CI automatically
+builds the latest maintained **6.12.y**, **26.x** and **24.x** releases. See the
 [compatibility and maintenance research](../../specs/research/nitro-node-compatibility.md)
 for the support matrix and ownership tradeoffs.
 
@@ -95,23 +96,52 @@ diff -ru enclave/kernel/out/first enclave/kernel/out/second
 
 ## Updating and releasing
 
-Review kernel/Node releases and refreshed runtime image tags weekly, with an
-expedited release for relevant urgent fixes. Updating a pin does not authorize
-an image for production; hardware qualification and measurement rollout follow.
+The [workflow](../../.github/workflows/nitro-kernel.yml) resolves current upstream
+releases and **builds them automatically** with this configuration and patch:
 
-`python3 enclave/kernel/check-updates.py --images` reports new kernel/Node
-releases, refreshed runtime/toolchain image tags, and divergence between the signer
-image and tested Node 26 image. It fails on stale pins or unavailable metadata;
-it never edits pins or publishes an image. The
-[workflow](../../.github/workflows/nitro-kernel.yml) runs weekly, and on a pull request only
-when `enclave/kernel/` changes (kernel jobs only): signer code changes do not rebuild
-the kernel. The weekly run also boots both Node versions
-on both kernels, compares clean rebuilds, runs signer tests, and builds enclave
-userspace with its native addon on both Node versions and architectures. The full
-native-addon test suite and Nitro hardware qualification remain separate release
-gates. Scheduled runs start on the repository's default branch.
-If Docker Hub cannot be reached, `--images --mirror` queries the official AWS
-Public ECR mirror; it may lag Docker Hub, so CI uses Docker Hub directly.
+1. Select the newest maintained Linux **6.12.y** and supported Node **26.x / 24.x**
+   releases, including minor and patch releases. Resolve each exact-version Node
+   tag's current digest, so republished runtime-library fixes are included too.
+2. Record one `build-inputs.json`: source/signature hashes, release timestamp,
+   image digests, reviewed compiler pins and repository commit. Every build job
+   applies this same manifest to its temporary checkout; subsequent registry or
+   release-feed changes cannot change that run's inputs.
+3. Verify the kernel developer signature and source version; apply the vsock
+   patch without fuzz; assert configuration requirements. Boot both Node versions
+   on both generated kernels, compare independent rebuilds, and retain artifacts,
+   the manifest and boot logs for 30 days.
+
+It runs weekly on Monday at 08:23 UTC from the default branch, manually on a
+selected branch, and on PRs changing kernel build files or this workflow.
+Documentation and signer-code changes alone do not trigger kernel builds. Weekly
+and manual runs also test the signer and build enclave userspace on both Node
+versions and architectures. The full native-addon suite and Nitro hardware
+qualification remain separate release gates.
+
+Missing metadata, an unpublished architecture, an ended support lifetime, a
+signature failure or patch/configuration drift fails the run; it does not silently
+build an older version. A new kernel series or Node major needs a reviewed change.
+CI edits only its disposable checkout: it does not commit version bumps, publish
+container images, assemble a complete EIF or deploy one. Hardware qualification
+and measurement rollout follow before production; run manually for urgent fixes.
+Archive the manifest, commit and artifacts with every release beyond CI retention.
+
+To select current inputs locally, then build using the commands above:
+
+```bash
+python3 enclave/kernel/resolve-updates.py --output enclave/kernel/out/build-inputs.json
+python3 enclave/kernel/resolve-updates.py --apply enclave/kernel/out/build-inputs.json --output enclave/kernel/out/build-inputs.json
+```
+
+The first command only records inputs; the second updates the two Dockerfiles'
+version/hash arguments. To reproduce a CI run, use its saved manifest from a
+checkout of the recorded commit; `--apply` needs no release-feed access. Omit
+resolution to build the checked-in baseline. Resolution accepts `--mirror` for
+the official AWS Public ECR mirror; it may lag Docker Hub, so CI uses Hub directly.
+
+`python3 enclave/kernel/check-updates.py --images` remains a manual audit of
+checked-in defaults, including compiler-image freshness. It reports stale pins
+without changing them; it is no longer the workflow's update mechanism.
 
 Review compiler-image and package-snapshot updates together. The compiler is not
 shipped inside the EIF, but changes to it require rebuilding and comparing the
@@ -120,17 +150,17 @@ when the Node and kernel version numbers stay the same.
 
 | Change                    | Update and review                                                                                                                  |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Kernel point release      | `LINUX_VERSION`, tarball/signature SHA-256, `SOURCE_DATE_EPOCH`; patch still applies without fuzz; config diff                     |
+| Kernel point release      | Selected automatically; review patch applicability and resolved configuration before release                                    |
 | Kernel release signer/key | Verify identity/fingerprint and key status; review `trusted-keys/`                                                                 |
 | Compiler snapshot         | `DEBIAN_IMAGE`, `DEBIAN_SNAPSHOT`; paired distro/security archives; repeat reproducibility                                         |
-| Node or runtime libraries | `NODE26_IMAGE` / `NODE24_IMAGE` tags and digests; root signer `Dockerfile` and engines where applicable; rerun signer/native tests |
+| Node or runtime libraries | Selected automatically within 26/24; signer and kernel tests share exact digests; qualify native addons and hardware            |
 | Zig dependencies          | `build.zig.zon` package hashes and root `Dockerfile` archive commits/checksums; the offline native build must pass                 |
 | Configuration             | `nitro.config`, corresponding invariants in `required.config`, boot and Nitro tests                                                |
 
 Take whole stable patch releases. Rebuild immutable EIFs, qualify on Nitro, admit
 new PCR sets, roll/restart enclaves, and revoke old measurements. A kernel change
 changes PCR0/PCR1; a Node or userspace-library change changes PCR0/PCR2. Pinning
-builds makes releases auditable; it does not keep them updated automatically.
+each run makes it auditable; automatic builds still require release rollout.
 Publish the exact corresponding kernel source, patch, config and build recipe
 with distributed kernel artifacts (upstream Linux is GPL-2.0).
 
