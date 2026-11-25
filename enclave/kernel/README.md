@@ -33,10 +33,20 @@ Our configuration starts with that bootstrap's microvm configs, then applies:
 - Kernel address randomization, hardened user copies and allocation initialization;
   restricted kernel logs; no kexec, `/dev/mem`, runtime BPF, user namespaces,
   debugfs or core dumps. `EXPERT` exposes the core-dump switch.
+- The drivers AWS builds as modules and never ships (media, I2C, thermal) stay out.
+- No hardware RNG driver but the NSM; kernel lockdown in confidentiality mode; panic
+  on oops; further heap, stack and interface hardening.
+
+Every difference from AWS's kernel is a numbered deviation with its reason, AWS
+precedent and risk on Nitro in [05d](../../specs/remote-signer/05d-nitro-kernel.md).
+The last group above has no AWS precedent and is one commit, to be reverted first if
+a kernel fails to boot on Nitro.
 - The AWS arm64 2 MiB `text_offset` adjustment, with header checks.
 
-`required.config` checks the resolved configuration, including bootstrap/Node
-interfaces and hardening. Kernel timestamps, user, host and build number are fixed.
+`required.config` checks the resolved configuration: the header layout, device
+discovery, clock and console options AWS's loader and hypervisor were validated
+against, bootstrap/Node interfaces, and hardening. A line prefixed `x86_64:` or
+`aarch64:` applies to one architecture. Kernel timestamps, user, host and build number are fixed.
 The build records its compiler and build architecture: reproducibility is qualified
 **on the same build architecture/toolchain**, not asserted across different hosts.
 
@@ -63,7 +73,9 @@ file I/O, timers, and authenticated TLS over a Unix socket. Test-only certificat
 PID 1 and Node files never enter the kernel artifacts. A timeout or child-process
 failure fails the build. `--target boot-test` runs the smaller kernel-only check.
 
-QEMU supplies a virtio RNG for these tests. It has no Nitro NSM device; this does
+QEMU has no Nitro NSM device, and the kernel has no other hardware RNG driver, so
+the guest is seeded from the emulated CPU. The tests also check lockdown state,
+virtio-mmio device discovery, and that no RNG but the NSM can be selected. This does
 **not** test NSM entropy, attestation, real vsock traffic, AWS init, or the signer EIF.
 
 If Docker Hub is unavailable, the official image mirror can be used with
@@ -166,7 +178,8 @@ with distributed kernel artifacts (upstream Linux is GPL-2.0).
 
 ## Validation record
 
-2026-11-24, Docker Desktop on Apple Silicon; Linux arm64 build platform:
+2026-11-25, Docker Desktop on Apple Silicon; Linux arm64 build platform; the
+checked-in defaults (Linux 6.12.119):
 
 | Target guest | Node 26.13.1            | Node 24.22.3            | Independent rebuild             |
 | ------------ | ----------------------- | ----------------------- | ------------------------------- |
@@ -179,8 +192,8 @@ strict patch application and all configuration invariants passed.
 Kernel SHA-256:
 
 ```text
-1463b0899a6b462d1349d68d9f035ad09916011551eca3f1b554213ad358b41d  x86_64/bzImage
-f6b8610c4de476e87f1729068d49e858b3fa6a96f5125bf44a9244bf62b9ca73  aarch64/Image
+efd4e8536920cc889b39a11e683694a1de3df65b2d69b26a9bcad1bb33600ebb  x86_64/bzImage
+f90f4b37b6966e45891f872543816078c3884e30bddafe0d55421ae9c52e2a13  aarch64/Image
 ```
 
 These are local evidence, not Nitro qualification or a promise of identical

@@ -32,17 +32,17 @@ What must hold for the kernel to be an enclave kernel at all. Source: AWS's file
 
 | # | Invariant | Value | Enforced | R |
 | --- | --- | --- | --- | --- |
-| I1 | Image format | x86_64 `bzImage`, gzip; aarch64 raw `Image` | Build target. `KERNEL_GZIP`: to add | §6 |
-| I2 | x86_64 header geometry | `PHYSICAL_START` = `PHYSICAL_ALIGN` = `0x1000000` | Inherited from the baseline. **To add to `required.config`** | §6 |
+| I1 | Image format | x86_64 `bzImage`, gzip; aarch64 raw `Image` | Build target; `required.config` | §6 |
+| I2 | x86_64 header geometry | `PHYSICAL_START` = `PHYSICAL_ALIGN` = `0x1000000` | `required.config` | §6 |
 | I3 | aarch64 header | `text_offset` = 2 MiB, written after the build | `build.sh`, with a header check | §6 |
-| I4 | aarch64 address space | 39-bit, 4K pages | Inherited. To add to `required.config` | §6 |
+| I4 | aarch64 address space | 39-bit, 4K pages | `required.config` | §6 |
 | I5 | Command line | AWS's, byte for byte | Hash-pinned copy | §5 |
-| I6 | Device discovery | x86_64: `VIRTIO_MMIO_CMDLINE_DEVICES`, `X86_MPPARSE`; aarch64: device tree | `VIRTIO_MMIO` required; the others to add | §6, §11 |
+| I6 | Device discovery | x86_64: `VIRTIO_MMIO_CMDLINE_DEVICES`, `X86_MPPARSE`; aarch64: device tree | `required.config`; tested (T2) | §6, §11 |
 | I7 | vsock | `VSOCKETS`, `VIRTIO_VSOCKETS` | `required.config` | §6, §11 |
 | I8 | NSM | Driver present before the application runs; passes messages through, parses nothing | `NSM` (upstream driver) | §7 |
 | I9 | Entropy | The NSM feeds the kernel pool through the hwrng mechanism | `HW_RANDOM` | §12 |
-| I10 | Clock | x86_64 `kvm-clock`; aarch64 PL031 RTC | Inherited. To add to `required.config` | §13 |
-| I11 | Console | 8250 on `ttyS0`; aarch64 from the device tree | Inherited. To add | §6 |
+| I10 | Clock | x86_64 `kvm-clock`; aarch64 PL031 RTC | `required.config` | §13 |
+| I11 | Console | 8250 on `ttyS0`; aarch64 from the device tree | `required.config` | §6 |
 | I12 | Root | gzip `cpio` ramdisk | `BLK_DEV_INITRD`, `RD_GZIP` | §6 |
 | I13 | What AWS `init` does | `devtmpfs`, `proc`, `sysfs`, `tmpfs`, `devpts`, every cgroup controller as v1; a static PID 1 | `required.config`; tested (T2) | §6 |
 | I14 | Measured, reproducible | The kernel and command line are in PCR0 and PCR1; the configuration is not measured, so the build must be reproducible | Two clean builds compared | §15 |
@@ -61,7 +61,7 @@ precedent from the same kernel team, under Firecracker, not under the enclave lo
 | D2 | NSM built in | Module, loaded by `init` | — | Upstream since 6.8; AWS `init` skips a missing `nsm.ko`; AWS's next step accepts built in | Low. Turnkey and Enclavia do this |
 | D3 | `MODULES` off | On | Off (5.10, 6.1) | Nothing is loaded after D2. AWS dropped module signing and relies on the measurement; no modules is stronger | Low. `olddefconfig` then builds AWS's `=m` options in: see D12 |
 | D4 | AWS's vsock patch, ported to 6.12 | In 6.6; not in 4.14 | — | AWS's own fix for a deadlock | Declined upstream: unbounded guest memory (R§14). O4 |
-| D5 | `RANDOMIZE_BASE` on | **Off** | x86_64 on; **aarch64 off in every version** | Standard mitigation | **Unknown.** AWS never booted an enclave with it; the loader was validated against one geometry (R§6). No aarch64 precedent at all. O1 |
+| D5 | `RANDOMIZE_BASE` on (KASLR) | **Off** | x86_64 on; aarch64 off in every version | Decided: [KASLR](#kaslr) | A kernel that does not boot; on aarch64 at worst no effect. One third-party hardware report in favor on each architecture (R§6.1) |
 | D6 | `DEVMEM` off | On | Off (5.10, 6.1) | Root cannot read physical memory | Low |
 | D7 | `HARDENED_USERCOPY` | Off | On | Mitigation | Low |
 | D8 | `USER_NS` off | On; AWS changed `init` in 2024 so user namespaces work | On | Attack surface | Contrary to AWS's direction. Harmless unless the image uses them |
@@ -69,7 +69,10 @@ precedent from the same kernel team, under Firecracker, not under the enclave lo
 | D10 | `INIT_ON_ALLOC_DEFAULT_ON`, `SECURITY_DMESG_RESTRICT` | Off | Off | Mitigation | No precedent. Low |
 | D11 | `EXPERT` | Off | On in 6.18 | Needed to turn `COREDUMP` off | Changes defaults of other options. `required.config` guards the ones that matter |
 
-### Proposed: built and QEMU-tested, not committed
+### Committed 2026-11-25, in two commits
+
+D12 and D13 follow AWS's own practice (`2a09b8d`). D14 to D19 have no AWS precedent and are one
+separate commit, so a boot failure on Nitro can be bisected by reverting it.
 
 | # | Deviation | AWS enclave | AL microVM | Reason | Risk on Nitro |
 | --- | --- | --- | --- | --- | --- |
@@ -86,12 +89,31 @@ precedent from the same kernel team, under Firecracker, not under the enclave lo
 
 | Class | Deviations | Standing |
 | --- | --- | --- |
-| Restores AWS's effective state | D12 | Should be committed |
+| Restores AWS's effective state | D12 | Committed |
 | AWS's own later practice | D2, D3, D4, D6, D7, D13 | Consistent with AWS's direction |
 | Needed for D1 to make sense | D1 | Consistent; carries N13 |
 | No AWS precedent, low boot risk | D9, D10, D11, D15, D17, D19 | Defensible as additions; each is ours to justify and to test on hardware |
-| No AWS precedent, can change behavior on Nitro | **D5**, D14, D16, D18 | Decide individually: O1, O2 |
-| Contrary to AWS's direction | D8 | Decide: O2 |
+| No AWS precedent, can change behavior on Nitro | D5, D14, D16, D18 | Committed; first to revert when bisecting a hardware failure |
+| Contrary to AWS's direction | D8 | Open: O2 |
+
+### KASLR
+
+Kernel address space layout randomization: the kernel is placed at a different address on every
+boot, so an attacker who can corrupt kernel memory cannot rely on knowing where anything is.
+
+Decision 2026-11-25: **on, for both architectures.**
+
+| Consideration | Finding |
+| --- | --- |
+| Security | The one hostile party, the parent, reaches the kernel remotely through vsock and cannot read kernel addresses. That is the attacker KASLR is strongest against |
+| AWS's enclave kernel | Off. No reason stated; it is the 2018 microVM configuration, not a decision made for enclaves (R§4) |
+| Amazon's current practice | On for x86_64 in every microVM configuration since 5.10. Off for aarch64 |
+| Hardware evidence | Enclavia ships it on for both, with AWS's 16 MiB alignment, and reports booting on x86_64 and on Graviton3 and Graviton4. Turnkey ships it on for x86_64. Not confirmed by us |
+| Failure mode | x86_64: the kernel does not boot, which the first hardware run shows. aarch64: with no seed the kernel logs `KASLR disabled due to lack of seed` and runs unrandomized, which is what "off" would give |
+| What it must not break | The loader's placement of the ramdisk. The decompressor avoids the ramdisk, command line and boot parameters; I2 keeps AWS's alignment |
+
+It is the first deviation to revert if a kernel fails to boot on Nitro. T4 records whether it is
+active on each architecture; a release note states it if it is not.
 
 ## Risks the design inherits
 
@@ -116,7 +138,7 @@ flowchart LR
 | # | Level | Shows | Does not show | State |
 | --- | --- | --- | --- | --- |
 | T1 | Static, every build | Source signature and pins; patch applies with zero fuzz; `required.config`; a diff of the resolved configuration against the baseline | Any run-time behavior | In the build, except the baseline diff: O5 |
-| T2 | QEMU `microvm` / `virt`, own PID 1 (`--target node-test`) | Boots on both architectures; NSM driver registered; `AF_VSOCK`; AWS init's mounts (10 cgroup controllers); with the proposed set: lockdown state, virtio-mmio discovery, no RNG but the NSM | **The Nitro loader**, so none of I2 to I4 and not D5; the NSM device; vsock transport; AWS `init` itself | Passing |
+| T2 | QEMU `microvm` / `virt`, own PID 1 (`--target node-test`) | Boots on both architectures; NSM driver registered; `AF_VSOCK`; virtio-mmio discovery; AWS init's mounts (10 cgroup controllers); lockdown state; no RNG but the NSM; two Node versions run | **The Nitro loader**, so none of I2 to I4 and not D5; the NSM device; vsock transport; AWS `init` itself | Passing |
 | T2b | Two clean builds compared | I14, on one build platform | — | Passing |
 | T3 | QEMU `-M nitro-enclave` (x86_64, QEMU ≥ 9.2) with `vhost-device-vsock` | The real EIF: AWS `init`, heartbeat, `/dev/nsm`, `rng_current`, PCR computation, real virtio-vsock traffic | QEMU's loader is not AWS's; unsigned attestation; aarch64 | Not built. Debian 13's QEMU lacks the machine. AWS recommends it for debugging (R§6) |
 | T4 | Nitro hardware, both architectures, per release | Everything. [Procedure](../../enclave/kernel/HARDWARE-VALIDATION.md) | — | Not run |
@@ -140,13 +162,13 @@ T4 must settle, per architecture:
 
 | # | Decision | Options | Recommendation |
 | --- | --- | --- | --- |
-| O1 | D5, KASLR | Keep on both; off on aarch64 only; off on both until T4 | **Off on both until T4 shows the loader handles it.** It is the one deviation that changes where the kernel is placed, the property a third party's Nitro boot failed on. aarch64 has no AWS precedent |
-| O2 | The proposed set D12 to D19, and D8 | Commit all; commit only those with AWS precedent (D12, D13); commit none | Commit D12 and D13 now. Commit D14 to D19 as a second, separately revertible change, so T4 can bisect. Revisit D8 |
+| O1 | D5, KASLR | — | **Decided: on for both.** See [KASLR](#kaslr). Confirm on hardware |
+| O2 | D8, user namespaces off | Keep off; turn back on as AWS has it | Open. Off is safe for our image; on matches AWS's direction for general images |
 | O3 | Baseline | AWS bootstrap 6.6 configuration (now); Amazon Linux's 6.1 or 6.18 microVM configuration; Amazon Linux 2023's kernel package, as AWS PR 755 will do | Stay on the bootstrap configuration: it is the only one AWS booted in an enclave. Re-evaluate when PR 755 merges: then AWS's own answer is a maintained, unhardened distribution kernel, which we could not reproduce |
 | O4 | D4, the vsock patch | Carry; drop | Carry, as AWS's 6.6 does. Measure N7 and N8 on hardware |
 | O5 | T3, and a baseline diff in the build | — | Build QEMU with the `nitro-enclave` machine in the test image. Emit the difference from AWS's configuration as a build artifact, so every deviation is visible in review |
 | O6 | N13, large vsock packets | Wait for hardware; cap writes in the signer below 32 KiB; revert the commit | Test first. If confirmed, cap writes: a kernel revert is a second downstream patch |
-| O7 | Invariants I2, I4, I6, I10, I11 in `required.config` | — | Add. They assert AWS's values and change no output |
+| O7 | Invariants in `required.config` | — | Done |
 | O8 | Command line | Keep AWS's; write our own | Keep (I5). AWS has not reviewed it; changing it changes PCR0 and PCR1 and leaves AWS's tested path |
 | O9 | Ask AWS: N1, N9, N10, N14, N15 | — | Ask through support |
 | O10 | N11: NSM fix `937cd823bb2c` is not in 6.12.119 | — | Read it against 6.12.119 |

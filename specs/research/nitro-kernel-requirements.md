@@ -182,14 +182,33 @@ Header geometry AWS's kernels have, measured in every AWS configuration [C1] [B4
 | --- | --- | --- |
 | x86_64 `PHYSICAL_START`, `PHYSICAL_ALIGN` | `0x1000000` (16 MiB) both | A third party's kernel with the upstream default alignment of 2 MiB failed on Nitro: "the initrd sits about 10 MiB **inside** the extraction window". The fix "simply restores the exact header geometry of the only kernel AWS's firmware was ever validated against". "QEMU is unaffected, which is why CI passed" [T5] |
 | x86_64 compression | gzip | — |
-| x86_64 `RANDOMIZE_BASE` | off | KASLR moves the kernel at boot. Never tried by AWS in an enclave |
+| x86_64 `RANDOMIZE_BASE` | off | KASLR moves the kernel at boot. Never enabled by AWS in an enclave. A third party ships it on, with 16 MiB alignment, and reports booting on Nitro [T5] (§6.1) |
 | aarch64 `text_offset` | 2 MiB, written after the build | [B2] |
 | aarch64 address space | 39-bit, 4K pages | Density [FC5] |
-| aarch64 `RANDOMIZE_BASE` | off | Also off in every Amazon Linux microVM configuration (§11) |
+| aarch64 `RANDOMIZE_BASE` | off | Also off in every Amazon Linux microVM configuration (§11). A third party ships it on and reports booting on Graviton3 and Graviton4 [T5] (§6.1) |
 
 A 2022 report of the same symptom on a custom 5.16 kernel was never resolved: "an initramfs
 decompression error ... It's as if the cpio stream was somehow corrupted in the middle", QEMU
 fine [C4]. Linking it to the alignment is inference.
+
+### 6.1 Kernel address randomization (KASLR)
+
+KASLR places the kernel at a different address on every boot, so an attacker who can corrupt
+kernel memory cannot rely on knowing where anything is.
+
+| Fact | Source | Kind |
+| --- | --- | --- |
+| AWS's enclave configurations, 4.14 and 6.6: off on both architectures | [C1] [B4] | Measured |
+| Amazon Linux microVM configurations 5.10, 6.1, 6.18: on for x86_64, off for aarch64 | [FC2] | Measured |
+| Enclavia's kernel: `RANDOMIZE_BASE=y` on both, `PHYSICAL_ALIGN=0x1000000`; reported booting on x86_64 (m8a) and aarch64 (c7g, c8g). Their notes on Graviton3 say "without E0PD, KASLR forces KPTI on"; they do not state that they saw `KASLR enabled` | [T5] | Third party |
+| Turnkey: `RANDOMIZE_BASE=y`, x86_64; its hardware result is not public | [T1] | Third party |
+| StageX `linux-nitro`, tested on Nitro: off | [T2] | Third party |
+| x86_64: the `bzImage` decompressor picks the address and avoids the ramdisk, the command line and the boot parameters (`MEM_AVOID_INITRD`, `MEM_AVOID_CMDLINE`, `MEM_AVOID_BOOTPARAMS`) | [L14] | — |
+| aarch64: the seed is `/chosen/kaslr-seed`, else the RNDR instruction, else none. With none the kernel logs `KASLR disabled due to lack of seed` and boots without randomization | [L9] | — |
+
+So enabling it is a deviation from AWS's kernel with one third-party hardware report in its
+favor on each architecture. A failure would be a kernel that does not boot, not a kernel that
+is silently weaker; on aarch64 the worst case is that it does nothing.
 
 AWS `init` (PID 1, first ramdisk) [B9]: loads `nsm.ko` if present; heartbeat `0xB7` to CID 3 port
 9000; moves `/rootfs` to `/`; mounts `proc`, `tmpfs`, `devpts`, `sysfs`; mounts every enabled
@@ -459,8 +478,8 @@ None was invented.
 | # | Question | How to settle |
 | --- | --- | --- |
 | N1 | Does AWS support a custom enclave kernel? | Ask AWS |
-| N2 | Does KASLR work under the x86_64 enclave loader? AWS never enabled it there | Hardware |
-| N3 | aarch64: does the device tree carry a KASLR seed, or is RNDR exposed? Amazon Linux leaves KASLR off on aarch64 everywhere | Hardware: `KASLR enabled` or `disabled due to lack of seed` |
+| N2 | KASLR under the x86_64 enclave loader: one third-party report that it boots (§6.1); not confirmed by us | Hardware: boot with a full-size ramdisk; kernel addresses differ across boots |
+| N3 | aarch64: whether a KASLR seed is available. A third party boots with it enabled; whether it is active is not reported (§6.1) | Hardware: `KASLR enabled` or `disabled due to lack of seed` |
 | N4 | Is the 2 MiB `text_offset` still required? Enclavia and AWS PR 755 do not mention it | Hardware |
 | N5 | Does the hypervisor expose virtio-rng, SMCCC TRNG, or RDRAND/RDSEED to the enclave? | Hardware |
 | N6 | Clock sources on aarch64; `/dev/ptp0` on either architecture | Hardware |
@@ -565,8 +584,10 @@ Linux, tag `v6.12` or `v6.12.119`
 - [L3] `drivers/misc/nsm.c`: `.name = "nsm-hwrng"`, `.quality = 1000`
 - [L4] `drivers/char/hw_random/core.c`
 - [L5] `drivers/char/hw_random/{virtio-rng,arm_smccc_trng,cn10k-rng}.c`
+- [L9] `arch/arm64/kernel/pi/kaslr_early.c`, `arch/arm64/kernel/kaslr.c`
 - [L12] <https://www.kernel.org/signature.html>
 - [L13] History of `drivers/misc/nsm.c` at `v6.12.119` and on mainline
+- [L14] `arch/x86/boot/compressed/kaslr.c`
 
 vsock
 
@@ -598,7 +619,7 @@ Third parties
 - [T2] `stagex/stagex` (codeberg) at `f339acfe`: `packages/user/linux`; issue 555; pull request 586
 - [T3] `marlinprotocol/oyster-monorepo` at `5842c883d2ebd33ec762f1ef42e8a1c5251eeac4`: `kernels/`
 - [T4] `monzo/aws-nitro-util` at `b529ed6299a49ebe362d3cf618b21d6dac4a2e48`; pull requests 11, 18
-- [T5] `EnclaviaIO/builder` at `06a5f943ff6fae1e8948d3e5e0b5de08542546b0`: `docs/kernel.md`; pull requests 60, 76; `EnclaviaIO/nitro-timesync`
+- [T5] `EnclaviaIO/builder` at `06a5f943ff6fae1e8948d3e5e0b5de08542546b0`: `docs/kernel.md`, `nix/enclave-kernel.config`, `nix/enclave-kernel-aarch64.config`; pull requests 60, 76; `EnclaviaIO/nitro-timesync`
 - [T7] Enclave console dump, x86_64, 4.14: `haqq-network/haqq` issue 80
 - [T8] `evervault/enclaves` pull request 195
 - [T9] `fortanix/aws-nitro-enclaves-sdk-bootstrap` pull request 3
