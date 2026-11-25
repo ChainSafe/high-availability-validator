@@ -102,8 +102,10 @@ an image for production; hardware qualification and measurement rollout follow.
 `python3 enclave/kernel/check-updates.py --images` reports new kernel/Node
 releases, refreshed runtime/toolchain image tags, and divergence between the signer
 image and tested Node 26 image. It fails on stale pins or unavailable metadata;
-it never edits pins or publishes an image. The weekly/PR
-[workflow](../../.github/workflows/nitro-kernel.yml) also boots both Node versions
+it never edits pins or publishes an image. The
+[workflow](../../.github/workflows/nitro-kernel.yml) runs weekly, and on a pull request only
+when `enclave/kernel/` changes (kernel jobs only): signer code changes do not rebuild
+the kernel. The weekly run also boots both Node versions
 on both kernels, compares clean rebuilds, runs signer tests, and builds enclave
 userspace with its native addon on both Node versions and architectures. The full
 native-addon test suite and Nitro hardware qualification remain separate release

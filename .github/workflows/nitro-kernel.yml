@@ -1,20 +1,12 @@
 name: Nitro kernel
 
+# Not a code CI: signer code changes do not rebuild or retest the kernel. Runs weekly to find
+# new kernel, Node and image releases, and on a pull request only when the kernel build changes.
 on:
   pull_request:
     paths:
       - enclave/kernel/**
       - .github/workflows/nitro-kernel.yml
-      - Dockerfile
-      - .dockerignore
-      - package.json
-      - packages/*/package.json
-      - bindings/**
-      - packages-zig/**
-      - build.zig
-      - build.zig.zon
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
   workflow_dispatch:
   schedule:
     - cron: "23 8 * * 1"
@@ -27,14 +19,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # An upstream release is not a defect of a pull request: never gates one.
   updates:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 enclave/kernel/check-updates.py --images
 
+  # A new Node image is a dependency change. Code changes get their own workflow.
   signer:
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
