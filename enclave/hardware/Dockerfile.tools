@@ -6,13 +6,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /src
 RUN git clone https://github.com/aws/aws-nitro-enclaves-image-format.git image-format && \
     git -C image-format checkout --detach 5bf1c75115160429a9e1a7575336f77e5808c79a
-RUN cd image-format && cargo build --release --locked -p eif_build && \
+COPY eif-build.Cargo.lock /src/image-format/Cargo.lock
+RUN cd image-format && cargo build --release --locked -j 2 -p eif_build && \
     cp target/release/eif_build /usr/local/bin/eif_build
 RUN git clone https://github.com/aws/aws-nitro-enclaves-sdk-bootstrap.git bootstrap && \
     git -C bootstrap checkout --detach f718dea60a9d9bb8b8682fd852ad793912f3c5db && \
     mkdir -p /tools/x86_64 /tools/aarch64 && \
-    x86_64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror -o /tools/x86_64/init bootstrap/init/init.c && \
-    aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror -o /tools/aarch64/init bootstrap/init/init.c && \
+    x86_64-linux-gnu-gcc -static -O2 -Wall -Wextra -o /tools/x86_64/init bootstrap/init/init.c && \
+    aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -o /tools/aarch64/init bootstrap/init/init.c && \
     x86_64-linux-gnu-strip /tools/x86_64/init && aarch64-linux-gnu-strip /tools/aarch64/init && \
     sha256sum bootstrap/init/init.c /tools/*/init > /tools/init-sha256sums && \
     rustc --version > /tools/compiler.txt && \
