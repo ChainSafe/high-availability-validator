@@ -1,6 +1,6 @@
 # 05a — TEE on AWS (Nitro Enclaves)
 
-How the `nitro` platform of [05](./05-tee.md) works on AWS, end to end. Checked 2026-11-18. Decisions D-a, D-d, D-g, D-i applied 2026-11-22 ([TODO](./TODO.md)).
+How the `nitro` platform of [05](./05-tee.md) works on AWS, end to end. Checked 2026-11-18. Decisions D-a, D-d, D-g, D-i applied 2026-11-22 ([TODO](./TODO.md)). Key release built 2026-11-24 ([04](./04-secrets.md) "`aws-kms-nitro`"): asymmetric KMS key, bundle made offline, one bundle per signer.
 
 - `[A#]` = primary source, listed in [Sources](#sources).
 - **Unverified** = not confirmed from a primary source or a test; each is in [Open items](#open-items).
@@ -96,7 +96,7 @@ PCR4             = SHA384( 0x00 * 48 ‖ instance ID )     ; raw string, no inne
 | 4 | Instance ID of the parent | Launch |
 | 8 | EIF signing certificate. Signed EIFs only. Not used. | — |
 
-- `--debug-mode` or `--attach-console` → all PCRs zero [A3]. Key release then fails. Never used with real bundles.
+- `--debug-mode` or `--attach-console` → all PCRs zero [A3]. Key release then fails against a policy that pins the real measurements; a policy that pins zeros releases to any debug enclave ([Key policy](#key-policy)). Never used with real bundles.
 - Root filesystem: Node 24, bundled `remote-signer`, `@lodestar/native-nitro` (stripped), explicit CA roots. No shell, no package manager.
 - Built with `eif_build`, not `nitro-cli build-enclave`; reproducible; details in the image research §7. No spec yet (TODO 27).
 - Architectures: x86_64 and aarch64 give different PCRs. One measurement set per architecture.
@@ -184,7 +184,7 @@ Built by the repository `Dockerfile`; commands and expected results: [`enclave/R
 
 ### Hardware probe
 
-`remote-signer enclave-probe`: an enclave image that answers diagnostics instead of signing. It exists because nothing else can start on Nitro until store, clock and key release are built, and because O1, O4, O5, O8 can only be answered on hardware.
+`remote-signer enclave-probe`: an enclave image that answers diagnostics instead of signing. It exists because a signer cannot start on Nitro until a networked store is built (key release and clock are), and because O1, O4, O5, O8 can only be answered on hardware.
 
 | `GET` on the API port | Answers |
 | --- | --- |
@@ -251,33 +251,47 @@ sequenceDiagram
   S->>N: Attestation {public_key}
   N-->>S: signed document (PCRs + public key)
   S->>F: CONNECT kms.<region>.amazonaws.com 443
-  S->>K: TLS: Decrypt {CiphertextBlob, KeyId, Recipient {AttestationDocument, RSAES_OAEP_SHA_256}}
-  K->>K: verify document, evaluate key policy on its PCRs
+  S->>K: TLS: Decrypt {CiphertextBlob, KeyId, EncryptionAlgorithm RSAES_OAEP_SHA_256, Recipient {AttestationDocument, RSAES_OAEP_SHA_256}}
+  K->>K: verify document, evaluate key policy on its PCRs, decrypt with the RSA private key
   K-->>S: CiphertextForRecipient (Plaintext absent)
   S->>S: CMS decrypt with private key → data key
   S->>S: decrypt bundle, zero key material
 ```
 
+Built (`bundle/awsKms.ts`, `bundle/cms.ts`, `bundle/awsKmsOffline.ts`); header, request, response format, parser rules, tests and sources: 04 "`aws-kms`", "`aws-kms-nitro`" (sources K1–K28, fetched 2026-11-24).
+
+- The KMS key is asymmetric (`RSA_4096`, `ENCRYPT_DECRYPT`). The bundle is made on an air-gapped machine from its public key; the signer is started with that one bundle (04 "One bundle").
+- **Verified on hardware (O15, 2026-11-24):** KMS accepts `Recipient` on `Decrypt` with an asymmetric key and evaluates `kms:RecipientAttestation:*` for it. AWS's documents do not say so; observations in 04.
+
 | Fact | Source |
 | --- | --- |
 | `Recipient` works with any AWS SDK; no Nitro-specific SDK needed | [A8b] [A8c] |
 | `KeyEncryptionAlgorithm`: only `RSAES_OAEP_SHA_256` | [A8d] |
-| With `Recipient`, "the `Plaintext` field in the response is null or empty" | [A8c] |
+| With `Recipient`, "the `Plaintext` field in the response is null or empty". The signer refuses a non-empty one. | [A8c] |
 | "AWS KMS relies on the digital signature for the attestation document… You cannot supply your own certificate" | [A8b] |
 | No valid document → the measurement condition is not satisfied → denied | [A5], image research §1 |
-| `CiphertextForRecipient` format: AWS documents do not state it. AWS's C SDK parses CMS EnvelopedData version 2, one KeyTransRecipientInfo, RSA-OAEP-SHA256 key transport, AES-256-CBC content, BER (indefinite lengths allowed). | [A14] |
-| `KeyId` is optional for symmetric keys but recommended; always sent | [A8c] |
+| `CiphertextForRecipient`: CMS EnvelopedData version 2, one KeyTransRecipientInfo (version 2, `subjectKeyIdentifier`), RSAES-OAEP with SHA-256 and MGF1-SHA-256, AES-256-CBC content, BER with indefinite lengths. Not in AWS documents; from AWS's parser and the two KMS responses in its tests. Layout: 04. | [A14], 04 K9 |
+| With an asymmetric key `KeyId` and `EncryptionAlgorithm` are required; both are sent, and the response's `KeyId` must match. No encryption context exists for asymmetric keys. | [A8c], 04 K15 |
+| Limits: `CiphertextBlob` and `CiphertextForRecipient` 6144 bytes, `AttestationDocument` 262144 bytes, `public_key` inside the document 1024 bytes | [A8c] [A8d] [A4] |
 
 Implementation notes:
 
-- The CMS parser is ours to write (TODO 17). It must accept BER, not only DER [A14]. Lido tee-signer wrote one from the same reference and tested it against `openssl cms -encrypt`, not real KMS output [A16].
-- The response size limit is 6144 bytes for `CiphertextForRecipient` [A8c]; a 32-byte data key fits.
-- One `Decrypt` per bundle, at boot only (04).
+- The request leaves through `platform.dial` to `kms.<region>.amazonaws.com:443`, TLS ended in the enclave against the root certificates built into Node.js (per-destination roots: TODO 18), signed with `LaunchConfig.credentials`.
+- The parser accepts BER and DER forms of that one layout and nothing else. Lido tee-signer wrote one from the same reference and tested it against `openssl cms -encrypt`, not real KMS output [A16]. Ours is tested against AWS's two recorded responses (parse only), OpenSSL output (parse and decrypt) and a fake KMS (end to end).
+- One bundle, so one `Decrypt`, at boot only (04). A new RSA-2048 key pair and attestation document for it.
+- A structure the parser refuses is reported as an outline (offsets, tags, lengths, OIDs) in the error: enough to close O2 from a failed first run, no content.
+
+| State | Item |
+| --- | --- |
+| Closed by this work | TODO 17 (release, CMS parsing); the KMS half of TODO 16; O9 as far as AWS documents go: size limits above |
+| Still needs hardware | O9: accepted RSA sizes other than 2048 for the enclave's key, and any age limit on the document: not documented, not tested. |
+| Still needs code | A networked store (TODO 11) before a signer on Nitro gets past boot step 3; until then a first run ends at the store, after `Opened the bundles`. |
 
 ### Key policy
 
 ```json
 {
+  "Sid": "Release to the attested enclave",
   "Effect": "Allow",
   "Principal": {"AWS": "<parent instance role>"},
   "Action": "kms:Decrypt",
@@ -293,6 +307,8 @@ Implementation notes:
 }
 ```
 
+Whole policy, with the statement for exporting the public key and the debug-mode variant: [`enclave/README.md`](../../enclave/README.md) "Key release with AWS KMS".
+
 | Rule | Reason |
 | --- | --- |
 | Pin PCR0, PCR1 and PCR2 | PCR0 alone has no boundary between sections (image research §1) |
@@ -300,8 +316,10 @@ Implementation notes:
 | Do not pin PCR4 | The instance ID changes when an instance is replaced. Lido tee-signer pins PCR3 and omits PCR4 for the same reason [A16]. |
 | Never PCR8 alone | It authorises every image the signing key ever signs |
 | No other principal has `kms:Decrypt` | 04 |
+| The public key is not protected | Anyone who has it can make a bundle KMS releases to the enclave, the parent included. Covered by the signer loading one bundle only (04 "One bundle"), not by the policy. |
 | Upgrade | List old and new values for each key (values are OR, keys are AND); remove the old after every signer has restarted |
 | Whoever can `kms:PutKeyPolicy` or `kms:CreateGrant` can release the key without the condition | Part of the trust base, unless the policy is locked (below) |
+| Debug mode | PCRs are all zero [A3]. A policy that pins the real values denies it. AWS's tutorial pins 96 zeros to test in debug mode (04 K9): that releases to any image in debug mode. Throwaway key and test bundle only. |
 
 ### Locking the policy
 
@@ -335,7 +353,8 @@ Decided (D-a): the forwarder passes them in `LaunchConfig`.
 - Safe although untrusted: these credentials are "not secret from the operator; useless without the attestation" (04).
 - No refresh: KMS and the bundle source are used only at boot. The metadata service publishes new credentials "at least five minutes before the expiration of the old credentials" [A24], so what the forwarder reads is valid for at least that long. Boot that outlasts them fails; the supervisor restarts the forwarder.
 - `--nitro.credentials none` launches without them, for an enclave that needs no AWS API. `--probe` never reads them: the probe must start on an instance without a role.
-- Built: the read, the launch config field and its validation, and the hand-over to key release and secret source. No AWS client consumes them yet (TODO 16, 17). The role-name listing is not checked on an instance (O12).
+- Built: the read, the launch config field and its validation, the hand-over to key release and secret source, and the KMS client that signs with them (04). No secret source consumes them yet (TODO 16). The role-name listing is not checked on an instance (O12).
+- The KMS client is given every setting in code: it reads no AWS environment variable that could redirect it and opens no AWS configuration file (both tested, 04).
 - The enclave has no route to the metadata service and the signer never asks the forwarder for it.
 - Store credentials never come from here: bundle only (D4). Static keys for now (D-c).
 
@@ -380,8 +399,8 @@ Proposed build, to confirm in the image-build spec (TODO 27, 38):
 | Step | Who | Action |
 | --- | --- | --- |
 | 1 | Release CI | Build OCI image → EIF. Publish EIF, PCR0–2 per architecture. |
-| 2 | Operator | Create a KMS key with the policy above. |
-| 3 | Operator machine | `remote-signer bundle create` → upload bundles (04). |
+| 2 | Operator, connected machine | Terraform provisions the `RSA_4096` key and attestation policy on `feat/aws-terraform`; `aws kms get-public-key` exports its public key for offline wrapping (`enclave/README.md`). |
+| 3 | Operator, air-gapped machine | Generate the validator keys; `remote-signer bundle create --keyRelease.publicKey <file> …` → one bundle (04). Carry it back and upload it. |
 | 4 | Operator | Launch a parent instance with enclave support, the IAM role, and the allocator sized for the enclave. |
 | 5 | Parent | Download the EIF; `nitro-cli describe-eif` PCRs equal the published ones. |
 | 6 | Parent | `remote-signer start --tee nitro --nitro.eif … --bundle …` under a supervisor. |
@@ -394,7 +413,9 @@ Restart: the supervisor restarts the forwarder, which launches a new enclave; it
 | Event | Result |
 | --- | --- |
 | Wrong or modified EIF | PCRs differ → KMS denies → signer exits 1 |
-| Debug mode | PCRs zero → KMS denies |
+| Debug mode | PCRs zero → KMS denies, as long as the policy pins the real measurements |
+| KMS answers with `Plaintext` | Signer refuses it and exits 1: the policy does not require attestation |
+| KMS answers with a structure the parser refuses | Exit 1; the error carries the structure's outline (O2) |
 | Forwarder dies | The signer sees `LOG_PORT` close and exits; `init` reboots; the enclave ends |
 | Enclave exits | Forwarder sees it in `describe-enclaves`, exits 1 (05) |
 | Forwarder tampers with traffic | TLS failure; denial of service only |
@@ -434,20 +455,21 @@ Pending edits; listed in [TODO](./TODO.md).
 
 | # | Item | How to close |
 | --- | --- | --- |
-| O1 | Node 24 on the own kernel inside an enclave | Boot the image on hardware |
-| O2 | Real KMS `CiphertextForRecipient` bytes match the CMS shape of [A14] | First run on hardware; keep the bytes as a test vector |
+| O1 | Node 24 on the own kernel inside an enclave | Boot the image on hardware. On the stock kernel it runs (O14). |
+| O2 | Real KMS `CiphertextForRecipient` bytes match the CMS shape of [A14] | **Closed 2026-11-24.** They do: form 1 of 04, 493 bytes. The parser opens it; the answer is kept as a test vector. |
 | O3 | PCRs predicted by `eif_build` equal the attested ones | Hardware (image research O11) |
-| O4 | vsock and `/dev/nsm` through the addon inside an enclave | Hardware (TODO 21) |
+| O4 | vsock and `/dev/nsm` through the addon inside an enclave | **Closed 2026-11-24.** Both work: the probe served over vsock and returned a 4465-byte attestation document in 8 ms. |
 | O5 | Entropy at first use inside the enclave; NSM `GetRandom` in the addon | Read the own kernel's config and the NSM driver's `nsm-hwrng` path [A19]; add `GetRandom` |
 | O6 | Forwarder and `nitro-cli` in a container: device, hugepages, `AF_VSOCK` | Test on a parent instance |
 | O7 | Minimum enclave memory for our image (ramdisk + Node heap) | Measure once the image exists |
 | O8 | Parent influence on the enclave clock | 08 O1 |
-| O9 | KMS limits on the attestation document's age and on the RSA key size | Not found in AWS documents; test on hardware |
+| O9 | KMS limits on the attestation document's age and on the RSA key size | Age and accepted RSA sizes: not found in AWS documents (searched again 2026-11-24). Documented: `public_key` ≤ 1024 bytes [A4], document ≤ 262144 bytes [A8d]. AWS's client uses RSA-2048 [A14], as does the signer. Test other sizes on hardware only if needed. |
 | O10 | An own 6.12 kernel boots under the Nitro hypervisor with AWS's microvm config carried forward | Hardware |
 | O11 | AWS's vsock patch applies to 6.12; the kernel build is reproducible | Build twice in CI (TODO 38) |
-| O12 | `GET …/iam/security-credentials/` returns the role name on its first line | Run on an instance with a role |
-| O13 | Datagram relay, `STOP`, and the signer ending the enclave when its forwarder dies, on hardware | Run the probe (`enclave/README.md`) |
-| O14 | Node 24 on the stock `nitro-cli` kernel | The probe's `/` reports the kernel; a failed boot is the answer |
+| O15 | KMS `Decrypt` with `Recipient` on an asymmetric (`RSA_4096`) KMS key, and `kms:RecipientAttestation:*` conditions evaluated for it | **Closed 2026-11-24.** Both hold (04). PCR3 is SHA-384 of 48 zero bytes and the role's ARN including its path; it follows the instance profile at the next enclave launch. CloudTrail records the measurements KMS saw, base64, on successful `Decrypt` events only: a denied event has none. |
+| O12 | `GET …/iam/security-credentials/` returns the role name on its first line | **Closed 2026-11-24.** The forwarder read the role and its credentials (IMDSv2 required, hop limit 1). |
+| O13 | Datagram relay, `STOP`, and the signer ending the enclave when its forwarder dies, on hardware | **Closed 2026-11-24.** Probe rows 4, 6, 7: SIGINT ends the forwarder with exit 0 in about 0.5 s and no enclave is left; after `kill -9` the enclave is gone within 2 s. |
+| O14 | Node 24 on the stock `nitro-cli` kernel | **Closed 2026-11-24.** Node v24.22.3 runs on the stock kernel `4.14.256-209.484.amzn2.aarch64` (nitro-cli 1.5.3). Clock source `arch_sys_counter`, the only one offered; `nsm-hwrng`, `crng init done` at 0.61 s. |
 
 ## Sources
 

@@ -228,8 +228,11 @@ function toResponse(status: number, contentType: string | undefined, text: strin
   return {status, contentType: contentType ?? "", text, json};
 }
 
-/** Self-signed certificate for 127.0.0.1, made with the system `openssl` */
-export function makeTlsFixture(): {cert: string; key: string; dir: string} {
+/**
+ * Self-signed certificate for 127.0.0.1 and localhost, made with the system `openssl`.
+ * `names`: more DNS names the certificate is valid for.
+ */
+export function makeTlsFixture(names: string[] = []): {cert: string; key: string; dir: string} {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "remote-signer-tls-"));
   execFileSync(
     "openssl",
@@ -250,7 +253,7 @@ export function makeTlsFixture(): {cert: string; key: string; dir: string} {
       "-subj",
       "/CN=remote-signer-test",
       "-addext",
-      "subjectAltName=IP:127.0.0.1,DNS:localhost",
+      `subjectAltName=${["IP:127.0.0.1", "DNS:localhost", ...names.map((name) => `DNS:${name}`)].join(",")}`,
     ],
     {stdio: "ignore"}
   );

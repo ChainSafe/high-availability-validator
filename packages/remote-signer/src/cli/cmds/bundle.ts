@@ -2,16 +2,23 @@ import {randomBytes} from "node:crypto";
 import fs from "node:fs";
 import {CliCommand, CliCommandOptions} from "@lodestar/utils";
 import {hashToken} from "../../api/auth.js";
-import {PassphraseKeyRelease, createBundle, parseBundleFile} from "../../bundle/index.js";
+import {
+  AWS_KMS_TYPE,
+  AwsKmsOfflineWrap,
+  PassphraseKeyRelease,
+  createBundle,
+  parseBundleFile,
+} from "../../bundle/index.js";
 import {validateClock} from "../../bundle/payload.js";
 import {bundleUriToPath} from "../../bundle/secretSource.js";
-import {BundlePayload} from "../../bundle/types.js";
+import {BundleFile, BundlePayload} from "../../bundle/types.js";
 import {PayloadArgs, payloadFromArgs, payloadOptions} from "../payloadArgs.js";
 
-type BundleCreateArgs = PayloadArgs & {
+export type BundleCreateArgs = PayloadArgs & {
   out: string;
   force: boolean;
-  "keyRelease.type": string;
+  "keyRelease.type"?: string;
+  "keyRelease.publicKey"?: string;
   "store.type"?: string;
   "store.dir"?: string;
   "clock.sources"?: string;
@@ -24,10 +31,19 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
   force: {description: "Overwrite `out` if it exists", type: "boolean", default: false},
   "keyRelease.type": {
     description:
-      "How the signer unwraps the bundle. passphrase: from the environment variable REMOTE_SIGNER_PASSPHRASE",
+      "How the signer unwraps the bundle. passphrase: from the environment variable REMOTE_SIGNER_PASSPHRASE. " +
+      "aws-kms: with the private key of an AWS KMS key, which inside a Nitro enclave KMS uses only for the " +
+      "attested image. Default: aws-kms with --keyRelease.publicKey, passphrase without",
     type: "string",
-    choices: ["passphrase"],
-    default: "passphrase",
+    choices: ["passphrase", AWS_KMS_TYPE],
+    group: "keyRelease",
+  },
+  "keyRelease.publicKey": {
+    description:
+      "aws-kms: the file that `aws kms get-public-key --key-id <key ARN>` printed for an RSA_4096 KMS key. " +
+      "The bundle is encrypted to that key with no network and no AWS credentials",
+    type: "string",
+    group: "keyRelease",
   },
   "store.type": {
     description: "Slashing store backend. memory keeps nothing across a restart: tests only",
@@ -51,6 +67,27 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
   },
 };
 
+/**
+ * Decides from the flags how the new bundle will be encrypted, and checks them, before
+ * anything is generated or written. Returns the step that encrypts the finished payload.
+ */
+function planEncryption(args: BundleCreateArgs): (payload: BundlePayload) => Promise<BundleFile> {
+  const publicKeyPath = args["keyRelease.publicKey"];
+  const type = args["keyRelease.type"] ?? (publicKeyPath === undefined ? "passphrase" : AWS_KMS_TYPE);
+  if (type !== AWS_KMS_TYPE) {
+    if (publicKeyPath !== undefined) throw new Error(`--keyRelease.publicKey needs --keyRelease.type ${AWS_KMS_TYPE}`);
+    return (payload) => createBundle(payload, new PassphraseKeyRelease(), PassphraseKeyRelease.newHeader());
+  }
+  if (publicKeyPath === undefined) {
+    throw new Error(
+      `--keyRelease.type ${AWS_KMS_TYPE} needs --keyRelease.publicKey: the file that aws kms get-public-key printed`
+    );
+  }
+  // The file names the KMS key, so the bundle's header comes from it
+  const wrapper = new AwsKmsOfflineWrap(fs.readFileSync(publicKeyPath));
+  return (payload) => createBundle(payload, wrapper, wrapper.header);
+}
+
 /** Returns the generated tokens, for tests. The CLI prints them. */
 export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {signing?: string; admin?: string}> = {
   command: "create",
@@ -62,9 +99,17 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
         "--importKeystores ./keystores --importKeystoresPassword ./password.txt",
       description: "One bundle with everything the signer needs",
     },
+    {
+      command:
+        "bundle create --out bundle.json --keyRelease.publicKey ./public-key.json " +
+        "--network hoodi --importKeystores ./keystores --importKeystoresPassword ./password.txt",
+      description: "The one bundle of a signer in a Nitro enclave, encrypted to an AWS KMS key. Works offline",
+    },
   ],
   options: bundleCreateOptions,
   handler: async (args) => {
+    // Before anything is read, generated or printed: a bad flag must not cost a set of tokens
+    const encrypt = planEncryption(args);
     const payload: BundlePayload = payloadFromArgs(args);
 
     if (args["store.type"] === "file") {
@@ -102,7 +147,7 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
 
     if (Object.keys(payload).length === 0) throw new Error("Nothing to bundle: no content flags were given");
 
-    const bundle = await createBundle(payload, new PassphraseKeyRelease(), PassphraseKeyRelease.newHeader());
+    const bundle = await encrypt(payload);
     // Mode 0600 and no overwrite by default: a bundle replaces another only on purpose
     fs.writeFileSync(args.out, `${JSON.stringify(bundle, null, 2)}\n`, {mode: 0o600, flag: args.force ? "w" : "wx"});
     // `mode` only applies to a new file: an overwritten one would keep its old permissions

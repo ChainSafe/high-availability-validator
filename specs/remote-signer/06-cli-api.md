@@ -8,7 +8,7 @@ Package `@chainsafe/remote-signer`. CLI built with yargs, same conventions as `@
 | --- | --- |
 | `remote-signer start` | Run the signer. With `--tee nitro`: run the forwarder, which launches the signer (05). |
 | `remote-signer enclave` | Hidden. Entrypoint inside a forwarder-launched TEE (05). `--tee nitro`. Takes nothing else: everything arrives as `LaunchConfig`. |
-| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--clock.sources <file>` (JSON array of time sources, 04), `--api.generateTokens`, `--out`, `--force`. A bundle holds only the fields its flags describe. |
+| `remote-signer bundle create` | Build an encrypted bundle (04). Operator machine. Content flags as plaintext mode, plus `--store.type`, `--store.dir`, `--clock.sources <file>` (JSON array of time sources, 04), `--api.generateTokens`, `--out`, `--force`, and the key release flags below. A bundle holds only the fields its flags describe. |
 | `remote-signer bundle tls` | Obtain a TLS certificate + key from a provider, write a TLS bundle (04). Operator machine. |
 | `remote-signer bundle inspect` | Print bundle header. No decryption. |
 | `remote-signer history export` | Merge history + current records into one EIP-3076 file (03c). Read-only store credential. Any machine. |
@@ -38,7 +38,7 @@ interface LaunchConfig {
 | Flag | Default | Notes |
 | --- | --- | --- |
 | `--tee` | `none` | `none` \| `nitro` |
-| `--bundle` | required unless plaintext mode | URI, repeatable |
+| `--bundle` | required unless plaintext mode | URI, repeatable. `--tee none` with an `aws-kms` bundle: credentials from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_SESSION_TOKEN` (04); erased from the process environment once the bundles are open. |
 | `--host` | `127.0.0.1` | API bind address |
 | `--port` | `9000` | API port. With `--tee nitro`: explicit, not `0`, and different from the metrics port. |
 | `--metrics`, `--metrics.port`, `--metrics.address` | `false`, `8008`, `127.0.0.1` | Prometheus, plain HTTP |
@@ -79,13 +79,24 @@ Forwarder only (not passed to the signer). `--probe` and `--nitro.eif` are refus
 | `--nitro.credentials` | `imds` | `imds`: read the instance-role credentials and send them in `LaunchConfig` (05a). `none`: send none. |
 | `--probe` | off | The EIF is the hardware probe (05a), not a signer: no `--bundle`. With `mock`: runs the probe as the child process. |
 
+## `bundle create` key release options
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--keyRelease.publicKey` | none | The file `aws kms get-public-key --key-id <key ARN>` printed for an `RSA_4096` KMS key. Selects `aws-kms`; the key ARN is read from the file (04). No network, no AWS credentials. |
+| `--keyRelease.type` | `aws-kms` with `--keyRelease.publicKey`, else `passphrase` | `passphrase` \| `aws-kms` (04). Optional: only to say it explicitly. |
+
+- `passphrase`: from the environment variable `REMOTE_SIGNER_PASSPHRASE`.
+- `aws-kms`: offline. The data key is encrypted to the public key in the file; no network call, no AWS credentials. The three flags are refused with `passphrase`, and all flags are checked before anything is read, generated or printed.
+- A signer whose bundle has an `aws-kms` release is started with that one bundle: a second `--bundle` is refused (04 "One bundle").
+
 ## `bundle tls` options
 
 | Flag | Default | Notes |
 | --- | --- | --- |
 | `--provider` | required | `file` \| `aws-acm` \| `aws-pca` \| `gcp-cas` \| `azure-keyvault` (04) |
 | `--out` | required | Bundle file to write |
-| `--keyRelease.type`, `--keyRelease.keyId`, `--keyRelease.region` | required | Same as `bundle create` |
+| `--keyRelease.type` and its flags | required | Same as `bundle create`. `passphrase` only: a separate TLS bundle is refused under `aws-kms` (04). |
 | `--cert`, `--key` | `file` only | PEM paths |
 | `--id` | export / CA providers | Certificate ARN (`aws-acm`), CA ARN (`aws-pca`), CA pool resource name (`gcp-cas`), certificate URL (`azure-keyvault`) |
 | `--san` | `aws-pca`, `gcp-cas` | DNS name or IP for the new certificate, repeatable |
@@ -100,7 +111,7 @@ Rotation: run again → new TLS bundle at the same URI → restart signers one a
 The remote signer is the application around `Signer` (02). `start` handler:
 
 1. Create the `TeePlatform` from `--tee` (05).
-2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04). Plaintext mode: build the payload from flags and files instead.
+2. For each bundle URI: `secretSource.fetch` → `keyRelease.unwrap` → decrypt → merge (04). Plaintext mode: build the payload from flags and files instead. The key release is chosen from the header type, `hostTrusted` and the platform's evidence format. All bundles are fetched first: more than one bundle with a release that does not authenticate its maker (`aws-kms`) refuses to start before KMS is called. `aws-kms` calls KMS through `platform.dial`. A forwarded signer then logs `Opened the bundles` with the bundle and key counts.
 3. Build `ISlashingStore` and `IHistoryStore` from bundle `store`, on `platform.dial`. Connect.
 4. Create the `Clock` (08). Trusted host and no bundle `clock` → `SystemClock` (no time I/O). Any TEE, or a bundle `clock` → `QuorumClock` on one `NtsTimeSource` per operator, through `platform.dial` and `platform.dialDatagram`: key exchange with every source, then up to 5 rounds 2 s apart. No quorum → exit 1, with the reason per operator.
 5. `await Signer.init({network, store, history, clock, ...})` with values from the bundle. Verifies the store and the clock.
