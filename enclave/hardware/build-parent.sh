@@ -1,0 +1,15 @@
+#!/bin/bash
+# Run on a disposable qualification parent from the extracted source directory.
+set -euo pipefail
+: "${NODE_IMAGE:?Set NODE_IMAGE to the kernel CI build-inputs manifest value}"
+mkdir -p enclave/hardware/out
+docker build -f enclave/hardware/Dockerfile.tools -t nitro-hardware-tools enclave/hardware
+docker build --target enclave-probe --build-arg "NODE_IMAGE=$NODE_IMAGE" -t nitro-probe-base .
+docker build -f enclave/hardware/Dockerfile.probe -t nitro-probe enclave/hardware
+docker build --target parent --build-arg "NODE_IMAGE=$NODE_IMAGE" --output type=local,dest=enclave/hardware/out/parent .
+docker create --name nitro-probe-export nitro-probe
+trap 'docker rm -f nitro-probe-export >/dev/null' EXIT
+docker export --output enclave/hardware/out/rootfs.tar nitro-probe-export
+docker image inspect nitro-probe > enclave/hardware/out/image-config.json
+docker image inspect nitro-hardware-tools > enclave/hardware/out/tools-image-config.json
+docker run --rm nitro-hardware-tools cat /tools/compiler.txt /tools/init-sha256sums > enclave/hardware/out/toolchain.txt

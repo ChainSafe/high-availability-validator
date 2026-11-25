@@ -45,7 +45,9 @@ class Remote:
         self.deployment = tags["Deployment"]
         self.instance = instance
         self.ssm = session.client("ssm", config=config)
-        self.s3 = session.client("s3", config=config.merge(Config(signature_version="s3v4")))
+        # Force regional presigned URLs: the global hostname can expect a us-east-1 signature.
+        self.s3 = session.client("s3", endpoint_url="https://s3.us-east-2.amazonaws.com",
+                                 config=config.merge(Config(signature_version="s3v4")))
 
     def run(self, command, timeout=3600):
         result = self.ssm.send_command(InstanceIds=[self.instance], DocumentName="AWS-RunShellScript",
