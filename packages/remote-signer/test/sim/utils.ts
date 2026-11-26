@@ -29,7 +29,8 @@ export function readFixture(): Fixture {
 
 export function createClient(
   fixture: Fixture,
-  concurrency = 1
+  concurrency = 1,
+  connection?: {hostname: string; port: number}
 ): {
   request(
     route: string,
@@ -49,8 +50,9 @@ export function createClient(
           new URL(route, fixture.endpoint),
           {
             agent,
+            ...connection,
             ca: options.ca ?? ca,
-            servername: options.servername,
+            servername: options.servername ?? (connection ? new URL(fixture.endpoint).hostname : undefined),
             rejectUnauthorized: true,
             method: options.body === undefined ? "GET" : "POST",
             headers: {

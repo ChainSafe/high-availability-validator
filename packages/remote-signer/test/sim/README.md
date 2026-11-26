@@ -9,6 +9,37 @@ The separate opt-in `terraformState.test.ts` suite checks the live shared S3 sta
 including competing Terraform locks. It needs no signer fixture; see the
 [state deployment workflow](../../../../infrastructure/aws/deployments/terraform-state/README.md#live-validation).
 
+## HA DynamoDB on trusted hosts
+
+Use the [three-host runbook](../../../../infrastructure/aws/deployments/ha-dynamodb-signer/HOST-TRUSTED.md)
+to provision `tee = "none"`, initialize fresh tables, and prepare a bundle with the optional
+third `prepare.ts` argument. Set `SIM_DEPLOYMENT_DIR` to that installation's admin directory,
+`SIM_RUNTIME` to its fixture, and `AWS_PROFILE=lodestar-stage`. Activate the Ansible virtual
+environment, put `session-manager-plugin` on PATH, and set `TERRAFORM` if needed.
+
+```sh
+# Shared API assertions through the NLB; writes the baseline receipts first.
+pnpm exec tsx --test packages/remote-signer/test/sim/fileSigner.test.ts
+pnpm exec tsx --test packages/remote-signer/test/sim/haDynamoDb.test.ts
+SIM_PERF=1 SIM_SECONDS=10 SIM_CONCURRENCY=4 SIM_RUN_LABEL=ha-dynamodb-arm64 \
+  pnpm exec tsx --test packages/remote-signer/test/sim/performance.test.ts
+```
+
+The HA suite checks every replica through SSM port forwarding, with TLS CA and endpoint-name
+verification. It checks shared block/attestation history, concurrent conflicting proposals,
+container hardening, idempotent Ansible reruns, NLB behavior with two/one/zero working targets,
+store connectivity loss on one/all hosts, process crash recovery, and an actual EC2 reboot.
+Store outages reject both accepted retries and conflicting requests. Three host-trusted signers
+using DynamoDB have no signer voting quorum: one remaining healthy signer can continue.
+
+The suite restores its firewall rules and services and closes its test sessions in cleanup.
+It appends session creation/termination and reboot events to the resource log; commit that log
+after the run. Inspect `ha-results.json` in the private runtime directory before copying evidence
+into `results/`. NLB convergence timings include SSM control latency and are observations, not
+an availability SLA. SSM tunnels validate replica correctness; use the public NLB path for the
+performance run. Preserve the HA host metadata alongside that result. A process stop is not an
+AZ outage, and the short performance workload still measures retries rather than fresh writes.
+
 From the repository root, install dependencies and build the application:
 
 ```sh
