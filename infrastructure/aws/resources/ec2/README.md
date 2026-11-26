@@ -29,7 +29,15 @@ There is no forced detachment. Removing the resource configuration removes Terra
 guard; EBS retention is not a backup or cross-AZ recovery mechanism. Ansible formats only a blank
 identified data disk and must never format the root device.
 
-There is no public IP, SSH key, user data, automatic Ansible invocation, or moving AMI lookup.
+The launch request disables automatic public IP allocation. A deployment may attach an explicit
+Elastic IP afterward; the test recipes do this for outbound access. The EC2 provider reports that
+EIP as `associate_public_ip_address = true`, so the module ignores subsequent changes to that
+single launch attribute. Otherwise an ordinary plan would repeatedly replace the host. The
+separate EIP resource still manages its allocation and association. This behavior was reproduced
+with AWS provider 6.73.0 and verified by a live plan after correction; see the
+[provider issue](https://github.com/hashicorp/terraform-provider-aws/issues/47100).
+
+There is no SSH key, user data, automatic Ansible invocation, or moving AMI lookup.
 The supplied groups must allow the workload and outbound HTTPS required for SSM, S3, and package
 downloads, without SSH ingress. The deployment supplies NAT or VPC endpoints as appropriate.
 IMDSv2 is required with hop limit one. Standard AL2023 supplies Python and SSM Agent; a custom

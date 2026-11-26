@@ -82,6 +82,10 @@ resource "aws_instance" "host" {
   tags = { Name = var.name, ManagedBy = "terraform" }
 
   lifecycle {
+    # The launch request stays private. The deployment owns any later EIP association;
+    # AWS reports that association here too, which otherwise forces perpetual replacement.
+    ignore_changes = [associate_public_ip_address]
+
     precondition {
       condition     = data.aws_ami.host.architecture == "arm64" && data.aws_ami.host.root_device_type == "ebs" && data.aws_ami.host.virtualization_type == "hvm" && can(regex("^al2023-ami-2023[.].*-arm64$", data.aws_ami.host.name))
       error_message = "Use a standard Amazon-owned AL2023 Arm64 EBS/HVM AMI."

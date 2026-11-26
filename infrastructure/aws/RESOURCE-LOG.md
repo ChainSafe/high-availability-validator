@@ -230,3 +230,5 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-26T04:54:25+00:00 | ha-dynamodb-signer | delete marker; older versions retained | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=83ZRlbfze6D_MKT5yA7vEo7zdb2vCMsT |
 | 2026-11-26T04:55:08+00:00 | ha-dynamodb-signer | shutdown verified | Three signer services | Ansible shutdown.yml completed successfully before store credential revocation |
 | 2026-11-26T04:55:09+00:00 | ha-dynamodb-signer | delete | IAM store access key | AKIAUN6EEWDDBZBEI35C; user=test-ha-20261126-store |
+| 2026-11-26T04:56:12+00:00 | ha-dynamodb-signer | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=.lDsnXhQpVhnPfU8MTRmbN1BAlc.pnOC |
+| 2026-11-26T04:56:12+00:00 | ha-dynamodb-signer | delete marker; older versions retained | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=sLLpf.z3YWFExNC7HI1Gj8yBWco0tiIF |

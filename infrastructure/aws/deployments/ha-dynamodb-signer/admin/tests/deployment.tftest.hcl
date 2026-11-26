@@ -32,6 +32,7 @@ mock_provider "aws" {
 }
 
 variables {
+  tee                      = "nitro"
   enclave_measurements     = { PCR0 = join("", [for i in range(48) : "a1"]), PCR1 = join("", [for i in range(48) : "b2"]), PCR2 = join("", [for i in range(48) : "c3"]) }
   ami_id                   = "ami-0123456789abcdef0"
   bootstrap_admin_role_arn = "arn:aws:iam::123456789012:role/InfrastructureAdmin"
