@@ -55,6 +55,8 @@ test("live signer performance: repeated protected block request", {
     );
     const elapsedSeconds = (performance.now() - start) / 1000;
     const metadataFile = path.join(runtimeDirectory(), "host-observation.json");
+    const clusterFile = path.join(runtimeDirectory(), "ha-results.json");
+    const cluster = fs.existsSync(clusterFile) ? JSON.parse(fs.readFileSync(clusterFile, "utf8")) : null;
     const timestamp = new Date().toISOString();
     const result = {
       timestamp,
@@ -74,6 +76,14 @@ test("live signer performance: repeated protected block request", {
         max: latency.max / 1e6,
       },
       host: fs.existsSync(metadataFile) ? (JSON.parse(fs.readFileSync(metadataFile, "utf8")) as unknown) : null,
+      cluster: cluster
+        ? {
+            instances: cluster.instances,
+            hosts: cluster.hosts,
+            endpoint: cluster.endpoint,
+            targetGroup: cluster.targetGroup,
+          }
+        : null,
       client: {platform: process.platform, architecture: process.arch, node: process.version},
       label: process.env.SIM_RUN_LABEL ?? "unlabelled",
     };
