@@ -98,3 +98,7 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-26T03:55:17+00:00 | terraform-state | create | aws_s3_bucket_policy.state | hav-terraform-state-304817156294-us-east-2 |
 | 2026-11-26T03:55:18+00:00 | terraform-state | create | aws_s3_bucket_versioning.state | hav-terraform-state-304817156294-us-east-2 |
 | 2026-11-26T03:55:19+00:00 | terraform-state | end | Terraform saved plan | exit=0; managed resources remaining=6 |
+| 2026-11-26T03:57:57+00:00 | terraform-state | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/bootstrap/terraform-state.tfstate; version=2MasqN3p4QijFWTo4rKfU9LkzNB5tGda |
+| 2026-11-26T03:57:57+00:00 | terraform-state | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/bootstrap/terraform-state.tfstate.tflock; version=v_fnjESNTEWg9UZzHPoyeP4M7e1E1eGF |
+| 2026-11-26T03:57:57+00:00 | terraform-state | delete marker; older versions retained | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/bootstrap/terraform-state.tfstate.tflock; version=_v0jGwtiURfDV1BiypbjlZGgaTymjOV7 |
+| 2026-11-26T03:58:21+00:00 | terraform-state | migration verified; retained | S3 remote state | bootstrap/terraform-state.tfstate; all 6 resource records and outputs match protected backup; backend assigned new lineage=9054d024-3318-7951-7aa8-b587c14b5cf5, serial=1; previous local lineage=2a8cf828-b919-7c9a-26ff-669dd34f6da2, serial=7; persistent foundation retained |
