@@ -45,3 +45,24 @@ it can access that same store. Host administrators remain trusted in this non-TE
 
 Creation and cleanup records are retained in [the resource log](../../../../../../infrastructure/aws/RESOURCE-LOG.md).
 The shared S3 state foundation is retained independently of this disposable deployment.
+
+## Cleanup and Terraform follow-up
+
+All 54 Terraform-managed test resources were destroyed. `cleanup.json` records 25 independent
+checks, including terminated EC2 instances, absent root volumes/EIPs/interfaces/VPC, deleted NLB,
+tables, ECR repository, transfer bucket and IAM identities, plus empty encrypted remote state.
+The store access key was deleted before teardown; local private runtime material was removed
+after verification. Creation entries remain in the resource log alongside deletion entries.
+
+The shared state bucket and its six managed foundation resources remain. The AWS-managed
+DynamoDB key/alias and ELB service-linked role remain as documented account-level resources.
+Three EBS grants had retired; four DynamoDB service grants were still present pending AWS
+retirement, with their exact identifiers recorded. The pre-existing AWS-managed EBS key remains.
+
+The first cleanup plan exposed a provider drift issue: an attached EIP changed the refreshed
+`associate_public_ip_address` attribute and proposed replacing all three instances. That plan
+was never applied. The EC2 module now ignores subsequent changes to this launch-only setting;
+the explicit EIP resource still manages the association. The corrected live plan changed only
+the two requested deletion-protection flags, with zero replacements. Terraform validation and
+all four HA mock cases passed. The mock fixture now pins its Nitro mode, avoiding interference
+from the local host-mode tfvars (which had triggered a Terraform 1.13.5 assertion-evaluation crash).
