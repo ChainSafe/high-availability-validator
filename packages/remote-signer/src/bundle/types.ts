@@ -28,7 +28,34 @@ export interface NetworkPayload {
   chainConfig: string | Record<string, unknown>;
 }
 
-export type StorePayload = {type: "memory"} | {type: "file"; dir: string};
+/** Static AWS access key of the signer's own store account. Never the instance role's (04). */
+export interface AwsCredentialsPayload {
+  accessKeyId: string;
+  secretAccessKey: string;
+  /** Present for temporary credentials. They stop working when they expire: the bundle must be replaced first. */
+  sessionToken?: string;
+}
+
+/** The DynamoDB store (03): where the tables are and the access key the signer reads and writes them with */
+export interface DynamoDbStorePayload {
+  type: "dynamodb";
+  /** AWS Region of the tables. Requests are signed for this Region. */
+  region: string;
+  /** Table of the slashing records */
+  slashingTable: string;
+  /** Table of the signing history. Always another table than `slashingTable`: the two are never kept together. */
+  historyTable: string;
+  /**
+   * `https://host[:port]`, for a VPC endpoint or DynamoDB Local. Default: the Region's public
+   * endpoint. `http://` is refused in a TEE (06).
+   */
+  endpoint?: string;
+  /** PEM root certificates the endpoint's certificate must chain to. Default: the roots built into Node.js. */
+  ca?: string;
+  credentials: AwsCredentialsPayload;
+}
+
+export type StorePayload = {type: "memory"} | {type: "file"; dir: string} | DynamoDbStorePayload;
 
 /** One operator's authenticated time service: NTS, RFC 8915 (08) */
 export interface TimeSourcePayload {

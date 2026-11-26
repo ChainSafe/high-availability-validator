@@ -1,6 +1,6 @@
 # TODO
 
-Remaining work for the remote signer. Updated 2026-11-22. What is built: [09-implementation.md](./09-implementation.md).
+Remaining work for the remote signer. Updated 2026-11-24. What is built: [09-implementation.md](./09-implementation.md).
 
 Open branches: `feat/nitro-native` (no PR yet).
 
@@ -41,7 +41,7 @@ Research behind the items below: [network I/O through `TeePlatform`](../research
 | 1 | `SlashingInterchange`: EIP-3076 import and export | 03, 06 Boot step 6, Q3 | Next. Without import no existing validator can move onto this signer safely. A bundle with `interchange` refuses to start until then. |
 | 3 | History export | 03c | Needed by `remote-signer history export` |
 | 4 | DynamoDB 400 KB item limit | 03c | A history segment can exceed it. Follow-up to PR #2. |
-| 5 | Tests against real services | — | Postgres SQL ran on PGlite (PostgreSQL 18.6) only. Real PostgreSQL / RDS: pool concurrency, SCRAM channel binding, certificate names (N3). Real S3 / DynamoDB conditional writes (N2). |
+| 5 | Tests against real services | — | Postgres SQL ran on PGlite (PostgreSQL 18.6) only. Real PostgreSQL / RDS: pool concurrency, SCRAM channel binding, certificate names (N3). Real S3 / DynamoDB conditional writes (N2). DynamoDB ran against DynamoDB Local 3.3.2 through the application (03); the service itself is next: procedure in `docs/pages/remote-signer/dynamodb-store.md`. |
 | 6 | Clock boot checks and quorum clock | 08 | Follow-up to PR #3 |
 | 7 | SSZ header root cache hazard | 02 | |
 | 8 | `TODO(mkeil)` in `historyStore.ts` `add` | 03c | |
@@ -58,13 +58,13 @@ Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `nitro` pla
 | 10 | Run it on Hoodi, and for longer | 09, `docs/pages/remote-signer/testing.md` | Done on a kurtosis devnet (2026-11-21), about half an hour per run. Not yet: a public network, other validator clients, TLS and tokens end to end, days of running. |
 | 36 | Performance work for 8,000 keys | `specs/performance-optimization.md` | Measured, nothing applied. First: `bundle create` storing raw keys; keystore thread pool and cache in plaintext mode; file store write path. |
 | 37 | Open audit items | [10-audit.md](./10-audit.md) | Attested query fan-out; per-client connection limits; body limit against Gloas payload envelopes; a wrong host clock is untested |
-| 11 | Networked stores in the application: `postgres`, `s3`, `dynamodb` on `platform.dial` | N-doc §9 | Needed for more than one signer. `Transport` module (`connectTls`, agents, `pg` stream factory) comes with it. |
+| 11 | Networked stores in the application: `postgres`, `s3` on `platform.dial` | N-doc §9 | `dynamodb` is built (2026-11-24, branch `feat/dynamodb-store`), always on two tables: bundle `store`, `createStores`, boot checks, `bundle create` flags, `dynamodb meta-json` (tables/IAM owned by `feat/aws-terraform`), HTTP agents in `platform/transport.ts` (03, 04, 06). Open for `dynamodb`: a run against the service and its IAM (item 5); a history layout made for its own table (03c); MRSC global tables (03d); a wrong system clock when requests are signed; latency (item 19). `postgres` is on `feat/postgres-store`, unmerged. `s3`: not started. |
 | 12 | lodestar validator client flag to send a bearer token | 06 | Until then a lodestar client needs a signer without tokens |
 | 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | Until then nothing proves the seam is complete. `mock` exists now. |
 | 16 | AWS: `aws-kms` release, `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Credentials come from `LaunchConfig.credentials` (D-a) and reach `selectKeyRelease` / `selectSecretSource` as `BundleContext`, with the platform to dial through. Trusted-host `aws-kms`, `awssm://` and `ssm://` exist on `feat/aws-infrastructure`, not on `dial`. |
 | 17 | Nitro: `aws-kms-nitro` release (RSA keypair, CMS decryption of `CiphertextForRecipient`) | 04, 05, 06 | CMS decryption is not written or researched. Platform, forwarder, launch and the instance-role credentials in `LaunchConfig` (D-a) are built. |
 | 39 | Clock in a TEE (D-g), remainder: qualify the elapsed counter per platform (500 ppm is assumed, not measured); coarse time for certificate validity before the quorum; clock state in metrics and `/healthcheck`; a run against the default operators from EC2 | 08 | Built: `NtsTimeSource`, `QuorumClock` in `SignerNode` with default and bundle time sources. One public operator verified on the wire. |
-| 18 | Root CA set per destination, passed as explicit `ca` | N6 | AWS services, RDS; later GCP, Azure |
+| 18 | Root CA set per destination, passed as explicit `ca` | N6 | AWS services, RDS; later GCP, Azure. The `dynamodb` store takes `ca` from the bundle and otherwise trusts every root built into Node.js: no AWS root set is pinned yet. |
 | 19 | Latency of TLS over a non-socket stream on the signing path | N4 | Benchmark `mock` against `none` |
 | 33 | `bundle tls`, `history export` | 04, 03c | |
 | 34 | `signer_history_buffer_entries` | 06 | Needs a hook in `Signer` |
@@ -101,7 +101,7 @@ No spec yet.
 | Spec | Edit | Ref |
 | --- | --- | --- |
 | 04 | Two values per key during an upgrade. Never pin PCR8 alone. | Image doc §1 |
-| 04 | Store TLS must verify the server; an unverified or plaintext store connection is refused at boot. | N-doc §9 |
+| 04 | Store TLS must verify the server; an unverified or plaintext store connection is refused at boot. Applied for `dynamodb` (04, 06 "DynamoDB store"); a trusted host may use plaintext to a loopback address. | N-doc §9 |
 | 05 | Rules: default credential chains and vendor metadata clients are forbidden; the rule is enforced by the leak-detector test | N-doc §9 |
 | 05 | "Later" table: GCP Confidential Space pins `image_digest`; Azure ACI pins the CCE policy hash (`x-ms-sevsnpvm-hostdata`). Plain confidential VMs on both clouds are not targets. | Image doc §2, §3 |
 | 05 | Nitro section: `eif_build` instead of `nitro-cli build-enclave`; publish PCR0–2; drop the CID 3 peer check. Parent vsock port 9000 is reserved for the `nitro-cli` heartbeat. | 05a |
@@ -122,6 +122,7 @@ Listed in full in each research document's open items. The ones that could chang
 - Azure: nothing was run. Whether an immutable release policy also stops a later `key_ops` change or survives backup / restore; without that, a vault crypto role may decrypt bundles outside the TEE (05c O5).
 - Bare metal: SNP ID block behaviour (O5), TDX events per RTMR (O6), key broker defaults (O7). Only if bare metal becomes a target.
 - GCP and Azure SDK clients against real endpoints (N9). Only if those platforms are built.
+- DynamoDB: the service itself and IAM's evaluation of the store policy (03, 06). Only DynamoDB Local was run, which checks neither signatures nor policies.
 
 ## Deferred (README Todos)
 
