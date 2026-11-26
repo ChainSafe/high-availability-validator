@@ -23,7 +23,7 @@ existing local state before proceeding. The foundation is retained independently
 | [single-colocated-postgres-signer](./single-colocated-postgres-signer/README.md) | 1 | PostgreSQL and Nitro prerequisites; application separate |
 | [single-file-signer](./single-file-signer/README.md) | 1 | File store outside a TEE; manual image/bundle launch |
 | [single-dynamodb-signer](./single-dynamodb-signer/README.md) | 1 | DynamoDB + Nitro prerequisites; application integration separate |
-| [ha-dynamodb-signer](./ha-dynamodb-signer/README.md) | 3 AZs | DynamoDB + Nitro + NLB TCP passthrough; application integration separate |
+| [ha-dynamodb-signer](./ha-dynamodb-signer/README.md) | 3 AZs | Shared DynamoDB + NLB TCP passthrough; host-trusted application deployment or Nitro prerequisites |
 
 These are disposable AWS test installations. See the [application branch handoff](./DYNAMODB-HANDOFF.md).
 Production `colocated-postgres-signer`, `rds-signer`, and `aurora-signer` recipes will follow separately.

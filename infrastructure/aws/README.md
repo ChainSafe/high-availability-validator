@@ -57,8 +57,9 @@ Deployment types live under [deployments/](./deployments/README.md). Each instal
 its provider configuration, Terraform state, provider lock file, network, and composition through
 `admin/`. Admin performs initial deployment and teardown; the secrets uploader approves application
 material, and DevOps performs subsequent approved software upgrades. Resource modules receive network
-dependencies explicitly. The first single-host test covers infrastructure/bootstrap; application
-integration is separate work. Production deployment recipes will follow as they are implemented.
+dependencies explicitly. Single-file and host-trusted HA DynamoDB recipes include application
+deployment and live simulations. Nitro application integration remains separate. Production
+deployment recipes will follow as they are implemented.
 
 ## Manual host configuration
 
