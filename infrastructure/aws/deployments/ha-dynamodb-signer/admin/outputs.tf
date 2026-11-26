@@ -6,7 +6,7 @@ output "application_config" {
     schema_version       = 1
     deployment_kind      = local.deployment_kind
     region               = "us-east-2"
-    tee                  = "nitro"
+    tee                  = var.tee
     api_port             = 9000
     tls_required         = true
     bearer_auth_required = true
@@ -19,6 +19,10 @@ output "ansible_inventory" {
       vars = {
         deployment_kind                 = local.deployment_kind
         deployment_name                 = var.name
+        signer_tee                      = var.tee
+        signer_image_repository         = one(aws_ecr_repository.signer[*].repository_url)
+        signer_slashing_table           = module.database.tables.slashing.name
+        signer_history_table            = module.database.tables.history.name
         bootstrap_admin_role_arn        = var.bootstrap_admin_role_arn
         ansible_aws_ssm_bucket_name     = module.network.transfer_bucket
         ansible_aws_ssm_bucket_sse_mode = "AES256"
@@ -43,4 +47,6 @@ output "ansible_inventory" {
 
 output "store_user_name" { value = module.database.store_user_name }
 
-output "kms_key_arn" { value = module.key_release.key_arn }
+output "kms_key_arn" { value = one(module.key_release[*].key_arn) }
+output "image_repository_url" { value = one(aws_ecr_repository.signer[*].repository_url) }
+output "target_group_arn" { value = aws_lb_target_group.signer.arn }

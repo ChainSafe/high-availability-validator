@@ -9,6 +9,9 @@
     that:
       - expected_deployment_kind in ['single-file-signer', 'single-dynamodb-signer', 'ha-dynamodb-signer']
       - deployment_kind == expected_deployment_kind
+      - signer_tee | default('none' if deployment_kind == 'single-file-signer' else 'nitro') in ['none', 'nitro']
+      - deployment_kind != 'single-file-signer' or signer_tee | default('none') == 'none'
+      - deployment_kind != 'single-dynamodb-signer' or signer_tee | default('nitro') == 'nitro'
       - deployment_name is match('^test-[a-z0-9-]{1,23}$')
       - groups.get('postgres', []) | length == 0
       - groups.get('managed_hosts', []) | sort == groups.get('signers', []) | sort

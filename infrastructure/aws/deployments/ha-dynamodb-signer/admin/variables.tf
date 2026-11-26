@@ -35,4 +35,19 @@ variable "prune_history" {
 variable "enclave_measurements" {
   description = "Approved nitro-cli Measurements object (PCR0, PCR1, PCR2); never debug measurements."
   type        = object({ PCR0 = string, PCR1 = string, PCR2 = string })
+  default     = null
+  validation {
+    condition     = var.tee != "nitro" || var.enclave_measurements != null
+    error_message = "Nitro mode requires approved enclave measurements."
+  }
+}
+
+variable "tee" {
+  description = "nitro uses enclaves and attested KMS release; none explicitly trusts host administrators with validator keys and store credentials for basic tests."
+  type        = string
+  default     = "nitro"
+  validation {
+    condition     = contains(["nitro", "none"], var.tee)
+    error_message = "Choose nitro or the host-trusted none test mode."
+  }
 }

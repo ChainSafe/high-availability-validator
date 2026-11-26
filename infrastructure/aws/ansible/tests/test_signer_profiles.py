@@ -31,6 +31,15 @@ def inventory(kind):
 class TestSignerProfiles(unittest.TestCase):
     def test_profiles_and_rejections(self):
         cases = [(inventory(kind), True) for kind in ["single-file-signer", "single-dynamodb-signer", "ha-dynamodb-signer"]]
+        host_trusted = inventory("ha-dynamodb-signer")
+        host_trusted["all"]["vars"]["signer_tee"] = "none"
+        cases.append((host_trusted, True))
+        invalid_mode = inventory("ha-dynamodb-signer")
+        invalid_mode["all"]["vars"]["signer_tee"] = "invalid"
+        cases.append((invalid_mode, False))
+        file_nitro = inventory("single-file-signer")
+        file_nitro["all"]["vars"]["signer_tee"] = "nitro"
+        cases.append((file_nitro, False))
         wrong_entry = inventory("single-file-signer")
         wrong_entry["all"]["vars"]["expected_deployment_kind"] = "single-dynamodb-signer"
         cases.append((wrong_entry, False))

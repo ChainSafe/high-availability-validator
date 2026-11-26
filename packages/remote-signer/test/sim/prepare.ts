@@ -14,10 +14,10 @@ import {ssz} from "@lodestar/types";
 import {getNetworkGenesis, resolveNetwork} from "../../src/network.js";
 
 const app = new URL("../../", import.meta.url);
-const [endpointArgument, directory] = process.argv.slice(2);
+const [endpointArgument, directory, storeConfigFile] = process.argv.slice(2);
 assert(
   endpointArgument && directory,
-  "Usage: pnpm exec tsx packages/remote-signer/test/sim/prepare.ts https://IP:9000 /absolute/runtime-directory"
+  "Usage: pnpm exec tsx packages/remote-signer/test/sim/prepare.ts https://HOST /absolute/runtime-directory [dynamodb-config.json]"
 );
 const endpoint = new URL(endpointArgument);
 assert(
@@ -34,6 +34,40 @@ const runtime = directory;
 const file = (name: string): string => path.join(runtime, name);
 const hex = (bytes: Uint8Array): string => `0x${Buffer.from(bytes).toString("hex")}`;
 const write = (name: string, data: string): void => fs.writeFileSync(file(name), data, {mode: 0o600, flag: "wx"});
+let storeArguments = ["--store.type", "file", "--store.dir", "/data"];
+if (storeConfigFile) {
+  const input = fs.statSync(storeConfigFile);
+  assert(input.isFile() && (input.mode & 0o777) === 0o600, "Store configuration must be a private regular file");
+  const store = JSON.parse(fs.readFileSync(storeConfigFile, "utf8"));
+  assert.deepEqual(Object.keys(store).sort(), [
+    "accessKeyId",
+    "historyTable",
+    "region",
+    "secretAccessKeyFile",
+    "slashingTable",
+  ]);
+  assert.equal(store.region, "us-east-2");
+  assert(/^test-[a-z0-9-]+-slashing$/.test(store.slashingTable));
+  assert.equal(store.historyTable, store.slashingTable.replace(/-slashing$/, "-history"));
+  assert(/^AKIA[A-Z0-9]{16}$/.test(store.accessKeyId), "Use the dedicated disposable store user's key");
+  assert(path.isAbsolute(store.secretAccessKeyFile));
+  const secretFile = fs.statSync(store.secretAccessKeyFile);
+  assert(secretFile.isFile() && (secretFile.mode & 0o777) === 0o600, "Store secret must be a private regular file");
+  storeArguments = [
+    "--store.type",
+    "dynamodb",
+    "--store.region",
+    store.region,
+    "--store.slashingTable",
+    store.slashingTable,
+    "--store.historyTable",
+    store.historyTable,
+    "--store.accessKeyId",
+    store.accessKeyId,
+    "--store.secretAccessKeyFile",
+    store.secretAccessKeyFile,
+  ];
+}
 
 // Never overwrite a previous test's keys or its evidence of durable signing.
 fs.mkdirSync(runtime, {mode: 0o700});
@@ -86,10 +120,7 @@ try {
       file("bundle.json"),
       "--network",
       "hoodi",
-      "--store.type",
-      "file",
-      "--store.dir",
-      "/data",
+      ...storeArguments,
       "--importKeystores",
       file("keystore.json"),
       "--importKeystoresPassword",

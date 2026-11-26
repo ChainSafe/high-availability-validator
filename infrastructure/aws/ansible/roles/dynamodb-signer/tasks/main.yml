@@ -1,0 +1,177 @@
+- name: Require the three-host non-TEE DynamoDB profile
+  ansible.builtin.assert:
+    that:
+      - deployment_kind == 'ha-dynamodb-signer'
+      - groups.signers | sort == ['signer-a', 'signer-b', 'signer-c']
+      - signer_tee == 'none'
+
+- name: Create the private runtime directory
+  ansible.builtin.file:
+    path: /etc/remote-signer-dynamodb
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Compare existing runtime files before any replacement
+  ansible.builtin.stat:
+    path: "/etc/remote-signer-dynamodb/{{ item.item }}"
+    checksum_algorithm: sha256
+  loop: "{{ hostvars['localhost'].runtime_inputs.results }}"
+  register: installed_inputs
+  no_log: true
+
+- name: Reject changed runtime material on bootstrap reruns
+  ansible.builtin.assert:
+    that: not item.stat.exists or item.stat.checksum == item.item.stat.checksum
+    fail_msg: Initial deployment cannot rotate bundles or passphrases. Use a reviewed upgrade procedure.
+  loop: "{{ installed_inputs.results }}"
+  no_log: true
+
+- name: Inspect any existing service unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/remote-signer-dynamodb.service
+  register: installed_service
+
+- name: Preview the immutable service definition
+  ansible.builtin.template:
+    src: remote-signer-dynamodb.service.j2
+    dest: /etc/systemd/system/remote-signer-dynamodb.service
+    owner: root
+    group: root
+    mode: '0644'
+  check_mode: true
+  register: proposed_service
+
+- name: Reject image or service changes through the bootstrap entry point
+  ansible.builtin.assert:
+    that: not installed_service.stat.exists or not proposed_service.changed
+    fail_msg: The installed service differs. Initial deployment is not an upgrade operation.
+
+- name: Install the approved encrypted bundle
+  ansible.builtin.copy:
+    src: "{{ runtime_directory }}/bundle.json"
+    dest: /etc/remote-signer-dynamodb/bundle.json
+    owner: '1000'
+    group: '1000'
+    mode: '0400'
+  no_log: true
+
+- name: Install the host-trusted test passphrase environment
+  ansible.builtin.copy:
+    src: "{{ runtime_directory }}/runtime.env"
+    dest: /etc/remote-signer-dynamodb/runtime.env
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+
+- name: Inspect the pinned image
+  ansible.builtin.command:
+    argv: [docker, image, inspect, "{{ signer_image }}"]
+  register: existing_image
+  changed_when: false
+  failed_when: false
+
+- name: Pull the pinned image using the instance role
+  when: existing_image.rc != 0
+  block:
+    - name: Require the repository provisioned for this test
+      ansible.builtin.assert:
+        that: signer_image.split('@')[0] == signer_image_repository
+    - name: Create temporary Docker credentials
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: signer-image-pull-
+      register: docker_credentials
+    - name: Obtain a registry token with the instance role
+      ansible.builtin.command:
+        argv: [aws, ecr, get-login-password, --region, us-east-2]
+      register: registry_token
+      changed_when: false
+      no_log: true
+    - name: Authenticate Docker without putting the token in arguments
+      ansible.builtin.command:
+        argv: [docker, --config, "{{ docker_credentials.path }}", login, --username, AWS, --password-stdin,
+          "{{ signer_image_repository.split('/')[0] }}"]
+        stdin: "{{ registry_token.stdout }}"
+      no_log: true
+    - name: Pull the approved digest
+      ansible.builtin.command:
+        argv: [docker, --config, "{{ docker_credentials.path }}", pull, "{{ signer_image }}"]
+  always:
+    - name: Remove the temporary registry credentials
+      ansible.builtin.file:
+        path: "{{ docker_credentials.path }}"
+        state: absent
+      when: docker_credentials.path is defined
+    - name: Clear the token fact
+      ansible.builtin.set_fact:
+        registry_token: {}
+      no_log: true
+
+- name: Install the bundle contract check
+  ansible.builtin.copy:
+    src: validate-bundle.mjs
+    dest: /etc/remote-signer-dynamodb/validate-bundle.mjs
+    owner: root
+    group: root
+    mode: '0444'
+
+- name: Validate regional DynamoDB storage, TLS and signing authentication before launch
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --network=none
+      - --user=1000:1000
+      - --read-only
+      - --cap-drop=ALL
+      - --security-opt=no-new-privileges
+      - --env-file=/etc/remote-signer-dynamodb/runtime.env
+      - --mount=type=bind,src=/etc/remote-signer-dynamodb/bundle.json,dst=/bundle.json,readonly
+      - --mount=type=bind,src=/etc/remote-signer-dynamodb/validate-bundle.mjs,dst=/validate-bundle.mjs,readonly
+      - --entrypoint=node
+      - "{{ signer_image }}"
+      - /validate-bundle.mjs
+      - "{{ signer_slashing_table }}"
+      - "{{ signer_history_table }}"
+  changed_when: false
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Install the DynamoDB signer service
+  ansible.builtin.template:
+    src: remote-signer-dynamodb.service.j2
+    dest: /etc/systemd/system/remote-signer-dynamodb.service
+    owner: root
+    group: root
+    mode: '0644'
+  register: service_definition
+
+- name: Start without restarting an already running signer
+  ansible.builtin.systemd_service:
+    name: remote-signer-dynamodb.service
+    daemon_reload: "{{ service_definition.changed }}"
+    enabled: true
+    state: started
+
+- name: Wait for the HTTPS application readiness response
+  ansible.builtin.uri:
+    url: https://127.0.0.1:9000/upcheck
+    # Local liveness check only; external clients must validate their test CA and endpoint SAN.
+    validate_certs: false
+    status_code: 200
+  register: readiness
+  until: readiness.status == 200
+  retries: 30
+  delay: 2
+  when: not ansible_check_mode
+
+- name: Confirm protected routes reject a missing bearer token
+  ansible.builtin.uri:
+    url: https://127.0.0.1:9000/api/v1/eth2/publicKeys
+    validate_certs: false
+    status_code: 401
+  when: not ansible_check_mode

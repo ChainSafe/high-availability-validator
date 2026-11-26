@@ -28,7 +28,7 @@ module "host" {
   subnet_id          = each.value.id
   private_ip         = each.value.private_ip
   security_group_ids = [aws_security_group.signer.id]
-  enclave_enabled    = true
+  enclave_enabled    = var.tee == "nitro"
 }
 # Egress through an EIP avoids NAT gateways. HA hosts accept ingress only from the NLB SG.
 resource "aws_eip" "host" {
@@ -60,9 +60,15 @@ resource "aws_vpc_security_group_egress_rule" "ntp" {
 }
 
 module "key_release" {
+  count            = var.tee == "nitro" ? 1 : 0
   source           = "../../../resources/kms-key-release"
   name             = var.name
   admin_arn        = var.bootstrap_admin_role_arn
   parent_role_arns = { for az, host in module.host : az => host.instance_role_arn }
   measurements     = var.enclave_measurements
+}
+
+moved {
+  from = module.key_release
+  to   = module.key_release[0]
 }

@@ -24,7 +24,7 @@
     - ansible.builtin.assert:
         that: deployment_marker.content | b64decode | trim == deployment_name
     - name: Require enclave shutdown by the application before infrastructure teardown
-      when: deployment_kind != 'single-file-signer'
+      when: signer_tee | default('none' if deployment_kind == 'single-file-signer' else 'nitro') == 'nitro'
       block:
         - ansible.builtin.command:
             argv: [nitro-cli, describe-enclaves]
@@ -46,3 +46,12 @@
           ansible.posix.mount:
             path: /var/lib/signer-postgres
             state: unmounted
+    - name: Stop the host-trusted DynamoDB signer
+      when: deployment_kind == 'ha-dynamodb-signer' and signer_tee | default('nitro') == 'none'
+      block:
+        - ansible.builtin.service_facts:
+        - ansible.builtin.systemd_service:
+            name: remote-signer-dynamodb.service
+            state: stopped
+            enabled: false
+          when: "'remote-signer-dynamodb.service' in ansible_facts.services"

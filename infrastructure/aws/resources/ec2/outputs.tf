@@ -1,4 +1,5 @@
 output "instance_id" { value = aws_instance.host.id }
+output "instance_type" { value = aws_instance.host.instance_type }
 output "instance_arn" { value = aws_instance.host.arn }
 output "instance_role_name" { value = aws_iam_role.host.name }
 output "instance_role_arn" { value = aws_iam_role.host.arn }

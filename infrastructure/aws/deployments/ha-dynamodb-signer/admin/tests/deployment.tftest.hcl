@@ -76,3 +76,32 @@ run "reject_production_name" {
   variables { name = "production" }
   expect_failures = [var.name]
 }
+
+run "host_trusted_dynamodb_test" {
+  command = apply
+  variables {
+    tee                  = "none"
+    enclave_measurements = null
+  }
+  assert {
+    condition     = output.kms_key_arn == null && length(module.key_release) == 0 && length(aws_ecr_repository.signer) == 1 && length(aws_iam_role_policy.image_pull) == 3
+    error_message = "Host-trusted tests use one image repository and no attestation key."
+  }
+  assert {
+    condition     = alltrue([for host in values(module.host) : host.instance_type == "t4g.micro"]) && length(output.instance_ids) == 3
+    error_message = "Use three small hosts when enclave resources are unnecessary."
+  }
+  assert {
+    condition     = output.application_config.tee == "none" && output.ansible_inventory.all.vars.signer_tee == "none" && output.ansible_inventory.all.vars.signer_slashing_table == output.application_config.store.slashing_table && output.ansible_inventory.all.vars.signer_image_repository == output.image_repository_url
+    error_message = "Ansible must receive the same TEE mode, tables and image repository as Terraform."
+  }
+}
+
+run "reject_nitro_without_measurements" {
+  command = plan
+  variables {
+    tee                  = "nitro"
+    enclave_measurements = null
+  }
+  expect_failures = [var.enclave_measurements]
+}

@@ -1,0 +1,52 @@
+- name: Authorize initial DynamoDB signer deployment
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    expected_deployment_kind: ha-dynamodb-signer
+  tasks:
+    - ansible.builtin.import_tasks: ../../../ansible/tasks/test-signer-preflight.yml
+      tags: [always]
+    - name: Require an immutable application image and private local runtime inputs
+      ansible.builtin.assert:
+        that:
+          - signer_tee == 'none'
+          - signer_image is match('^[a-zA-Z0-9][a-zA-Z0-9._:/-]+@sha256:[0-9a-f]{64}$')
+          - signer_image.split('@')[0] == signer_image_repository
+          - runtime_directory is match('^/')
+    - name: Fingerprint the approved bundle and passphrase environment file
+      ansible.builtin.stat:
+        path: "{{ runtime_directory }}/{{ item }}"
+        checksum_algorithm: sha256
+      loop: [bundle.json, runtime.env]
+      register: runtime_inputs
+      no_log: true
+    - name: Require private regular runtime files
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists and item.stat.isreg
+          - item.stat.mode == '0600'
+      loop: "{{ runtime_inputs.results }}"
+      no_log: true
+
+- name: Install the DynamoDB signer without replacing approved runtime material
+  hosts: signers
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Require controller authorization
+      ansible.builtin.assert:
+        that: hostvars['localhost'].test_signer_authorized | default(false)
+      tags: [always]
+    - name: Read the bootstrap identity marker
+      ansible.builtin.slurp:
+        src: /etc/remote-signer-test-deployment
+      register: deployment_marker
+    - ansible.builtin.assert:
+        that: deployment_marker.content | b64decode | trim == deployment_name
+    - ansible.builtin.setup:
+  roles:
+    - host
+    - dynamodb-signer

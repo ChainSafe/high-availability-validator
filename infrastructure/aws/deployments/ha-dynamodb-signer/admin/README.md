@@ -1,5 +1,9 @@
 # Admin: ha-dynamodb-signer
 
+These steps describe the default Nitro mode. Use the [host-trusted runbook](../HOST-TRUSTED.md)
+for the three-host non-TEE DynamoDB test (`tee = "none"`). Never switch a running installation's
+TEE mode to reuse its keys; use a new installation and fresh, unregistered test keys.
+
 Run commands from this directory. Use Terraform >=1.10, AWS provider 6.73.x, and the
 [shared Ansible dependencies](../../../ansible/README.md). Use a reviewed standard Amazon-owned
 AL2023 Arm64 AMI in Ohio. Keep each installation's state and runtime files separate.
@@ -35,7 +39,7 @@ transfers even for tasks marked `no_log`.
 Bootstrap installs Nitro CLI and reserves two vCPUs/4096 MiB for the enclave. The infrastructure
 is ready for the [application handoff](../../DYNAMODB-HANDOFF.md); no EIF, parent forwarder,
 or bundle publication is deployed by this step. Terraform does provision the KMS key and its
-attestation policy. Follow [bundle provisioning](../../BUNDLE-PROVISIONING.md) for public-key export,
+attestation policy. Follow [bundle provisioning](../../../BUNDLE-PROVISIONING.md) for public-key export,
 store initialization and credentials. Do not interpret
 an applied Terraform plan as a running signer. In HA, targets remain unhealthy until the enclave
 application serves HTTPS `/upcheck` successfully on port 9000.

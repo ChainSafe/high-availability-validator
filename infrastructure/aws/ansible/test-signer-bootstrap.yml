@@ -37,21 +37,21 @@
   roles:
     - host
   tasks:
-    - name: Prepare Nitro only for DynamoDB signers
+    - name: Prepare Nitro for enclave deployments
       ansible.builtin.include_role:
         name: signer
-      when: deployment_kind != 'single-file-signer'
+      when: signer_tee | default('none' if deployment_kind == 'single-file-signer' else 'nitro') == 'nitro'
     - name: Install the non-TEE container runtime
       ansible.builtin.dnf:
         name: docker
         state: present
-      when: deployment_kind == 'single-file-signer'
+      when: signer_tee | default('none' if deployment_kind == 'single-file-signer' else 'nitro') == 'none'
     - name: Start Docker without restarting an active service
       ansible.builtin.systemd_service:
         name: docker
         enabled: true
         state: started
-      when: deployment_kind == 'single-file-signer'
+      when: signer_tee | default('none' if deployment_kind == 'single-file-signer' else 'nitro') == 'none'
     - name: Record the deployment identity
       ansible.builtin.copy:
         content: "{{ deployment_name }}\n"
