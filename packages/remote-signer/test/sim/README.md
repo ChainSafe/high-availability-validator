@@ -5,6 +5,10 @@ the unit/e2e project globs and do not require a new root Vitest configuration. R
 repository's existing `tsx` dependency. No test here deposits keys or broadcasts signatures to an
 Ethereum network. Use only the fresh fixture produced by `prepare.ts`.
 
+The separate opt-in `terraformState.test.ts` suite checks the live shared S3 state foundation,
+including competing Terraform locks. It needs no signer fixture; see the
+[state deployment workflow](../../../../infrastructure/aws/deployments/terraform-state/README.md#live-validation).
+
 From the repository root, install dependencies and build the application:
 
 ```sh

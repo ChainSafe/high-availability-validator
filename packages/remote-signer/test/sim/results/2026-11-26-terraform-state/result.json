@@ -1,0 +1,23 @@
+{
+  "profile": "lodestar-stage",
+  "account": "304817156294",
+  "region": "us-east-2",
+  "terraformVersion": "1.13.5",
+  "clientNodeVersion": "24.22.1",
+  "suite": "terraformState.test.ts",
+  "bucket": "hav-terraform-state-304817156294-us-east-2",
+  "key": "bootstrap/terraform-state.tfstate",
+  "stateVersion": "2MasqN3p4QijFWTo4rKfU9LkzNB5tGda",
+  "resources": 6,
+  "encryption": "AES256",
+  "versioning": "Enabled",
+  "publicAccessBlocked": true,
+  "aclsDisabled": true,
+  "contentionRejected": true,
+  "lockReleased": true,
+  "noChanges": true,
+  "stateUnchangedAfterTest": true,
+  "durationMs": 28210.38675,
+  "retained": "Persistent state bucket, state version and historical lock versions",
+  "limitations": "Regional storage only; application and host behavior are outside this suite. Client Node patch is below the repository engine range; this test uses AWS CLI/Terraform and Node built-ins."
+}

@@ -1,6 +1,6 @@
 # Admin: initial deployment and cleanup
 
-Run these commands from this directory. Use Terraform 1.9+, Python 3.11+, OpenSSL 3, AWS CLI v2,
+Run these commands from this directory. Use Terraform 1.10+, Python 3.11+, OpenSSL 3, AWS CLI v2,
 and the AWS Session Manager plugin. Install the controller dependencies and collections using the
 [shared Ansible instructions](../../../ansible/README.md#prepare-the-controller-and-transport).
 Ensure their executables are on PATH. On macOS, use OpenSSL 3 rather than the bundled LibreSSL
@@ -19,7 +19,7 @@ for subsequent manual host setup; it cannot read the emergency secret. Use your 
 credentials for each step; do not put credentials into Terraform variables.
 
 ```sh
-terraform init
+terraform init -backend-config="key=deployments/single-colocated-postgres-signer/REPLACE_WITH_INSTALLATION_NAME.tfstate"
 terraform plan \
   -var='ami_id=ami-REPLACE_WITH_REVIEWED_ARM64_AMI' \
   -var='bootstrap_admin_role_arn=arn:aws:iam::ACCOUNT_ID:role/InfrastructureAdmin' \
@@ -97,6 +97,10 @@ recreation under the same name can require waiting; a distinct test name avoids 
 After successful cleanup, remove the local ignored runtime directory, inventory and saved plan.
 Keep the final state until Terraform confirms cleanup completed. Never apply these teardown
 instructions to a production installation.
+
+Use the same state key for every operation on this installation. For existing local state,
+follow the [S3 migration procedure](../../terraform-state/README.md) before running a plan.
+Do not initialize an empty state for resources that already exist.
 
 ## Local checks
 

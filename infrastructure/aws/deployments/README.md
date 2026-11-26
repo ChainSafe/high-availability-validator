@@ -14,6 +14,10 @@ Each installed deployment has its own infrastructure Terraform state. A role dir
 entry point, not automatically another Terraform state. Root-only database administrator credentials
 remain a separate responsibility from application secret publication.
 
+All deployment admin roots use the persistent [S3 state foundation](./terraform-state/README.md)
+with native lock files. Supply a unique installation key at initialization, and migrate any
+existing local state before proceeding. The foundation is retained independently of test hosts.
+
 | Deployment | Hosts | Backend / application status |
 | --- | --- | --- |
 | [single-colocated-postgres-signer](./single-colocated-postgres-signer/README.md) | 1 | PostgreSQL and Nitro prerequisites; application separate |

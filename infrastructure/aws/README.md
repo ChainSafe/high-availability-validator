@@ -6,6 +6,11 @@ Terraform. Apply saved create/destroy plans through `log-terraform.py` from the 
 directory, then review and commit the log before continuing. Record manually published images too.
 Keep creation entries after deletion and clean up disposable test installations promptly.
 
+Deployment state lives in the persistent [Terraform state bucket](./deployments/terraform-state/README.md)
+in `lodestar-stage`, with versioning, encryption and native S3 locking. Each installation has a
+unique state key. Migrate existing local state before planning against the new backend; do not
+initialize empty state for existing infrastructure. The state bucket remains after test cleanup.
+
 Production database modules use **one region, three instances, and three Availability Zones**.
 The initial deployment region is `us-east-2`; the calling deployment configures the AWS provider.
 There are no single-node or cross-region topology switches in those modules. The separate
@@ -121,7 +126,7 @@ cannot establish that its authoritative history is complete.
 
 ## Validation
 
-Use Terraform 1.9 or newer and AWS provider 6.73.x. KMS provisioning also uses the external
+Use Terraform 1.10 or newer for deployment roots and AWS provider 6.73.x. KMS provisioning also uses the external
 provider 2.x and Python 3 for the public PCR3 calculation. In each resource module run:
 
 ```sh

@@ -80,6 +80,35 @@ def record_implicit_keys(deployment, before, after, started):
                    f"{alias['AliasArn']}; retained with AWS-managed key")
 
 
+def record_backend_objects(deployment, started):
+    """Record state and transient lock versions without reading their contents."""
+    directory = Path(os.environ.get("TF_DATA_DIR", ".terraform"))
+    metadata = directory / "terraform.tfstate"
+    if not metadata.is_file():
+        return
+    backend = json.loads(metadata.read_text()).get("backend") or {}
+    if backend.get("type") != "s3":
+        return
+    config = backend["config"]
+    workspace_file = directory / "environment"
+    workspace = os.environ.get("TF_WORKSPACE") or (
+        workspace_file.read_text().strip() if workspace_file.is_file() else "default")
+    key = config["key"]
+    if workspace != "default":
+        key = f"{config.get('workspace_key_prefix') or 'env:'}/{workspace}/{key}"
+    objects = json.loads(subprocess.check_output([
+        "aws", "s3api", "list-object-versions", "--bucket", config["bucket"], "--prefix", key,
+        "--profile", os.environ["AWS_PROFILE"], "--region", config["region"], "--output", "json"
+    ], text=True, timeout=60))
+    for kind, action in [("Versions", "write version"), ("DeleteMarkers", "delete marker; older versions retained")]:
+        for version in objects.get(kind, []):
+            modified = datetime.datetime.fromisoformat(version["LastModified"].replace("Z", "+00:00"))
+            if version["Key"] not in {key, key + ".tflock"} or modified < started.replace(microsecond=0):
+                continue
+            append(deployment, action, "S3 backend object",
+                   f"s3://{config['bucket']}/{version['Key']}; version={version['VersionId']}")
+
+
 def main():
     assert len(sys.argv) == 2, "Usage: log-terraform.py saved.tfplan (from the deployment admin directory)"
     assert Path.cwd().is_relative_to(ROOT / "deployments"), "Run inside this repository's deployment directory"
@@ -130,6 +159,7 @@ def main():
             for name, child_id in companions(resource):
                 append(deployment, "create with parent", f"{resource['address']}: {name}", child_id)
     record_implicit_keys(deployment, before, after, started)
+    record_backend_objects(deployment, started)
     append(deployment, "end", "Terraform saved plan", f"exit={result}; managed resources remaining={len(after)}")
     print(f"Commit {LOG} before the next provisioning or cleanup operation.", flush=True)
     return result

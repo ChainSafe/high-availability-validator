@@ -16,6 +16,32 @@ spec.loader.exec_module(journal)
 
 
 class ResourceLog(unittest.TestCase):
+    def test_backend_versions_include_deleted_locks_but_not_neighbors_or_old_versions(self):
+        started = datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc)
+        key = "deployments/test.tfstate"
+        def version(name, version_id, modified=started):
+            return {"Key": name, "VersionId": version_id, "LastModified": modified.isoformat()}
+        with tempfile.TemporaryDirectory() as directory:
+            metadata = Path(directory) / "terraform.tfstate"
+            metadata.write_text(json.dumps({"backend": {"type": "s3", "config": {
+                "bucket": "test-state", "key": key, "region": "us-east-2",
+                "secret_key": "NEVER-LOG-THIS"}}}))
+            with patch.dict(os.environ, AWS_PROFILE="test-only", TF_DATA_DIR=directory, TF_WORKSPACE="default"), \
+                 patch.object(journal, "append") as append, \
+                 patch.object(journal.subprocess, "check_output", return_value=json.dumps({
+                     "Versions": [version(key, "new-state"), version(key + ".tflock", "lock"),
+                                  version(key + ".neighbor", "unrelated"),
+                                  version(key, "old-state", started - datetime.timedelta(seconds=1))],
+                     "DeleteMarkers": [version(key + ".tflock", "released-lock")]
+                 })):
+                journal.record_backend_objects("test", started)
+                self.assertEqual(append.call_count, 3)
+                recorded = str(append.call_args_list)
+                for expected in ["new-state", "lock", "released-lock", "older versions retained"]:
+                    self.assertIn(expected, recorded)
+                for forbidden in ["NEVER-LOG-THIS", "unrelated", "old-state"]:
+                    self.assertNotIn(forbidden, recorded)
+
     def test_new_aws_managed_key_is_logged_once_and_retained_on_destroy(self):
         arn = "arn:aws:kms:us-east-2:123456789012:key/test"
         disk = {"type": "aws_ebs_volume", "values": {"kms_key_id": arn}}

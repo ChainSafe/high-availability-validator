@@ -1,6 +1,6 @@
 # Admin: single-file-signer
 
-Run infrastructure commands from this directory with Terraform >=1.9, AWS provider 6.73.x and
+Run infrastructure commands from this directory with Terraform >=1.10, AWS provider 6.73.x and
 [Ansible dependencies](../../../ansible/README.md). This disposable non-TEE test uses one
 `t4g.micro` Arm64 instance in Ohio, an 8 GiB root disk and a 1 GiB encrypted data disk. CPU credits
 use standard mode, which throttles instead of billing surplus credits. Basic EC2 monitoring is
@@ -28,7 +28,7 @@ the wrapper records that key and alias when newly created. They remain after tea
 [AWS-managed keys cannot be deleted](https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html).
 
 ```sh
-terraform init
+terraform init -backend-config="key=deployments/single-file-signer/REPLACE_WITH_INSTALLATION_NAME.tfstate"
 terraform plan -out=test.tfplan
 python3 ../../../log-terraform.py test.tfplan
 # Review and commit infrastructure/aws/RESOURCE-LOG.md before continuing.
@@ -112,6 +112,10 @@ network. There is no automatic cleanup timer. Retain Terraform state until clean
 For a failed bootstrap, inspect whether the disk is mounted before teardown. Append deletion
 entries; never delete creation history. Delete local runtime secrets after successful cleanup and
 never reuse the validator key with an empty store.
+
+Use the same state key for every operation on this installation. For existing local state,
+follow the [S3 migration procedure](../../terraform-state/README.md) before running a plan.
+Do not initialize an empty state for resources that already exist.
 
 ## Local checks
 

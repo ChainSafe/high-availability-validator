@@ -1,6 +1,6 @@
 # Admin: single-dynamodb-signer
 
-Run commands from this directory. Use Terraform >=1.9, AWS provider 6.73.x, and the
+Run commands from this directory. Use Terraform >=1.10, AWS provider 6.73.x, and the
 [shared Ansible dependencies](../../../ansible/README.md). Use a reviewed standard Amazon-owned
 AL2023 Arm64 AMI in Ohio. Keep each installation's state and runtime files separate.
 Unlike the colocated PostgreSQL recipe, these recipes create no administrator password/secret:
@@ -16,7 +16,7 @@ bootstrap_admin_role_arn = "arn:aws:iam::ACCOUNT_ID:role/InfrastructureAdmin"
 
 ```sh
 jq '{enclave_measurements: .Measurements}' measurements.json > enclave.auto.tfvars.json
-terraform init
+terraform init -backend-config="key=deployments/single-dynamodb-signer/REPLACE_WITH_INSTALLATION_NAME.tfstate"
 terraform plan -out=test.tfplan
 python3 ../../../log-terraform.py test.tfplan
 terraform output -json ansible_inventory > inventory.json
@@ -60,6 +60,10 @@ public IPs and network, and schedules KMS key deletion after seven days. Keep st
 run destroy when the test ends. If bootstrap failed before writing its marker, inspect the host
 before removing a potentially mounted disk. After successful destruction remove local runtime
 secrets, saved plans and inventory. Never reuse these validator keys against a fresh empty store.
+
+Use the same state key for every operation on this installation. For existing local state,
+follow the [S3 migration procedure](../../terraform-state/README.md) before running a plan.
+Do not initialize an empty state for resources that already exist.
 
 ## Local checks
 
