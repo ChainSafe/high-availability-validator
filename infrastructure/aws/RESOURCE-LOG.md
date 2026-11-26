@@ -226,3 +226,7 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-26T04:52:33.496Z | ha-dynamodb-signer | terminate | SSM test port-forward session | matthew@chainsafe.io-fujhsqdbl76hfotzn6cb4ff228; instance=i-061ef5d463152affa |
 | 2026-11-26T04:52:33.504Z | ha-dynamodb-signer | terminate | SSM test port-forward session | matthew@chainsafe.io-thzxbd7n8zrzxrctvvn8qi7hlq; instance=i-0fb728b54b179b167 |
 | 2026-11-26T04:52:33.515Z | ha-dynamodb-signer | terminate | SSM test port-forward session | matthew@chainsafe.io-3gv8xcvt3hzirzo8obtxqenddq; instance=i-04d727100929d49dc |
+| 2026-11-26T04:54:25+00:00 | ha-dynamodb-signer | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=_sKl.9IDJCOzVkC8D7jWQf1IuAGrv0Kx |
+| 2026-11-26T04:54:25+00:00 | ha-dynamodb-signer | delete marker; older versions retained | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=83ZRlbfze6D_MKT5yA7vEo7zdb2vCMsT |
+| 2026-11-26T04:55:08+00:00 | ha-dynamodb-signer | shutdown verified | Three signer services | Ansible shutdown.yml completed successfully before store credential revocation |
+| 2026-11-26T04:55:09+00:00 | ha-dynamodb-signer | delete | IAM store access key | AKIAUN6EEWDDBZBEI35C; user=test-ha-20261126-store |
