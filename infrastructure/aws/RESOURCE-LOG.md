@@ -232,3 +232,10 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-26T04:55:09+00:00 | ha-dynamodb-signer | delete | IAM store access key | AKIAUN6EEWDDBZBEI35C; user=test-ha-20261126-store |
 | 2026-11-26T04:56:12+00:00 | ha-dynamodb-signer | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=.lDsnXhQpVhnPfU8MTRmbN1BAlc.pnOC |
 | 2026-11-26T04:56:12+00:00 | ha-dynamodb-signer | delete marker; older versions retained | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=sLLpf.z3YWFExNC7HI1Gj8yBWco0tiIF |
+| 2026-11-26T04:56:40+00:00 | ha-dynamodb-signer | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=unprotect.tfplan |
+| 2026-11-26T04:56:52+00:00 | ha-dynamodb-signer | update | module.database.aws_dynamodb_table.store["history"] | test-ha-20261126-history |
+| 2026-11-26T04:56:52+00:00 | ha-dynamodb-signer | update | module.database.aws_dynamodb_table.store["slashing"] | test-ha-20261126-slashing |
+| 2026-11-26T04:56:58+00:00 | ha-dynamodb-signer | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate; version=yauflW6_hTMe81LffdfTNL9aBFczBwnn |
+| 2026-11-26T04:56:58+00:00 | ha-dynamodb-signer | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=s8tnTh26k2wAjD5SzKRPGxJ4HPQEkrqT |
+| 2026-11-26T04:56:58+00:00 | ha-dynamodb-signer | delete marker; older versions retained | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=sSXiIPaRTEF5P0AjGN4HmnJy1dyHQ3nJ |
+| 2026-11-26T04:56:58+00:00 | ha-dynamodb-signer | end | Terraform saved plan | exit=0; managed resources remaining=54 |
