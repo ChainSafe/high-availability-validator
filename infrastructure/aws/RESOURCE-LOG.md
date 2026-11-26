@@ -214,3 +214,6 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-26T04:39:57.678Z | ha-dynamodb-signer | create | SSM test port-forward session | matthew@chainsafe.io-68ufenl7h6j5ofy9scucio9izu; instance=i-0fb728b54b179b167; remote-port=9000 |
 | 2026-11-26T04:39:59.968Z | ha-dynamodb-signer | create | SSM test port-forward session | matthew@chainsafe.io-c3qlri3ndi53esa9sdsjzbrsnq; instance=i-061ef5d463152affa; remote-port=9000 |
 | 2026-11-26T04:40:03.239Z | ha-dynamodb-signer | create | SSM test port-forward session | matthew@chainsafe.io-5ng2p9kqc6s7blapzg69ial3be; instance=i-04d727100929d49dc; remote-port=9000 |
+| 2026-11-26T04:48:37.064Z | ha-dynamodb-signer | terminate | SSM test port-forward session | matthew@chainsafe.io-68ufenl7h6j5ofy9scucio9izu; instance=i-0fb728b54b179b167 |
+| 2026-11-26T04:48:42.350Z | ha-dynamodb-signer | terminate | SSM test port-forward session | matthew@chainsafe.io-5ng2p9kqc6s7blapzg69ial3be; instance=i-04d727100929d49dc |
+| 2026-11-26T04:48:42.362Z | ha-dynamodb-signer | terminate | SSM test port-forward session | matthew@chainsafe.io-c3qlri3ndi53esa9sdsjzbrsnq; instance=i-061ef5d463152affa |

@@ -1,0 +1,144 @@
+{
+  "started": "2026-11-26T04:39:42.284Z",
+  "cases": [
+    "three replicas share retained history and hardened container configuration",
+    "idempotent bootstrap and deploy without container restarts",
+    "cross-replica conditional-write race permits one root only",
+    "NLB continues with two and one targets, fails closed with zero, and recovers",
+    "SIGKILL recovery preserves history before retries",
+    "DynamoDB reservation and history table separation"
+  ],
+  "instances": [
+    {
+      "id": "i-0fb728b54b179b167",
+      "type": "t4g.micro",
+      "ami": "ami-079048d79bbb34fd1",
+      "placement": {
+        "AvailabilityZoneId": "use2-az1",
+        "GroupName": "",
+        "Tenancy": "default",
+        "AvailabilityZone": "us-east-2a"
+      },
+      "architecture": "arm64"
+    },
+    {
+      "id": "i-04d727100929d49dc",
+      "type": "t4g.micro",
+      "ami": "ami-079048d79bbb34fd1",
+      "placement": {
+        "AvailabilityZoneId": "use2-az3",
+        "GroupName": "",
+        "Tenancy": "default",
+        "AvailabilityZone": "us-east-2c"
+      },
+      "architecture": "arm64"
+    },
+    {
+      "id": "i-061ef5d463152affa",
+      "type": "t4g.micro",
+      "ami": "ami-079048d79bbb34fd1",
+      "placement": {
+        "AvailabilityZoneId": "use2-az2",
+        "GroupName": "",
+        "Tenancy": "default",
+        "AvailabilityZone": "us-east-2b"
+      },
+      "architecture": "arm64"
+    }
+  ],
+  "endpoint": "https://test-ha-20261126-f9eb13eec115fd4b.elb.us-east-2.amazonaws.com",
+  "targetGroup": "arn:aws:elasticloadbalancing:us-east-2:304817156294:targetgroup/test-ha-20261126/e19ce09bedf98566",
+  "hosts": [
+    {
+      "architecture": "aarch64",
+      "cpus": 2,
+      "memoryKiB": 938796,
+      "bootId": "7f84aea0-4fc6-4ffd-a117-90c5b5729883",
+      "containerId": "d7408b0f4b08fdc5a6ac100080957460d76a507402a4af8611a272e4f0bb1586",
+      "startedAt": "2026-11-26T04:34:30.378085007Z",
+      "imageId": "sha256:366d4fb1b2d42cc5f019ed199b8597829243b742498627785846c84c33622d03",
+      "imageDigests": [
+        "304817156294.dkr.ecr.us-east-2.amazonaws.com/test-ha-20261126-signer@sha256:4cdb11469dc14c9e7cad6a404297ded193c1bd6648893c75d17ee18656772a0a"
+      ],
+      "source": {
+        "org.opencontainers.image.revision": "86ceed4"
+      },
+      "marker": "test-ha-20261126"
+    },
+    {
+      "architecture": "aarch64",
+      "cpus": 2,
+      "memoryKiB": 938796,
+      "bootId": "da299e63-6f72-4934-942a-d66fa4fca430",
+      "containerId": "fcff83c4f43cdc7da53cc878450a75a640ed352691b6681b33010315e338d33f",
+      "startedAt": "2026-11-26T04:34:48.824550958Z",
+      "imageId": "sha256:366d4fb1b2d42cc5f019ed199b8597829243b742498627785846c84c33622d03",
+      "imageDigests": [
+        "304817156294.dkr.ecr.us-east-2.amazonaws.com/test-ha-20261126-signer@sha256:4cdb11469dc14c9e7cad6a404297ded193c1bd6648893c75d17ee18656772a0a"
+      ],
+      "source": {
+        "org.opencontainers.image.revision": "86ceed4"
+      },
+      "marker": "test-ha-20261126"
+    },
+    {
+      "architecture": "aarch64",
+      "cpus": 2,
+      "memoryKiB": 938796,
+      "bootId": "a4ff0012-ec4c-43c0-917b-2aaeb197109d",
+      "containerId": "fe1a0d1e8a95f2014f58ce604404bfa3ec423d4cbe4425a74bd6d9dd84fbb80d",
+      "startedAt": "2026-11-26T04:34:18.323272834Z",
+      "imageId": "sha256:366d4fb1b2d42cc5f019ed199b8597829243b742498627785846c84c33622d03",
+      "imageDigests": [
+        "304817156294.dkr.ecr.us-east-2.amazonaws.com/test-ha-20261126-signer@sha256:4cdb11469dc14c9e7cad6a404297ded193c1bd6648893c75d17ee18656772a0a"
+      ],
+      "source": {
+        "org.opencontainers.image.revision": "86ceed4"
+      },
+      "marker": "test-ha-20261126"
+    }
+  ],
+  "conflictRace": {
+    "statuses": [
+      200,
+      412,
+      200
+    ],
+    "winningRoot": "0x7f88dcfac5bc8f3ffacf1dac76e9ecb7fddad2b3a6cc61148d25c088f6e81e50"
+  },
+  "stopTransitions": [
+    {
+      "stopped": 1,
+      "detectionMs": 26883.045625000028
+    },
+    {
+      "stopped": 2,
+      "detectionMs": 27089.64279199997
+    },
+    {
+      "stopped": 3,
+      "detectionMs": 27774.91408300004
+    }
+  ],
+  "crash": {
+    "oldContainer": "9175d88fd87ce82c602063b7cb8ffc552f7cc95de6ce75f05d8461b9097d5c7d",
+    "newContainer": "4c7586f683d8e216b912badb237ff3d6958077b157f77e05a673278ebfa02266"
+  },
+  "tables": {
+    "slashing": "test-ha-20261126-slashing",
+    "history": "test-ha-20261126-history",
+    "slashingItems": 3,
+    "historyItems": 3
+  },
+  "finished": "2026-11-26T04:48:45.035Z",
+  "cleanupSucceeded": false,
+  "outcome": {
+    "passed": 6,
+    "failed": 2,
+    "diagnosis": [
+      "Store outage safely returned the specified HTTP 500/STORE_UNAVAILABLE; the harness incorrectly expected 503.",
+      "Local session cleanup signaled an already exited process group (EPERM), preventing the EC2 reboot case and failing final cleanup. Remote sessions terminated and host service/network restoration completed."
+    ],
+    "nextRun": "Rerun affected cases after correcting assertions and waiting for local SSM exit."
+  }
+}

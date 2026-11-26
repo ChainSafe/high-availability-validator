@@ -137,6 +137,7 @@ export async function openReplica(
     ],
     {stdio: "pipe", detached: true}
   );
+  const exited = new Promise<void>((resolve) => child.once("close", () => resolve()));
   let session: string | undefined;
   let output = "";
   let spawnError: Error | undefined;
@@ -149,7 +150,8 @@ export async function openReplica(
     session ??= /Starting session with SessionId:\s*([A-Za-z0-9@._-]+)/.exec(output)?.[1];
   });
   const client = createClient(fixture, 4, {hostname: "127.0.0.1", port});
-  const close = async (): Promise<void> => {
+  let closing: Promise<void> | undefined;
+  const closeOnce = async (): Promise<void> => {
     client.close();
     const errors: unknown[] = [];
     try {
@@ -160,16 +162,21 @@ export async function openReplica(
     } catch (error) {
       errors.push(error);
     }
-    // Kill the CLI and its session-manager-plugin child without inspecting token-bearing argv.
-    if (child.pid) {
+    // Terminating the remote session normally closes the plugin and CLI too. Wait for
+    // that exit before signaling a local process; the process group may already be gone.
+    await Promise.race([exited, setTimeout(5000)]);
+    if (child.exitCode === null && child.signalCode === null) {
       try {
-        process.kill(-child.pid, "SIGTERM");
+        child.kill("SIGTERM");
+        await Promise.race([exited, setTimeout(5000)]);
+        assert(child.exitCode !== null || child.signalCode !== null, "SSM CLI did not exit after termination");
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") errors.push(error);
+        errors.push(error);
       }
     }
     if (errors.length) throw new AggregateError(errors, "Close the test SSM session");
   };
+  const close = (): Promise<void> => (closing ??= closeOnce());
   try {
     for (let attempt = 0; attempt < 30; attempt++) {
       if (spawnError) throw spawnError;

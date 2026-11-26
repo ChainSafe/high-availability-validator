@@ -10,6 +10,7 @@ import {getNetworkGenesis, resolveNetwork} from "../../src/network.js";
 import {aws, hostCommand, playbook} from "./aws.js";
 import {type HaDeployment, OBSERVE_HA_HOST, haDeployment, logCloudEvent, openReplica, waitForHealthy} from "./ha.js";
 import {
+  type Response,
   type SignRequest,
   assertRetainedHistory,
   assertSignature,
@@ -20,6 +21,10 @@ import {
 } from "./utils.js";
 
 const rule = "-p tcp --dport 443 -m owner --uid-owner 1000 -m comment --comment remote-signer-ha-sim -j REJECT";
+const assertStoreUnavailable = (response: Response): void => {
+  assertStatus(response, 500);
+  assert.deepEqual(JSON.parse(response.data), {code: "STORE_UNAVAILABLE", message: "STORE_UNAVAILABLE"});
+};
 const unblock = `if iptables -C OUTPUT ${rule} 2>/dev/null; then iptables -D OUTPUT ${rule}; fi`;
 
 describe("live host-trusted HA DynamoDB signers", {concurrency: false, timeout: 2400000}, () => {
@@ -184,14 +189,14 @@ describe("live host-trusted HA DynamoDB signers", {concurrency: false, timeout: 
   test("loss of store connectivity fails closed for accepted and conflicting requests, then recovers", async () => {
     try {
       await hostCommand(deployment.ids[0], `set -eu\niptables -I OUTPUT 1 ${rule}`);
-      assertStatus(await replicas[0].client.request(route, {body: fixture.block}), 503);
-      assertStatus(await replicas[0].client.request(route, {body: fixture.conflict}), 503);
+      assertStoreUnavailable(await replicas[0].client.request(route, {body: fixture.block}));
+      assertStoreUnavailable(await replicas[0].client.request(route, {body: fixture.conflict}));
       await assertRetainedHistory(replicas[1].client, fixture);
       await assertRetainedHistory(replicas[2].client, fixture);
       for (const id of deployment.ids.slice(1)) await hostCommand(id, `set -eu\niptables -I OUTPUT 1 ${rule}`);
       const client = createClient(fixture);
       try {
-        assertStatus(await client.request(route, {body: fixture.block}), 503);
+        assertStoreUnavailable(await client.request(route, {body: fixture.block}));
       } finally {
         client.close();
       }
