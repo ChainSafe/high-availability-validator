@@ -241,3 +241,72 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-26T04:56:58+00:00 | ha-dynamodb-signer | end | Terraform saved plan | exit=0; managed resources remaining=54 |
 | 2026-11-26T04:57:35+00:00 | ha-dynamodb-signer | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=u8wGHo9j0QDgC5FEpd6eto43xgAFdBDh |
 | 2026-11-26T04:57:35+00:00 | ha-dynamodb-signer | delete marker; older versions retained | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=rBdAk87OLdedhLvqVj0I7le3Pi6zalsl |
+| 2026-11-26T04:58:03+00:00 | ha-dynamodb-signer | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=destroy.tfplan |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_iam_role_policy.image_pull["us-east-2a"] | test-ha-20261126-a-host:pull-test-signer-image |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | module.network.aws_s3_bucket_policy.transfer | test-ha-20261126-ansible-3dea21ca08efae581dc9eab7a2 |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_vpc_security_group_egress_rule.targets | sgr-0b70460cc3f4ad2d7 |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_vpc_security_group_ingress_rule.tls | sgr-090e298619d0db244 |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_vpc_security_group_egress_rule.https | sgr-0fa914658ed555135 |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_vpc_security_group_egress_rule.ntp | sgr-0b63a4a94a7d079f5 |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_iam_role_policy.image_pull["us-east-2b"] | test-ha-20261126-b-host:pull-test-signer-image |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | module.network.aws_s3_bucket_server_side_encryption_configuration.transfer | test-ha-20261126-ansible-3dea21ca08efae581dc9eab7a2 |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_iam_role_policy.image_pull["us-east-2c"] | test-ha-20261126-c-host:pull-test-signer-image |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_vpc_security_group_ingress_rule.load_balancer | sgr-09831d28c1598db4e |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_vpc_security_group_egress_rule.nts_ke | sgr-0ac0559e869fa1a7d |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | module.network.aws_s3_bucket_lifecycle_configuration.transfer | test-ha-20261126-ansible-3dea21ca08efae581dc9eab7a2 |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | module.network.aws_s3_bucket_versioning.transfer | test-ha-20261126-ansible-3dea21ca08efae581dc9eab7a2 |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | module.database.aws_iam_user_policy.store | test-ha-20261126-store:signer-dynamodb |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_lb_target_group_attachment.signer["us-east-2c"] | arn:aws:elasticloadbalancing:us-east-2:304817156294:targetgroup/test-ha-20261126/e19ce09bedf98566,i-04d727100929d49dc,9000 |
+| 2026-11-26T04:58:09+00:00 | ha-dynamodb-signer | delete | aws_lb_target_group_attachment.signer["us-east-2a"] | arn:aws:elasticloadbalancing:us-east-2:304817156294:targetgroup/test-ha-20261126/e19ce09bedf98566,i-0fb728b54b179b167,9000 |
+| 2026-11-26T04:58:10+00:00 | ha-dynamodb-signer | delete | aws_lb_listener.signer | arn:aws:elasticloadbalancing:us-east-2:304817156294:listener/net/test-ha-20261126/f9eb13eec115fd4b/09ed182480050ca6 |
+| 2026-11-26T04:58:10+00:00 | ha-dynamodb-signer | delete | module.network.aws_s3_bucket_ownership_controls.transfer | test-ha-20261126-ansible-3dea21ca08efae581dc9eab7a2 |
+| 2026-11-26T04:58:10+00:00 | ha-dynamodb-signer | delete | aws_lb_target_group_attachment.signer["us-east-2b"] | arn:aws:elasticloadbalancing:us-east-2:304817156294:targetgroup/test-ha-20261126/e19ce09bedf98566,i-061ef5d463152affa,9000 |
+| 2026-11-26T04:58:10+00:00 | ha-dynamodb-signer | delete | module.database.aws_iam_user.store | test-ha-20261126-store |
+| 2026-11-26T04:58:10+00:00 | ha-dynamodb-signer | delete | aws_lb_target_group.signer | arn:aws:elasticloadbalancing:us-east-2:304817156294:targetgroup/test-ha-20261126/e19ce09bedf98566 |
+| 2026-11-26T04:58:10+00:00 | ha-dynamodb-signer | delete | module.network.aws_s3_bucket_public_access_block.transfer | test-ha-20261126-ansible-3dea21ca08efae581dc9eab7a2 |
+| 2026-11-26T04:58:10+00:00 | ha-dynamodb-signer | delete | aws_eip.host["us-east-2c"] | eipalloc-0479f1ab45db111de |
+| 2026-11-26T04:58:10+00:00 | ha-dynamodb-signer | delete | aws_ecr_repository.signer[0] | test-ha-20261126-signer |
+| 2026-11-26T04:58:10+00:00 | ha-dynamodb-signer | delete | aws_eip.host["us-east-2b"] | eipalloc-062cfeadbbe22ceab |
+| 2026-11-26T04:58:10+00:00 | ha-dynamodb-signer | delete | aws_eip.host["us-east-2a"] | eipalloc-0f50d6105e9201ecf |
+| 2026-11-26T04:58:13+00:00 | ha-dynamodb-signer | delete | module.network.aws_s3_bucket.transfer | test-ha-20261126-ansible-3dea21ca08efae581dc9eab7a2 |
+| 2026-11-26T04:58:14+00:00 | ha-dynamodb-signer | delete | module.database.aws_dynamodb_table.store["slashing"] | test-ha-20261126-slashing |
+| 2026-11-26T04:58:17+00:00 | ha-dynamodb-signer | delete | module.database.aws_dynamodb_table.store["history"] | test-ha-20261126-history |
+| 2026-11-26T04:58:27+00:00 | ha-dynamodb-signer | delete | aws_lb.signer | arn:aws:elasticloadbalancing:us-east-2:304817156294:loadbalancer/net/test-ha-20261126/f9eb13eec115fd4b |
+| 2026-11-26T04:58:28+00:00 | ha-dynamodb-signer | delete | aws_security_group.load_balancer | sg-0483ddb02748e050c |
+| 2026-11-26T04:58:30+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2a"].aws_instance.host | i-0fb728b54b179b167 |
+| 2026-11-26T04:58:30+00:00 | ha-dynamodb-signer | delete with parent | module.host["us-east-2a"].aws_instance.host: root EBS volume | vol-0a0cae94f88acde43 |
+| 2026-11-26T04:58:30+00:00 | ha-dynamodb-signer | delete with parent | module.host["us-east-2a"].aws_instance.host: primary network interface | eni-0a844e0bb3fd149ac |
+| 2026-11-26T04:58:31+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2b"].aws_instance.host | i-061ef5d463152affa |
+| 2026-11-26T04:58:31+00:00 | ha-dynamodb-signer | delete with parent | module.host["us-east-2b"].aws_instance.host: root EBS volume | vol-00b6d1c132fee8b4a |
+| 2026-11-26T04:58:31+00:00 | ha-dynamodb-signer | delete with parent | module.host["us-east-2b"].aws_instance.host: primary network interface | eni-082137e395ff8f1bc |
+| 2026-11-26T04:58:31+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2a"].aws_iam_role_policy.ssm | test-ha-20261126-a-host:ssm-transport |
+| 2026-11-26T04:58:31+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2b"].aws_iam_role_policy.ssm | test-ha-20261126-b-host:ssm-transport |
+| 2026-11-26T04:58:31+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2b"].aws_iam_instance_profile.host | test-ha-20261126-b-host |
+| 2026-11-26T04:58:31+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2a"].aws_iam_instance_profile.host | test-ha-20261126-a-host |
+| 2026-11-26T04:58:32+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2a"].aws_iam_role.host | test-ha-20261126-a-host |
+| 2026-11-26T04:58:32+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2b"].aws_iam_role.host | test-ha-20261126-b-host |
+| 2026-11-26T04:58:41+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2c"].aws_instance.host | i-04d727100929d49dc |
+| 2026-11-26T04:58:41+00:00 | ha-dynamodb-signer | delete with parent | module.host["us-east-2c"].aws_instance.host: root EBS volume | vol-07e5c60ff3522b2b2 |
+| 2026-11-26T04:58:41+00:00 | ha-dynamodb-signer | delete with parent | module.host["us-east-2c"].aws_instance.host: primary network interface | eni-0bf1a406f54c6edbb |
+| 2026-11-26T04:58:41+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2c"].aws_iam_role_policy.ssm | test-ha-20261126-c-host:ssm-transport |
+| 2026-11-26T04:58:41+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2c"].aws_iam_instance_profile.host | test-ha-20261126-c-host |
+| 2026-11-26T04:58:41+00:00 | ha-dynamodb-signer | delete | module.host["us-east-2c"].aws_iam_role.host | test-ha-20261126-c-host |
+| 2026-11-26T04:58:42+00:00 | ha-dynamodb-signer | delete | aws_security_group.signer | sg-07ac5f2d1114198df |
+| 2026-11-26T04:58:42+00:00 | ha-dynamodb-signer | delete | module.network.aws_route_table_association.test["us-east-2c"] | rtbassoc-050676bb9dce7fdf5 |
+| 2026-11-26T04:58:42+00:00 | ha-dynamodb-signer | delete | module.network.aws_route_table_association.test["us-east-2a"] | rtbassoc-0918861f3a095a758 |
+| 2026-11-26T04:58:42+00:00 | ha-dynamodb-signer | delete | module.network.aws_route_table_association.test["us-east-2b"] | rtbassoc-045fd6e8a344f8dc6 |
+| 2026-11-26T04:58:42+00:00 | ha-dynamodb-signer | delete | module.network.aws_route.internet | r-rtb-0527be450f09362a11080289494 |
+| 2026-11-26T04:58:43+00:00 | ha-dynamodb-signer | delete | module.network.aws_subnet.test["us-east-2c"] | subnet-044bc7b2998705d1e |
+| 2026-11-26T04:58:43+00:00 | ha-dynamodb-signer | delete | module.network.aws_subnet.test["us-east-2b"] | subnet-0943e30a88e722195 |
+| 2026-11-26T04:58:43+00:00 | ha-dynamodb-signer | delete | module.network.aws_subnet.test["us-east-2a"] | subnet-0dfec03d57dec4886 |
+| 2026-11-26T04:58:43+00:00 | ha-dynamodb-signer | delete | module.network.aws_internet_gateway.test | igw-0a9bfa72a5f5d72d0 |
+| 2026-11-26T04:58:43+00:00 | ha-dynamodb-signer | delete | module.network.aws_route_table.test | rtb-0527be450f09362a1 |
+| 2026-11-26T04:58:44+00:00 | ha-dynamodb-signer | delete | module.network.aws_vpc.test | vpc-074e790fb73042391 |
+| 2026-11-26T04:58:44+00:00 | ha-dynamodb-signer | delete with parent | module.network.aws_vpc.test: default_network_acl_id | acl-0ec3f4af9c4d2ca32 |
+| 2026-11-26T04:58:44+00:00 | ha-dynamodb-signer | delete with parent | module.network.aws_vpc.test: default_route_table_id | rtb-02cbcabda747f0b19 |
+| 2026-11-26T04:58:44+00:00 | ha-dynamodb-signer | delete with parent | module.network.aws_vpc.test: default_security_group_id | sg-0ab344604ce4d6635 |
+| 2026-11-26T04:58:48+00:00 | ha-dynamodb-signer | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate; version=vvILMqMv_Z4_8wYgspIN_tmVu6RzK.4b |
+| 2026-11-26T04:58:48+00:00 | ha-dynamodb-signer | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate; version=DhHyEKQD7UvTplUeLPuLJrPeKSrCATgb |
+| 2026-11-26T04:58:48+00:00 | ha-dynamodb-signer | write version | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=txJNxC4toYyH5IE3Lmp3SR_m5SiQNNi5 |
+| 2026-11-26T04:58:48+00:00 | ha-dynamodb-signer | delete marker; older versions retained | S3 backend object | s3://hav-terraform-state-304817156294-us-east-2/deployments/ha-dynamodb-signer/test-ha-20261126.tfstate.tflock; version=4jBqi9AP_bgI4JNtwyexp7LoSYxJq2K3 |
+| 2026-11-26T04:58:48+00:00 | ha-dynamodb-signer | end | Terraform saved plan | exit=0; managed resources remaining=0 |
