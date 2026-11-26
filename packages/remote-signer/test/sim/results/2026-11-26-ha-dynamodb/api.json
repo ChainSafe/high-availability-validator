@@ -1,0 +1,20 @@
+{
+  "profile": "lodestar-stage",
+  "account": "304817156294",
+  "region": "us-east-2",
+  "deployment": "test-ha-20261126",
+  "tee": "none",
+  "hosts": 3,
+  "instanceType": "t4g.micro",
+  "imageSource": "86ceed4",
+  "imageDigest": "sha256:4cdb11469dc14c9e7cad6a404297ded193c1bd6648893c75d17ee18656772a0a",
+  "serverNodeVersion": "26.13.1",
+  "clientNodeVersion": "24.22.1",
+  "suite": "fileSigner.test.ts (shared API assertions)",
+  "testsPassed": 9,
+  "testsFailed": 0,
+  "durationMs": 5029.841959,
+  "nlbHealthyTargets": 3,
+  "keys": "one fresh unregistered Hoodi key; no broadcast",
+  "initialFailure": "Plaintext probe used port 80 after URL protocol change; fixed to retain actual TLS listener port 443, then all tests passed."
+}
