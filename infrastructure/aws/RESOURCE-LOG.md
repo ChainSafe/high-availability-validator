@@ -90,3 +90,11 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-24T06:57:12+00:00 | single-file-signer | all remaining objects removed with bucket | Ansible SSM transfer objects (workflow group) | s3://test-file-20261124-ansible-8903b68faa9844a5b601f7ba37/i-03645c3ec57b38ae0/; bucket absence verified via S3 |
 | 2026-11-24T06:57:12+00:00 | single-file-signer | cleanup verified | AWS resources and Terraform state | instance terminated; disks, EIP, ENI, VPC, SGs, subnet, route tables, ACLs, IGW, ECR repository, S3 bucket, IAM role and profile absent; Terraform managed resources=0; evidence=packages/remote-signer/test/sim/results/2026-11-24-single-file-signer/cleanup.json |
 | 2026-11-24T06:57:12+00:00 | single-file-signer | retained by AWS | AWS-managed EBS KMS key and alias | abed1eb2-0ea6-4692-b383-c5d7d30326bc; alias/aws/ebs; AWS-managed keys cannot be deleted by customers; original creation entries preserved |
+| 2026-11-26T03:55:10+00:00 | terraform-state | begin | Terraform saved plan | account=304817156294; profile=lodestar-stage; plan=bootstrap.tfplan |
+| 2026-11-26T03:55:16+00:00 | terraform-state | create | aws_s3_bucket.state | hav-terraform-state-304817156294-us-east-2 |
+| 2026-11-26T03:55:16+00:00 | terraform-state | create | aws_s3_bucket_ownership_controls.state | hav-terraform-state-304817156294-us-east-2 |
+| 2026-11-26T03:55:16+00:00 | terraform-state | create | aws_s3_bucket_public_access_block.state | hav-terraform-state-304817156294-us-east-2 |
+| 2026-11-26T03:55:17+00:00 | terraform-state | create | aws_s3_bucket_server_side_encryption_configuration.state | hav-terraform-state-304817156294-us-east-2 |
+| 2026-11-26T03:55:17+00:00 | terraform-state | create | aws_s3_bucket_policy.state | hav-terraform-state-304817156294-us-east-2 |
+| 2026-11-26T03:55:18+00:00 | terraform-state | create | aws_s3_bucket_versioning.state | hav-terraform-state-304817156294-us-east-2 |
+| 2026-11-26T03:55:19+00:00 | terraform-state | end | Terraform saved plan | exit=0; managed resources remaining=6 |
