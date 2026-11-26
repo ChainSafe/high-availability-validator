@@ -222,3 +222,7 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-26T04:50:20.541Z | ha-dynamodb-signer | create | SSM test port-forward session | matthew@chainsafe.io-3gv8xcvt3hzirzo8obtxqenddq; instance=i-04d727100929d49dc; remote-port=9000 |
 | 2026-11-26T04:51:02.964Z | ha-dynamodb-signer | terminate | SSM test port-forward session | matthew@chainsafe.io-tcttie3lygf6okra6go4thnvo8; instance=i-0fb728b54b179b167 |
 | 2026-11-26T04:51:03.997Z | ha-dynamodb-signer | reboot | EC2 simulation host | i-0fb728b54b179b167 |
+| 2026-11-26T04:52:28.818Z | ha-dynamodb-signer | create | SSM test port-forward session | matthew@chainsafe.io-thzxbd7n8zrzxrctvvn8qi7hlq; instance=i-0fb728b54b179b167; remote-port=9000 |
+| 2026-11-26T04:52:33.496Z | ha-dynamodb-signer | terminate | SSM test port-forward session | matthew@chainsafe.io-fujhsqdbl76hfotzn6cb4ff228; instance=i-061ef5d463152affa |
+| 2026-11-26T04:52:33.504Z | ha-dynamodb-signer | terminate | SSM test port-forward session | matthew@chainsafe.io-thzxbd7n8zrzxrctvvn8qi7hlq; instance=i-0fb728b54b179b167 |
+| 2026-11-26T04:52:33.515Z | ha-dynamodb-signer | terminate | SSM test port-forward session | matthew@chainsafe.io-3gv8xcvt3hzirzo8obtxqenddq; instance=i-04d727100929d49dc |
