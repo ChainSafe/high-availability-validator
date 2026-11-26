@@ -265,4 +265,36 @@ describe("live host-trusted HA DynamoDB signers", {concurrency: false, timeout: 
     evidence.reboot = {instanceId: id, oldBootId: old.bootId, newBootId: recovered.bootId};
     passed("EC2 reboot recovery preserves history before retries");
   });
+
+  test("real DynamoDB keeps reservations and signing history in separate tables", async () => {
+    const scan = async (table: string) =>
+      JSON.parse(
+        await aws([
+          "dynamodb",
+          "scan",
+          "--table-name",
+          table,
+          "--consistent-read",
+          "--projection-expression",
+          "pk,sk",
+          "--max-items",
+          "100",
+        ])
+      );
+    const slashing = await scan(deployment.tables.slashing);
+    const history = await scan(deployment.tables.history);
+    assert(!slashing.NextToken && !history.NextToken, "Fresh test tables unexpectedly exceed the bounded audit");
+    const keys = slashing.Items.map((item: {pk: {S: string}}) => item.pk.S);
+    assert(keys.includes(`block/${fixture.pubkey}`));
+    assert(keys.includes(`attestation/${fixture.pubkey}`));
+    assert(history.Items.length > 0);
+    assert(history.Items.every((item: {pk: {S: string}}) => item.pk.S === "history"));
+    evidence.tables = {
+      slashing: deployment.tables.slashing,
+      history: deployment.tables.history,
+      slashingItems: slashing.Items.length,
+      historyItems: history.Items.length,
+    };
+    passed("DynamoDB reservation and history table separation");
+  });
 });

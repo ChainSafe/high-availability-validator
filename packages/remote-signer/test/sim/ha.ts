@@ -10,7 +10,14 @@ import {aws} from "./aws.js";
 import {type Fixture, createClient} from "./utils.js";
 
 const exec = promisify(execFile);
-export type HaDeployment = {directory: string; name: string; ids: string[]; targetGroup: string; instances: unknown[]};
+export type HaDeployment = {
+  directory: string;
+  name: string;
+  ids: string[];
+  targetGroup: string;
+  instances: unknown[];
+  tables: {slashing: string; history: string};
+};
 
 export function logCloudEvent(action: string, resource: string, identity: string): void {
   const log = fileURLToPath(new URL("../../../../infrastructure/aws/RESOURCE-LOG.md", import.meta.url));
@@ -54,6 +61,7 @@ export async function haDeployment(): Promise<HaDeployment> {
   assert.deepEqual(Object.values(outputs.instance_ids.value).sort(), [...ids].sort());
   assert.equal(outputs.application_config.value.tee, "none");
   assert.equal(outputs.application_config.value.store.slashing_table, variables.signer_slashing_table);
+  assert.equal(outputs.application_config.value.store.history_table, variables.signer_history_table);
   const targetGroup: string = outputs.target_group_arn.value;
   assert(targetGroup.startsWith(`arn:aws:elasticloadbalancing:us-east-2:${identity.Account}:targetgroup/`));
   const described = JSON.parse(await aws(["ec2", "describe-instances", "--instance-ids", ...ids]));
@@ -73,6 +81,7 @@ export async function haDeployment(): Promise<HaDeployment> {
     name: variables.deployment_name,
     ids,
     targetGroup,
+    tables: {slashing: variables.signer_slashing_table, history: variables.signer_history_table},
     instances: instances.map((i: Record<string, unknown>) => ({
       id: i.InstanceId,
       type: i.InstanceType,
