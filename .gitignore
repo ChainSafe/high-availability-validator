@@ -43,3 +43,6 @@ test-logs/
 zig-out/
 zig-pkg
 kurtosis/adversarial/*.obtained.json
+
+# Separately compiled hardware diagnostics
+packages/remote-signer/test-build/

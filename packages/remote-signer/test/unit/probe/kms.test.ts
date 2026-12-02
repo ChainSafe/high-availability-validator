@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {NonePlatform} from "../../../src/platform/none.js";
-import {createKmsProbe} from "../../../src/probe/kms.js";
+import {createKmsProbe} from "../../probe/kms.js";
 import {makeTlsFixture} from "../../utils/node.js";
 
 describe("probe KMS recipient", () => {

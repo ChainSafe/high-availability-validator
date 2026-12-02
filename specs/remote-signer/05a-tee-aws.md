@@ -175,7 +175,7 @@ Built by the repository `Dockerfile`; commands and expected results: [`enclave/R
 | Target | Content | Use |
 | --- | --- | --- |
 | `enclave` | Signer + native addon, `CMD remote-signer enclave --tee nitro` | `nitro-cli build-enclave --docker-uri` |
-| `enclave-probe` | Same files, `CMD remote-signer enclave-probe --tee nitro` | Hardware probe |
+| `enclave-probe` | Signer runtime + separately built `test/probe` executable | Hardware probe |
 | `parent` | The same tree and its Node binary, as files | The forwarder on the parent: `docker build --target parent --output type=local,dest=<dir>` |
 
 - `nitro-cli build-enclave` takes the command from the image's `CMD` and uses `ENTRYPOINT` only when there is no `CMD` [A25].
@@ -184,7 +184,7 @@ Built by the repository `Dockerfile`; commands and expected results: [`enclave/R
 
 ### Hardware probe
 
-`remote-signer enclave-probe`: an enclave image that answers diagnostics instead of signing. It exists because nothing else can start on Nitro until store, clock and key release are built, and because O1, O4, O5, O8 can only be answered on hardware.
+The separate executable in `packages/remote-signer/test/probe/` runs an enclave image that answers diagnostics instead of signing. The production CLI does not register `enclave-probe`; the parent's `start --probe` launches the test image. It exists because nothing else can start on Nitro until store, clock and key release are built, and because O1, O4, O5, O8 can only be answered on hardware.
 
 | `GET` on the API port | Answers |
 | --- | --- |

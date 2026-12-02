@@ -6,7 +6,7 @@ import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from "vitest";
 import {fetch} from "@lodestar/utils";
 import {AttestOptions, Evidence} from "../../../src/platform/interface.js";
 import {NonePlatform} from "../../../src/platform/none.js";
-import {createProbeServer} from "../../../src/probe/probe.js";
+import {createProbeServer} from "../../probe/probe.js";
 import {startUdpEchoServer} from "../../utils/forwarder.js";
 import {makeTlsFixture, request, testLogger} from "../../utils/node.js";
 import {startFakeNtpServer} from "../../utils/ntp.js";

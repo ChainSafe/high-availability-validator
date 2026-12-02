@@ -51,6 +51,13 @@ sudo docker build --target parent --output type=local,dest=/opt/remote-signer .
 
 These images are **not reproducible** and use the stock `nitro-cli` kernel: their measurements are for testing only.
 
+The diagnostic server and its kernel/KMS helpers live in
+[`packages/remote-signer/test/probe/`](../packages/remote-signer/test/probe/).
+The `enclave-probe` image compiles its separate test entry point with
+`pnpm --filter @chainsafe/remote-signer build:probe`; the normal package build and
+production CLI do not include the diagnostic command. The parent still uses
+`start --probe` to launch that test image.
+
 ## Run the probe
 
 ```bash

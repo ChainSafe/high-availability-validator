@@ -32,7 +32,7 @@ What `@chainsafe/remote-signer` is today: a signer that runs as a plain process 
 | `test/utils/mock/` | Test only: unix-socket channel, child-process launcher, `mock` platform, and the executable with `--tee mock` added | 05 |
 | `forwarder/protocol.ts` | Ports, frame and request line encoding, `STOP`, bounded reads | 05 |
 | `forwarder/datagram.ts` | Datagrams framed on a stream; connected UDP socket | 05 |
-| `probe/probe.ts`, `cli/cmds/enclaveProbe.ts` | Hardware probe: diagnostics in place of the signer | 05a |
+| `test/probe/probe.ts`, `test/probe/enclaveProbe.ts` (outside `src/`) | Hardware probe: diagnostics in place of the signer | 05a |
 | `forwarder/channel.ts` | Signer ↔ forwarder transport: `UnixChannel`, `VsockChannel` | 05 |
 | `forwarder/forwarder.ts` | The forwarder: launch config, log, stop request, outbound TCP and UDP, inbound TCP | 05 |
 | `forwarder/imds.ts` | Forwarder reads the instance-role credentials (IMDSv2) for `LaunchConfig` | 05a |

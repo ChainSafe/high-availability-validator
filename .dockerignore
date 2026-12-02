@@ -17,3 +17,5 @@ enclave/hardware/out
 
 # Operator runtime files can contain secrets and must never enter an application image.
 infrastructure
+
+packages/remote-signer/test-build

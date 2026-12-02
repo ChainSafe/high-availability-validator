@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {TeePlatform} from "../platform/interface.js";
+import {TeePlatform} from "../../src/platform/interface.js";
 
 /** Test-only recipient. Its private key and released plaintext never leave this process. */
 export function createKmsProbe(platform: TeePlatform): {

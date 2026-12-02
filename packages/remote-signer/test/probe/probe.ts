@@ -6,9 +6,9 @@ import os from "node:os";
 import type {Duplex} from "node:stream";
 import tls from "node:tls";
 import {Logger} from "@lodestar/utils";
-import {DatagramSocket, TeePlatform} from "../platform/interface.js";
-import {withTimeout} from "../util/timeout.js";
-import {getVersion} from "../util/version.js";
+import {DatagramSocket, TeePlatform} from "../../src/platform/interface.js";
+import {withTimeout} from "../../src/util/timeout.js";
+import {getVersion} from "../../src/util/version.js";
 import {kernelLog, kernelState} from "./kernel.js";
 import {createKmsProbe} from "./kms.js";
 

@@ -18,6 +18,10 @@ upstream commit does not ship a lockfile. The tools image builds with `--locked`
 repeatable parent steps. Build reservations are restored after compilation.
 
 Run `pnpm lint`, `pnpm check-types`, and `pnpm test:unit` before building the probe.
+The diagnostic TypeScript lives in `packages/remote-signer/test/probe/`. The
+`enclave-probe` Docker target builds its separate entry point at
+`packages/remote-signer/test-build/test/probe/run.js`; the hardware wrapper below
+starts that entry point after collecting kernel facts.
 Record baseline failures separately from changed-file checks. On macOS use OpenSSL
 3, not the system LibreSSL, for the existing TLS fixtures. Native runtime checks
 belong on Linux. The root Dockerfile's `test` target provides Linux validation.

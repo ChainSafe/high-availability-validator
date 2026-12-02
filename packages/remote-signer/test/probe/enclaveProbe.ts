@@ -1,16 +1,23 @@
 import {LogLevel} from "@lodestar/logger";
 import {CliCommand} from "@lodestar/utils";
-import {createLogger} from "../../logger.js";
-import {Served, serve} from "../../platform/serve.js";
-import {createProbeServer} from "../../probe/probe.js";
-import {TEES, Tee, findTee} from "../tee.js";
-import {EnclaveArgs, connectLog, enclaveOptions, onStopRequest, readLaunchConfig, redirectOutput} from "./enclave.js";
+import {
+  EnclaveArgs,
+  connectLog,
+  enclaveOptions,
+  onStopRequest,
+  readLaunchConfig,
+  redirectOutput,
+} from "../../src/cli/cmds/enclave.js";
+import {TEES, Tee, findTee} from "../../src/cli/tee.js";
+import {createLogger} from "../../src/logger.js";
+import {Served, serve} from "../../src/platform/serve.js";
+import {createProbeServer} from "./probe.js";
 
 /**
- * `remote-signer enclave-probe`: what the probe image runs in the enclave, where the signer
- * image runs `enclave`. It starts the diagnostic server of `probe/probe.ts` on the API port.
+ * The test CLI's `enclave-probe`: what the probe image runs in the enclave, where the signer
+ * image runs `enclave`. It starts the diagnostic server of `test/probe/probe.ts` on the API port.
  * No bundle, no keys, no signing. For testing a new enclave setup (enclave/README.md).
- * Temporary: to be removed once a signer runs on the hardware.
+ * Built separately for the diagnostic image; not registered in the production CLI.
  */
 export const createEnclaveProbeCommand = (
   tees: readonly Tee[] = TEES

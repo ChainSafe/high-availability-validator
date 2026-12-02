@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {kernelLog, rawVsockLog} from "../../../src/probe/kernel.js";
+import {kernelLog, rawVsockLog} from "../../probe/kernel.js";
 
 describe("kernel log snapshot", () => {
   afterEach(() => vi.restoreAllMocks());
