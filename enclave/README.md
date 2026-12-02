@@ -41,16 +41,22 @@ The enclave images include their own Debian runtime libraries.
 
 ## Build the diagnostic images
 
-The command below uses **Nitro CLI's stock 4.14 kernel**, below Node 24/26's
-documented support floor. It is a diagnostic comparison only. To qualify the
-supported kernel/runtime combination, assemble an EIF with our 6.12 artifacts
-and omit the old `nsm.ko`, following [the hardware gates](kernel/HARDWARE-VALIDATION.md).
-That EIF assembly is still TODO 27.
+Two ways to turn the `enclave-probe` image into an EIF:
 
-From the repository root, on the parent (the image architecture must be the instance's):
+| EIF | Kernel | Built with | Use |
+| --- | --- | --- | --- |
+| Custom | Our 6.12, no `nsm.ko` | [`build/assemble.py`](build/README.md); steps in [`test/README.md`](test/README.md) | The supported combination. What the hardware qualification ran |
+| Stock control | Nitro CLI's 4.14, below Node 24/26's documented support floor | `nitro-cli build-enclave`, below | Comparison only: tells a kernel problem from an image problem |
+
+`nitro-cli build-enclave` cannot build the custom EIF: it always packs `nsm.ko`,
+and AWS init aborts when our modules-disabled kernel refuses it. Running the
+assembler in the normal build pipeline is [TODO 27](../TODO.md#image-build-and-release).
+
+The stock control and the parent files, from the repository root, on the parent
+(the image architecture must be the instance's):
 
 ```bash
-# Enclave image → EIF. Record the three measurements it prints.
+# Enclave image → EIF with the stock kernel. Record the three measurements it prints.
 docker build --target enclave-probe -t remote-signer-probe .
 nitro-cli build-enclave --docker-uri remote-signer-probe:latest --output-file probe.eif
 
@@ -65,7 +71,7 @@ sudo docker build --target parent --output type=local,dest=/opt/remote-signer .
 | `enclave`       | The signer. Builds; networked store and attested key release remain to be integrated. |
 | `parent`        | The forwarder's files                                                                 |
 
-These images are **not reproducible** and use the stock `nitro-cli` kernel: their measurements are for testing only.
+Images built by `nitro-cli build-enclave` are **not reproducible** and use the stock kernel: their measurements are for testing only.
 
 The diagnostic server and its kernel/KMS helpers live in
 [`packages/remote-signer/test/probe/`](../packages/remote-signer/test/probe/).
@@ -97,9 +103,9 @@ Expected log, in this order: `This is the probe image`, `Probe ready port=9000, 
 | 6   | Ctrl-C in the first shell, then `nitro-cli describe-enclaves`                                                    | Forwarder exits 0 within seconds; `[]`                                                       | Stop request: the enclave ended by itself                                                                   |
 | 7   | Start again, `kill -9` the forwarder, wait 10 s, `nitro-cli describe-enclaves`                                   | `[]`                                                                                         | A signer does not outlive its forwarder                                                                     |
 
-Keep the output of 1, 2 and 4, and the measurements from `build-enclave`: they answer open items O1, O4, O5, O8, O13, O14 of 05a.
+Keep the output of 1, 2 and 4, and the measurements printed by the assembler or by `build-enclave`: they answer open items O1, O4, O5, O8, O13, O14 of 05a.
 
-Check 2 against the build: the document is a COSE_Sign1 structure whose payload holds `pcrs` (05a "Attestation"). PCR0, PCR1 and PCR2 must equal the measurements `build-enclave` printed.
+Check 2 against the build: the document is a COSE_Sign1 structure whose payload holds `pcrs` (05a "Attestation"). PCR0, PCR1 and PCR2 must equal the measurements printed when the EIF was built.
 
 ## When it does not start
 
