@@ -15,8 +15,11 @@ Specification: [05a](../specs/remote-signer/05a-tee-aws.md). This page is the pr
 | ----------------------------- | ---------------------------------------------------------------------------------- |
 | [`kernel/`](kernel/README.md) | Kernel build, configuration and validation                                         |
 | [`build/`](build/README.md)   | Shared application EIF assembler, pinned AWS init and EIF toolchain                |
-| `parent/`                     | Runtime launcher exported to the parent instance                                   |
 | [`test/`](test/README.md)     | Diagnostic images, C helpers, qualification tests and temporary-host orchestration |
+
+The parent launcher lives in
+[`packages/remote-signer/bin/nitro-parent.sh`](../packages/remote-signer/bin/nitro-parent.sh).
+Docker exports it as `bin/remote-signer` beside the bundled Node binary.
 
 The root Dockerfile builds application userspace and the parent runtime. Test
 helpers are added only by diagnostic targets; the EIF assembler runs outside the

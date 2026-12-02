@@ -125,7 +125,7 @@ CMD ["node", "/usr/app/packages/remote-signer/test-build/test/probe/run.js", "en
 FROM scratch AS parent
 COPY --from=nitro /usr/app /app
 COPY --from=nitro /usr/local/bin/node /bin/node
-COPY enclave/parent/remote-signer /bin/remote-signer
+COPY packages/remote-signer/bin/nitro-parent.sh /bin/remote-signer
 
 # The default target is the plain signer
 FROM remote-signer
