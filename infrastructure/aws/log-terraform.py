@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply a saved Terraform plan and append cloud lifecycle events; never erase log history."""
 import datetime
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -9,12 +10,18 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 LOG = ROOT / "RESOURCE-LOG.md"
+spec = importlib.util.spec_from_file_location("aws_audit", ROOT / "audit.py")
+audit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(audit)
 
 
 def append(deployment, action, resource, identity):
     def cell(value):
-        return str(value).replace("|", "\\|").replace("\n", " ")
+        return audit.public_text(value).replace("|", "\\|").replace("\n", " ")
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    audit.private_append(ROOT / ".local/resource-log.jsonl", json.dumps({
+        "time": now, "deployment": deployment, "action": action, "resource": resource, "identity": identity
+    }) + "\n")
     with LOG.open("a") as output:
         output.write("| " + " | ".join(map(cell, [now, deployment, action, resource, identity])) + " |\n")
         output.flush()

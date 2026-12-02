@@ -1,7 +1,7 @@
 # Single file signer: live AWS run, 2026-11-24
 
 The first deployment and all nine API checks passed on a real AL2023 Arm64 `t4g.micro`
-in `lodestar-stage`, `us-east-2`. Terraform created the deployment, Ansible configured it over
+in `AWS_PROFILE_REDACTED`, `us-east-2`. Terraform created the deployment, Ansible configured it over
 SSM and pulled the pinned image using the instance role, and the simulation client called the
 public HTTPS endpoint with certificate validation enabled. This is a non-TEE test with one
 fresh, unregistered Hoodi validator key. No signatures were broadcast.
@@ -75,3 +75,5 @@ The private local runtime, test keys, TLS private key, token, passphrase, bundle
 controller files, and the earlier local Docker fixture/container/volumes were removed. Sanitized
 results and resource history remain committed. Terraform state is retained locally for audit.
 The permanent creation/deletion record is [RESOURCE-LOG.md](../../../../../../infrastructure/aws/RESOURCE-LOG.md).
+
+Account/operator details and endpoint/IP values in these published artifacts have been redacted; metrics and lifecycle outcomes are unchanged. Private originals are retained outside Git.

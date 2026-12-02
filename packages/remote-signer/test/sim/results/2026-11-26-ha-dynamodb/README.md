@@ -1,6 +1,6 @@
 # Live host-trusted HA DynamoDB validation — 2026-11-26
 
-Deployment `test-ha-20261126` used `lodestar-stage`, account `304817156294`, Ohio:
+Deployment `test-ha-20261126` used `AWS_PROFILE_REDACTED`, account `ACCOUNT_ID_REDACTED`, Ohio:
 three AL2023 Arm64 `t4g.micro` instances across three AZs, a TCP NLB, and separate regional
 DynamoDB slashing/history tables. No enclaves were enabled. The exact image digest and
 instance metadata are recorded in the JSON evidence. The server ran Node 26.13.1; the local
@@ -66,3 +66,5 @@ the explicit EIP resource still manages the association. The corrected live plan
 the two requested deletion-protection flags, with zero replacements. Terraform validation and
 all four HA mock cases passed. The mock fixture now pins its Nitro mode, avoiding interference
 from the local host-mode tfvars (which had triggered a Terraform 1.13.5 assertion-evaluation crash).
+
+Account/operator details and endpoint/IP values in these published artifacts have been redacted; metrics and lifecycle outcomes are unchanged. Private originals are retained outside Git.

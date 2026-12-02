@@ -9,3 +9,7 @@ crash.log
 aws/resources/**/.terraform.lock.hcl
 
 __pycache__/
+
+# Account-specific backend settings and unredacted audit material
+backend.hcl
+.local/

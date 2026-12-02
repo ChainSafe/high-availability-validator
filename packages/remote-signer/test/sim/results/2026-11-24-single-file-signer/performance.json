@@ -36,7 +36,7 @@
     "restartCount": 0,
     "imageId": "sha256:199de9ccaf13ce82656844bc2f087c95a7c4d1ff1882317a42a9f56836adf73c",
     "imageDigests": [
-      "304817156294.dkr.ecr.us-east-2.amazonaws.com/test-file-20261124-signer@sha256:8ad1d74437f14c6c8a560ef2ffea68b908470c8a2f705381db4f162acbe3f96c"
+      "ACCOUNT_ID_REDACTED.dkr.ecr.us-east-2.amazonaws.com/test-file-20261124-signer@sha256:8ad1d74437f14c6c8a560ef2ffea68b908470c8a2f705381db4f162acbe3f96c"
     ],
     "source": {
       "org.opencontainers.image.revision": "70589d27ad9e396a071f50728af32c9f1cf6c0bb"

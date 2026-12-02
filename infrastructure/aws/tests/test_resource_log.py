@@ -16,6 +16,21 @@ spec.loader.exec_module(journal)
 
 
 class ResourceLog(unittest.TestCase):
+    def test_public_journal_redacts_account_but_preserves_every_event_privately(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            log = root / "RESOURCE-LOG.md"
+            with patch.object(journal, "ROOT", root), patch.object(journal, "LOG", log):
+                for action in ["create", "delete"]:
+                    journal.append("test", action, "KMS key", "arn:aws:kms:us-east-2:123456789012:key/example")
+            public = log.read_text()
+            self.assertEqual(len(public.splitlines()), 2)
+            self.assertNotIn("123456789012", public)
+            self.assertIn("ACCOUNT_ID_REDACTED:key/example", public)
+            private = [json.loads(line) for line in (root / ".local/resource-log.jsonl").read_text().splitlines()]
+            self.assertEqual([entry["action"] for entry in private], ["create", "delete"])
+            self.assertTrue(all("123456789012" in entry["identity"] for entry in private))
+
     def test_backend_versions_include_deleted_locks_but_not_neighbors_or_old_versions(self):
         started = datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc)
         key = "deployments/test.tfstate"

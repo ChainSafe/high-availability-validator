@@ -96,7 +96,7 @@
         "elbv2",
         "describe-load-balancers",
         "--load-balancer-arns",
-        "arn:aws:elasticloadbalancing:us-east-2:304817156294:loadbalancer/net/test-ha-20261126/f9eb13eec115fd4b"
+        "arn:aws:elasticloadbalancing:us-east-2:ACCOUNT_ID_REDACTED:loadbalancer/net/test-ha-20261126/f9eb13eec115fd4b"
       ],
       "result": "not found",
       "expectedCode": "LoadBalancerNotFound"
@@ -106,7 +106,7 @@
         "elbv2",
         "describe-target-groups",
         "--target-group-arns",
-        "arn:aws:elasticloadbalancing:us-east-2:304817156294:targetgroup/test-ha-20261126/e19ce09bedf98566"
+        "arn:aws:elasticloadbalancing:us-east-2:ACCOUNT_ID_REDACTED:targetgroup/test-ha-20261126/e19ce09bedf98566"
       ],
       "result": "not found",
       "expectedCode": "TargetGroupNotFound"
@@ -116,7 +116,7 @@
         "elbv2",
         "describe-listeners",
         "--listener-arns",
-        "arn:aws:elasticloadbalancing:us-east-2:304817156294:listener/net/test-ha-20261126/f9eb13eec115fd4b/09ed182480050ca6"
+        "arn:aws:elasticloadbalancing:us-east-2:ACCOUNT_ID_REDACTED:listener/net/test-ha-20261126/f9eb13eec115fd4b/09ed182480050ca6"
       ],
       "result": "not found",
       "expectedCode": "ListenerNotFound"

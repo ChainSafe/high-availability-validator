@@ -67,7 +67,7 @@
         "startedAt": "2026-11-26T04:48:25.570464075Z",
         "imageId": "sha256:366d4fb1b2d42cc5f019ed199b8597829243b742498627785846c84c33622d03",
         "imageDigests": [
-          "304817156294.dkr.ecr.us-east-2.amazonaws.com/test-ha-20261126-signer@sha256:4cdb11469dc14c9e7cad6a404297ded193c1bd6648893c75d17ee18656772a0a"
+          "ACCOUNT_ID_REDACTED.dkr.ecr.us-east-2.amazonaws.com/test-ha-20261126-signer@sha256:4cdb11469dc14c9e7cad6a404297ded193c1bd6648893c75d17ee18656772a0a"
         ],
         "source": {
           "org.opencontainers.image.revision": "86ceed4"
@@ -83,7 +83,7 @@
         "startedAt": "2026-11-26T04:47:38.770872413Z",
         "imageId": "sha256:366d4fb1b2d42cc5f019ed199b8597829243b742498627785846c84c33622d03",
         "imageDigests": [
-          "304817156294.dkr.ecr.us-east-2.amazonaws.com/test-ha-20261126-signer@sha256:4cdb11469dc14c9e7cad6a404297ded193c1bd6648893c75d17ee18656772a0a"
+          "ACCOUNT_ID_REDACTED.dkr.ecr.us-east-2.amazonaws.com/test-ha-20261126-signer@sha256:4cdb11469dc14c9e7cad6a404297ded193c1bd6648893c75d17ee18656772a0a"
         ],
         "source": {
           "org.opencontainers.image.revision": "86ceed4"
@@ -99,7 +99,7 @@
         "startedAt": "2026-11-26T04:47:38.623174442Z",
         "imageId": "sha256:366d4fb1b2d42cc5f019ed199b8597829243b742498627785846c84c33622d03",
         "imageDigests": [
-          "304817156294.dkr.ecr.us-east-2.amazonaws.com/test-ha-20261126-signer@sha256:4cdb11469dc14c9e7cad6a404297ded193c1bd6648893c75d17ee18656772a0a"
+          "ACCOUNT_ID_REDACTED.dkr.ecr.us-east-2.amazonaws.com/test-ha-20261126-signer@sha256:4cdb11469dc14c9e7cad6a404297ded193c1bd6648893c75d17ee18656772a0a"
         ],
         "source": {
           "org.opencontainers.image.revision": "86ceed4"
@@ -107,8 +107,8 @@
         "marker": "test-ha-20261126"
       }
     ],
-    "endpoint": "https://test-ha-20261126-f9eb13eec115fd4b.elb.us-east-2.amazonaws.com",
-    "targetGroup": "arn:aws:elasticloadbalancing:us-east-2:304817156294:targetgroup/test-ha-20261126/e19ce09bedf98566"
+    "endpoint": "https://nlb-a6f2d56bb529.example.invalid",
+    "targetGroup": "arn:aws:elasticloadbalancing:us-east-2:ACCOUNT_ID_REDACTED:targetgroup/test-ha-20261126/e19ce09bedf98566"
   },
   "client": {
     "platform": "darwin",

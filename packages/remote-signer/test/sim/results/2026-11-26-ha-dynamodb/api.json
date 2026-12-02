@@ -1,6 +1,6 @@
 {
-  "profile": "lodestar-stage",
-  "account": "304817156294",
+  "profile": "AWS_PROFILE_REDACTED",
+  "account": "ACCOUNT_ID_REDACTED",
   "region": "us-east-2",
   "deployment": "test-ha-20261126",
   "tee": "none",
