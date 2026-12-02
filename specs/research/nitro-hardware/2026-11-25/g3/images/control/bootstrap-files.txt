@@ -1,4 +1,0 @@
-dev
-init
-nsm.ko
-1346 blocks

@@ -518,3 +518,9 @@ requires reconciling its partial state before cleanup. Keep this file after ever
 | 2026-11-25T11:19:05+00:00 | nitro-hardware | end | Terraform saved plan | exit=0; managed resources remaining=0 |
 | 2026-11-25T11:20:13+00:00 | test-nitro-1125-g4 | cleanup verified | AWS resources and dependent artifacts | 21 direct checks; evidence=specs/research/nitro-hardware/2026-11-25/g4/cleanup.json; host images, archives and temporary runtime files removed with root EBS |
 | 2026-11-25T11:20:13+00:00 | test-nitro-1125-g4 | retained until 2026-12-02 07:18:30.085000-04:00 | Test KMS key | arn:aws:kms:us-east-2:304817156294:key/347ba783-ece8-4519-879e-c45db2f38b2c; PendingDeletion; mandatory seven-day waiting period |
+
+Documentation policy, 2026-12-02: raw qualification captures referenced by the
+historical entries above are no longer kept in the repository tree. The
+[qualification report](../../specs/research/nitro-kernel-hardware-results.md) keeps
+the methodology, test cases, outcomes, build identities and cleanup summary.
+Creation and deletion entries above remain unchanged.

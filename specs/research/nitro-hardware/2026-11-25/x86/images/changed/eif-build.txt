@@ -1,7 +1,0 @@
-Output file: enclave/hardware/out/changed/probe.eif
-{
-  "HashAlgorithm": "Sha512_48 { .. }",
-  "PCR0": "59d6b6b6d5f5cfc8f71b445c8a0bf22f128cfe69516ea5797a3c5530cf310ee2b5edda6e568b8ea8ca8732c102709096",
-  "PCR1": "17389705c63d0256f183a179307bf32a76bf3ddcba7c359d9c353d7d7e0c712a0960606c2ada1c1255d72c87ba8d6b73",
-  "PCR2": "7259c3c5a2b080587ddff58092b2d8a210b99f5665f8698ccb5c7ef712ba3446c170cbb72d2ed085847970defec257a4"
-}

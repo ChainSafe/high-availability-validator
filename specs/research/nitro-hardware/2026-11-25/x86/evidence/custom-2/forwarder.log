@@ -1,3 +1,0 @@
-Nov-25 11:12:45.989[]                 [33mwarn[39m: This is the probe image: diagnostics only, it is not a signer
-Nov-25 11:12:45.991[]                 [32minfo[39m: Probe ready port=9000, tee=nitro
-Nov-25 11:12:46.202[]                 [32minfo[39m: Forwarder ready host=127.0.0.1, port=9000, tee=nitro

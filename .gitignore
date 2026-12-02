@@ -46,3 +46,6 @@ kurtosis/adversarial/*.obtained.json
 
 # Separately compiled hardware diagnostics
 packages/remote-signer/test-build/
+
+# Qualification captures are temporary; commit the methodology and result summary.
+specs/research/nitro-hardware/

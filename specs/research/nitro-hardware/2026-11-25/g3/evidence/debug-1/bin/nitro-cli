@@ -1,5 +1,0 @@
-#!/bin/sh
-if [ "$1" = run-enclave ]; then
- exec /usr/bin/nitro-cli "$@" --debug-mode
-fi
-exec /usr/bin/nitro-cli "$@"

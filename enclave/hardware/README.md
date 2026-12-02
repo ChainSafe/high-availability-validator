@@ -187,4 +187,7 @@ memory and are redacted from saved command output. Run it using the Ansible venv
 Python. Do not commit state, tfvars, credentials, presigned URLs or private keys.
 
 Destroy promptly, inspect partial state on failures, verify resource absence
-directly through AWS APIs, append deletion records, and retain sanitized evidence.
+directly through AWS APIs, and append deletion records. Commit the methodology,
+test cases, result summary, failures/limitations and build identities. Raw console
+logs, command responses and per-request captures are temporary run output: do not
+commit them or create a backup archive. Keep the append-only AWS resource ledger.
