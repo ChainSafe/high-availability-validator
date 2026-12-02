@@ -136,7 +136,7 @@ queueing as worthwhile investigation points in that setup; they do not establish
 Linux, or enclave performance. The memory store has no durability.
 
 As of this research, application wiring for networked stores and real PostgreSQL/Nitro performance
-validation remain open in [TODO.md](./TODO.md) and [09-implementation.md](./09-implementation.md).
+validation remain open in [TODO.md](../../TODO.md) and [09-implementation.md](./09-implementation.md).
 Validate the full deployment path before declaring capacity, including key loading, restart time,
 TLS, native bindings, clock checks, and safe recovery of authoritative state.
 

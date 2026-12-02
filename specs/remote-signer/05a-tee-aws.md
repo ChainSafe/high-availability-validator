@@ -1,6 +1,6 @@
 # 05a — TEE on AWS (Nitro Enclaves)
 
-How the `nitro` platform of [05](./05-tee.md) works on AWS, end to end. Checked 2026-11-18. Decisions D-a, D-d, D-g, D-i applied 2026-11-22 ([TODO](./TODO.md)).
+How the `nitro` platform of [05](./05-tee.md) works on AWS, end to end. Checked 2026-11-18. Decisions D-a, D-d, D-g, D-i applied 2026-11-22 ([TODO](../../TODO.md)).
 
 - `[A#]` = primary source, listed in [Sources](#sources).
 - **Unverified** = not confirmed from a primary source or a test; each is in [Open items](#open-items).
@@ -428,7 +428,7 @@ Restart: the supervisor restarts the forwarder, which launches a new enclave; it
 
 ## Differences from 04 and 05
 
-Pending edits; listed in [TODO](./TODO.md).
+Pending edits; listed in [TODO](../../TODO.md).
 
 | Spec text | This document |
 | --- | --- |

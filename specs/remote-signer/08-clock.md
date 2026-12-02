@@ -16,7 +16,7 @@ The guarantee is conditional: at most one selected operator lies or violates its
 
 **Still required for production:** counter qualification where the platform policy requires it (Nitro's elapsed-counter trust is accepted below); certificate bootstrap; a run of the default operators from the deployment's network; clock state in metrics and health reporting; application integration measurements. The application's 500 ppm allowance is an operating assumption, not a measured hardware bound. `SystemClock` and `StoreClock` make **no ±1 s claim**.
 
-**Decided 2026-11-22 (D-g):** the TEE clock is to be built: NTS `TimeSource` adapters, a datagram relay in the Nitro forwarder, `QuorumClock` in the application ([TODO](./TODO.md) 39).
+**Decided 2026-11-22 (D-g):** the TEE clock is to be built: NTS `TimeSource` adapters, a datagram relay in the Nitro forwarder, `QuorumClock` in the application ([TODO](../../TODO.md) 39).
 
 **D-n, decided by building, to confirm:** the instruction of 2026-11-23 was to build the network time adapters. That was read as: an own client in the signer, no second process in the enclave. It departs from the recommendation below (a mature implementation as a helper). What it costs and what limits it: [NTS adapter](#nts-adapter).
 
