@@ -33,16 +33,7 @@ class PublicAudit(unittest.TestCase):
                 self.assertEqual(audit.public_text(source), redacted)
                 self.assertEqual(audit.public_text(redacted), redacted)
 
-    def test_structured_evidence_preserves_metrics_and_digests(self):
-        original = {"account": "123456789012", "successes": 352, "cleanup": True,
-                    "images": ["sha256:" + "a1" * 32], "latency": {"p95": 135.0}}
-        result = audit.public_value(original)
-        self.assertEqual(result["account"], "ACCOUNT_ID_REDACTED")
-        self.assertEqual({k: v for k, v in result.items() if k != "account"},
-                         {k: v for k, v in original.items() if k != "account"})
-        self.assertEqual(original["account"], "123456789012")
-
-    def test_private_journal_and_snapshots_are_protected_and_preserved(self):
+    def test_private_journal_is_protected_and_preserved(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
             log = directory / "private" / "resource-log.jsonl"
@@ -50,15 +41,6 @@ class PublicAudit(unittest.TestCase):
             audit.private_append(log, '{"action":"delete"}\n')
             self.assertEqual(log.stat().st_mode & 0o777, 0o600)
             self.assertEqual(len(log.read_text().splitlines()), 2)
-            public = directory / "evidence.json"
-            public.write_text('{"account":"123456789012"}')
-            with patch.object(audit, "PRIVATE", directory / "private"):
-                first = audit.snapshot(public)
-                self.assertEqual(audit.snapshot(public), first)
-                copies = list((directory / "private/audit-originals").iterdir())
-                self.assertEqual(len(copies), 1)
-                self.assertEqual(copies[0].read_bytes(), first)
-                self.assertEqual(copies[0].stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":

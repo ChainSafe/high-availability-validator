@@ -67,7 +67,8 @@ local files and must not be included in Ansible output, test results or Git.
 Wait for all three NLB targets to be healthy, then run the committed simulation suites. The
 baseline API suite is shared with the file recipe and verifies signatures over the NLB. HA
 checks use SSM port forwarding to verify each exact replica, preserving TLS certificate checks;
-they do not open another public ingress port. Record results and commit resource-log changes.
+they do not open another public ingress port. Keep generated results outside Git and commit the
+required resource-log changes. Summarize validation in the PR description.
 Run bounded performance tests only after functional and persistence checks pass. Short tests on
 burstable hosts do not establish production capacity or a sustained signing SLA.
 

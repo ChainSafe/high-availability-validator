@@ -1,0 +1,5 @@
+# Generated live-run artifacts belong in private or CI artifact storage.
+/results/
+/runtime/
+*.tap
+*.log

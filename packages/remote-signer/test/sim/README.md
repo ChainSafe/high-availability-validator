@@ -34,8 +34,8 @@ using DynamoDB have no signer voting quorum: one remaining healthy signer can co
 
 The suite restores its firewall rules and services and closes its test sessions in cleanup.
 It appends session creation/termination and reboot events to the resource log; commit that log
-after the run. Inspect `ha-results.json` in the private runtime directory before copying evidence
-into `results/`. NLB convergence timings include SSM control latency and are observations, not
+after the run. Keep `ha-results.json` in the ignored runtime directory or private artifact storage.
+Do not commit run output. NLB convergence timings include SSM control latency and are observations, not
 an availability SLA. SSM tunnels validate replica correctness; use the public NLB path for the
 performance run. Preserve the HA host metadata alongside that result. A process stop is not an
 AZ outage, and the short performance workload still measures retries rather than fresh writes.
@@ -116,8 +116,8 @@ status and signature are checked for every request, and a BLS signature is verif
 before measurement. The result records successes, failures, throughput and p50/p95/p99/max latency
 in a bounded histogram. It includes client architecture/runtime, concurrency, duration, and the
 host observation (instance type/AMI, CPU architecture/count, memory, image digest/source revision)
-when the AWS host suite has produced one. Results are written under `SIM_RUNTIME` and can be copied
-to `test/sim/results/` for review after checking that they contain no secrets. Missing host metadata
+when the AWS host suite has produced one. Results are written under ignored `SIM_RUNTIME`.
+Store reviewed reports as private/CI artifacts; `test/sim/results/` is also ignored. Missing host metadata
 means the run is not sufficient for an architecture comparison.
 
 Use the same source, key count, request mix, concurrency and load-generator placement when comparing
@@ -135,8 +135,11 @@ key release, DynamoDB adapters and bundle-held store credentials before they can
 results. Boot-only KMS credentials do not require runtime refresh; test expiry/refresh if temporary
 credentials are later used for the running database client.
 
-After each run, retain the reviewed results and append resource deletion events to the committed
+After each run, retain reviewed results outside Git and append resource deletion events to the committed
 cloud log while tearing down resources through the deployment workflow. Delete private fixture
 files after successful cleanup; preserve the lifecycle log permanently.
 
-Before committing results, follow the [account redaction procedure](../../../../infrastructure/aws/PUBLICATION.md). Keep raw runtime files private.
+Commit test cases, helpers and run instructions. Generated JSON, TAP, transcripts, host inventories
+and benchmark reports are runtime artifacts and must not be committed. Summarize relevant validation
+in the PR description. The separately required [resource lifecycle log](../../../../infrastructure/aws/RESOURCE-LOG.md)
+remains committed with [account details redacted](../../../../infrastructure/aws/PUBLICATION.md).

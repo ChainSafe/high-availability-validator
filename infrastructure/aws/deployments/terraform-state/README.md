@@ -92,7 +92,7 @@ State uses native S3 lock files; there is no DynamoDB lock table or customer-man
 Never disable locking to work around another operator. Cleanup retains the final empty state
 and all previous versions. Deleted lock files retain historical versions too.
 
-## Live validation and public evidence
+## Live validation
 
 After initializing the foundation, run from the repository root:
 
@@ -106,7 +106,8 @@ bucket from initialized private backend metadata and checks the administrator ag
 variable file. It verifies live controls, encrypted/versioned state, lock contention/release, and
 a no-change plan. Temporary lock versions are journaled even on failure. The committed journal
 redacts account/operator details; private originals remain under ignored `infrastructure/aws/.local/`.
-Follow [the publication procedure](../../PUBLICATION.md) before committing simulation output.
+Keep simulation output in private/CI artifact storage; commit only test code, instructions and the
+required resource lifecycle journal. See [publication rules](../../PUBLICATION.md).
 
 For production audit logging, add S3 access logging, CloudTrail data events and CloudWatch through
 the account's observability setup. This foundation does not configure those services.

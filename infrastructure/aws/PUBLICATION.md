@@ -18,24 +18,19 @@ IDs and key pseudonyms still connect creation and deletion entries. The active A
 is also redacted. Private files have mode 0600 and stay outside Git.
 
 For manual cloud operations use the journal's `append` function instead of appending raw text.
-For saved test output, keep the runtime directory private, copy only reviewed non-secret evidence
-to `test/sim/results/`, then run:
+This redactor is not a general secret scanner: never include private keys, bearer tokens,
+passwords, full state, or credential-bearing command output in either journal. Review the diff
+before committing. Share full audit records through private storage if needed; ignored local
+files are not a team backup.
 
-```sh
-AWS_PROFILE=your-stage-profile python3 infrastructure/aws/audit.py \
-  packages/remote-signer/test/sim/results/RUN/result.json
-```
+Commit test cases and run instructions. Generated test transcripts, JSON results, host snapshots,
+and benchmark reports stay in the ignored runtime/results directories or private/CI artifact
+storage. Do not commit generated results, even if redacted. Summarize validation in the PR
+without embedding account-specific details. The resource lifecycle log is the explicitly required
+exception, and retains every creation/update/deletion entry.
 
-The helper saves a content-addressed private original under `.local/audit-originals/`, then
-redacts the public copy in place. JSON metrics, pass/fail results, timestamps and image digests
-are preserved. Apply it to Markdown or TAP evidence too. It is not a general secret scanner:
-never include private keys, bearer tokens, passwords, full state, or credential-bearing command
-output in either journal. Review the diff before committing. Share raw audit evidence through
-private storage if needed; ignored local files are not a team backup.
-
-The publication cleanup preserves every existing lifecycle row while redacting its identifying
-fields. Those public placeholders are not valid AWS resource addresses and must never be copied
-into live configuration. Historical test evidence is annotated as redacted, not raw output.
+The public log's placeholders are not valid AWS resource addresses and must never be copied into
+live configuration. Original historical log records remain privately archived outside Git.
 
 A squash merge omits the source branch's intermediate commits from the target branch, but does
 not erase existing commits on that target, old PR refs, forks, clones or caches. Account details
