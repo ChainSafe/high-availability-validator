@@ -80,6 +80,14 @@ jobs:
         run: |
           docker run --rm remote-signer-enclave node /usr/app/packages/remote-signer/bin/remote-signer.js --version
           docker run --rm remote-signer-enclave node /usr/app/packages/remote-signer/bin/remote-signer.js --help
+      - name: Build and start the probe image and export the parent's files
+        if: matrix.build == 'a'
+        run: |
+          docker build --target enclave-probe --progress plain -t remote-signer-probe .
+          docker run --rm remote-signer-probe node /usr/app/packages/remote-signer/test-build/test/probe/run.js --help
+          docker build --target parent --output type=local,dest=out/parent .
+          test -x out/parent/bin/remote-signer && test -x out/parent/bin/node
+          rm -rf out/parent
       # The kernel is reproduced by its own workflow; take the newest one built from main.
       - name: Fetch the kernel
         env:

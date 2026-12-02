@@ -180,7 +180,7 @@ Built by the repository `Dockerfile`; commands and expected results: [`enclave/R
 
 - `nitro-cli build-enclave` takes the command from the image's `CMD` and uses `ENTRYPOINT` only when there is no `CMD` [A25].
 - The addon is linked against glibc 2.28. Linked against the build image's glibc 2.36 it does not load on Amazon Linux 2023 (glibc 2.34): observed 2026-11-23.
-- **Not reproducible yet**: base image by tag, unpinned build stage packages, stock `nitro-cli` kernel. PCRs of these images are for testing only (TODO 9, 38).
+- Images built with `nitro-cli build-enclave` use the stock kernel and are not reproducible: their PCRs are for testing only. The `enclave` target assembled with `eif_build` reproduces across independent builds since 2026-12-02 ([what fixes it](../../enclave/build/README.md#application-filesystem), TODO 28).
 
 ### Hardware probe
 
