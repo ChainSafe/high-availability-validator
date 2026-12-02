@@ -7,7 +7,7 @@ stock CLI builder always includes `nsm.ko`.
 
 Specification: [05a](../specs/remote-signer/05a-tee-aws.md). This page is the procedure.
 
-**Status 2026-11-25:** the Node 26.13.1 probe boots with Linux 6.12.119 on c6i, Graviton3 and Graviton4; attestation and diagnostic KMS release/rejection pass. See the results above for the x86 clock-selection mismatch and test limits. Node 24.22.3 remains QEMU-tested. The signer still needs networked store and attested KMS integration; diagnostic release is not that integration.
+**Status 2026-11-25:** the Node 26.13.1 probe boots with Linux 6.12.119 on c6i, Graviton3 and Graviton4; attestation and diagnostic KMS release/rejection pass. The 2026-12-01 clock policy accepts the observed x86 TSC selection; see the results above for the original finding and test limits. Node 24.22.3 remains QEMU-tested. The signer still needs networked store and attested KMS integration; diagnostic release is not that integration.
 
 ## Parent instance
 

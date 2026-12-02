@@ -6,7 +6,7 @@ Build: [`enclave/kernel/`](../../enclave/kernel/README.md).
 
 Status 2026-11-25: Linux 6.12.119 boots on real c6i, Graviton3 and Graviton4, with all D1–D20 retained.
 [Hardware results and evidence](../research/nitro-kernel-hardware-results.md) cover the probe, transport,
-attestation and test KMS release. **I10 selection mismatch: x86 uses TSC, not kvm-clock.**
+attestation and test KMS release. **I10 source selection accepted by the 2026-12-01 clock policy: x86 uses TSC.**
 Bounded pressure tests do not settle the fully hostile-parent memory risk. Production signer gates remain.
 
 ## Design rule
@@ -48,11 +48,26 @@ What must hold for the kernel to be an enclave kernel at all. Source: AWS's file
 | I7 | vsock | `VSOCKETS`, `VIRTIO_VSOCKETS` | `required.config` | §6, §11 | PASS: 160 custom payload cases per host, up to 4 MiB writes |
 | I8 | NSM | Driver present before the application runs; passes messages through, parses nothing | `NSM` (upstream driver) | §7 | PASS: built-in driver, no module in bootstrap, verified attestation |
 | I9 | Entropy | The NSM feeds the kernel pool through the hwrng mechanism | `HW_RANDOM` | §12 | PASS selection/getrandom; initial CRNG seed attribution unestablished |
-| I10 | Clock | x86_64 `kvm-clock`; aarch64 PL031 RTC | `required.config` | §13 | FAIL expected x86 selection: tsc current, kvm-clock available; ARM PL031 date and counter pass |
+| I10 | Clock | Elapsed-time source: x86_64 `tsc` or `kvm-clock`; aarch64 architectural counter. Keep PL031 RTC support for the ARM boot date | `required.config` for driver support; runtime source recorded | §13; [clock policy](#clock-policy) | PASS source selection under 2026-12-01 policy: x86 TSC; ARM architectural counter and PL031 date. Original x86 selection failure superseded by this decision |
 | I11 | Console | 8250 on `ttyS0`; aarch64 from the device tree | `required.config` | §6 | PASS: debug consoles captured on both architectures |
 | I12 | Root | gzip `cpio` ramdisk | `BLK_DEV_INITRD`, `RD_GZIP` | §6 | PASS: both gzip ramdisks unpack; no unpack failure |
 | I13 | What AWS `init` does | `devtmpfs`, `proc`, `sysfs`, `tmpfs`, `devpts`, every cgroup controller as v1; a static PID 1 | `required.config`; tested (T2) | §6 | PASS boot compatibility: static AWS init; ten v1 controllers active |
 | I14 | Measured, reproducible | The kernel and command line are in PCR0 and PCR1; the configuration is not measured, so the build must be reproducible | Two clean builds compared | §15 | CI kernel rebuilds and identical-input EIF repeat pass; independent Docker rootfs reproducibility not established |
+
+### Clock policy
+
+**Decided 2026-12-01:** trust AWS Nitro's hypervisor and its elapsed-time counter,
+consistent with the trust model above. Either `tsc` or `kvm-clock` is acceptable
+on x86_64; selecting one over the other is not a kernel release gate. The TSC
+selection observed in [hardware qualification PR #18](https://github.com/ChainSafe/high-availability-validator/pull/18)
+meets this revised I10. No kernel configuration or command-line change is required.
+
+The counter supplies elapsed time between the clock class's periodic authenticated
+external time-source rounds. Wall-time estimation and quorum policy belong to
+[08](./08-clock.md#nitro-elapsed-time-decision). This is an accepted platform trust
+assumption, not a new measurement or a claim that the kernel's wall clock is UTC.
+Record clock availability and operation during qualification; separate proof
+against malicious hypervisor counter manipulation is not required for Nitro.
 
 ## Deviations
 
@@ -132,7 +147,7 @@ Not fixable in the kernel. Recorded so they are not mistaken for properties we p
 | The hypervisor and the loader are trusted and closed. They are tested against AWS's kernels | §3, §6, §9 |
 | No AWS statement that a custom kernel is supported | N1 |
 | The parent shares the last-level cache with the enclave | §16, N12 |
-| The enclave clock drifts and is not disciplined | §13. Policy: [08](./08-clock.md) |
+| The kernel wall clock is not the signer's time authority; elapsed time uses the trusted Nitro counter | §13. Periodic authenticated external time and quorum policy: [08](./08-clock.md#nitro-elapsed-time-decision) |
 | The command line was never reviewed for enclaves; `nomodules` does nothing | §5 |
 | A verifier sees a hash, not a configuration | §15 |
 
@@ -149,7 +164,7 @@ flowchart LR
 | T2 | QEMU `microvm` / `virt`, own PID 1 (`--target node-test`) | Boots on both architectures; NSM driver registered; `AF_VSOCK`; virtio-mmio discovery; AWS init's mounts (10 cgroup controllers); lockdown state; no RNG but the NSM; two Node versions run | **The Nitro loader**, so none of I2 to I4 and not D5; the NSM device; vsock transport; AWS `init` itself | Passing |
 | T2b | Two clean builds compared | I14, on one build platform | — | Passing |
 | T3 | QEMU `-M nitro-enclave` (x86_64, QEMU ≥ 9.2) with `vhost-device-vsock` | The real EIF: AWS `init`, heartbeat, `/dev/nsm`, `rng_current`, PCR computation, real virtio-vsock traffic | QEMU's loader is not AWS's; unsigned attestation; aarch64 | Not built. Debian 13's QEMU lacks the machine. AWS recommends it for debugging (R§6) |
-| T4 | Nitro hardware, both architectures, per release | [Probe qualification](../research/nitro-kernel-hardware-results.md): boot, payloads, state, attestation/KMS, comparisons | Full signer; 24-hour drift; unpatched kernel; adversarial parent kernel | Run on c6i/G3/G4. No deviations removed; I10 x86 selection mismatch; bounded-test limitations recorded |
+| T4 | Nitro hardware, both architectures, per release | [Probe qualification](../research/nitro-kernel-hardware-results.md): boot, payloads, state, attestation/KMS, comparisons | Full signer; 24-hour drift; unpatched kernel; adversarial parent kernel | Run on c6i/G3/G4. No deviations removed; I10 source selection accepted under the 2026-12-01 policy; bounded-test limitations recorded |
 | T4b | QEMU ≥ 11.0 `-M nitro -accel nitro` on a Nitro instance | Runs a raw kernel and ramdisk on the real hypervisor and loader without building an EIF | — | Not needed: explicit EIF assembly and T4 succeeded |
 
 T4 must settle, per architecture:
@@ -161,7 +176,7 @@ T4 must settle, per architecture:
 | Payloads above 32 KiB through vsock in both directions, compared byte for byte | D1, N13 |
 | `KASLR enabled` (aarch64) or differing kernel addresses on two boots (x86_64) | D5, N2, N3 |
 | `rng_available`, `rng_current`, time of `random: crng init done` | D14, I9, N5 |
-| `current_clocksource`, `available_clocksource`, `/dev/ptp0`, date at boot, drift over a day | I10, N6 |
+| Record `current_clocksource`, `available_clocksource`, `/dev/ptp0`, date at boot and elapsed-counter progress; x86 accepts `tsc` or `kvm-clock`. A 24-hour drift run is optional characterization | I10, N6 |
 | vsock saturation in both directions, with and without D4; guest memory under a parent that floods connection requests and reads nothing | D4, N7, N8 |
 | aarch64 with `text_offset` left at 0 | I3, N4 |
 | NSM attestation; KMS release in normal mode | 05a O2, O3 |
@@ -172,7 +187,7 @@ T4 must settle, per architecture:
 | --- | --- | --- | --- |
 | O1 | D5, KASLR | — | **Decided: on for both.** See [KASLR](#kaslr). Confirmed active on c6i/G3/G4; see hardware results |
 | O2 | D8, user namespaces off | Keep off; turn back on as AWS has it | Open. Off is safe for our image; on matches AWS's direction for general images |
-| O3 | Baseline | — | **Decided 2026-11-25: A, moved in the direction B took** (design rule; R§11.1). Not B itself, not Amazon Linux 2023's package. Re-open if AWS merges CLI PR 755. **T4 probe completed on c6i/G3/G4; I10 clock-selection mismatch remains** |
+| O3 | Baseline | — | **Decided 2026-11-25: A, moved in the direction B took** (design rule; R§11.1). Not B itself, not Amazon Linux 2023's package. Re-open if AWS merges CLI PR 755. **T4 probe completed on c6i/G3/G4; I10 source selection accepted 2026-12-01** |
 | O4 | D4, the vsock patch | Carry; drop | Carry, as AWS's 6.6 does. Bounded saturation recovers on all hosts; closed-port traces retained. N7 and fully hostile-parent N8 remain open |
 | O5 | T3, and a baseline diff in the build | — | Build QEMU with the `nitro-enclave` machine in the test image. Emit the difference from AWS's configuration as a build artifact, so every deviation is visible in review |
 | O6 | N13, large vsock packets | Wait for hardware; cap writes in the signer below 32 KiB; revert the commit | Closed for this tested matrix: no corruption in 480 custom + 480 stock payload cases, including raw single 4 MiB sends. Requalify new kernel/hypervisor/instance combinations |

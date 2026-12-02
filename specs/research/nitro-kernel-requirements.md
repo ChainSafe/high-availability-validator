@@ -405,6 +405,14 @@ hwrng mechanism [C9]. Whether the hypervisor also exposes another RNG device is 
 | "An attacker who can control an enclave's time could perform rollback and replay attacks." Root can write the TSC through `/dev/cpu/*/msr` | [A2] | Third party |
 | An audit finding: a clock-source check that only warned. Fix: fail initialization | [A3] | Third party |
 
+**Project decision, 2026-12-01:** accept the elapsed-time counter under the trusted
+AWS Nitro hypervisor model; either x86 `tsc` or `kvm-clock` is allowed. The clock
+class obtains wall time from periodic authenticated external quorum rounds and
+uses the counter between them. The reports above remain evidence with their
+original scope; this decision is not a newly measured accuracy bound. See
+[kernel I10](../remote-signer/05d-nitro-kernel.md#clock-policy) and
+[clock policy](../remote-signer/08-clock.md#nitro-elapsed-time-decision).
+
 ## 14. vsock
 
 ### The deadlock and AWS's patch

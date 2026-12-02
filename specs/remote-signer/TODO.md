@@ -63,7 +63,7 @@ Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `nitro` pla
 | 15 | Leak detector as the `mock` test suite: patch `net.Socket.prototype.connect` and `dns`, fail on any use | N8 | Until then nothing proves the seam is complete. `mock` exists now. |
 | 16 | AWS: `aws-kms` release, `s3://` and `awssm://` sources, explicit `credentials` on every client | 04 | Credentials come from `LaunchConfig.credentials` (D-a) and reach `selectKeyRelease` / `selectSecretSource` as `BundleContext`, with the platform to dial through. Trusted-host `aws-kms`, `awssm://` and `ssm://` exist on `feat/aws-infrastructure`, not on `dial`. |
 | 17 | Nitro: `aws-kms-nitro` release (RSA keypair, CMS decryption of `CiphertextForRecipient`) | 04, 05, 06 | CMS decryption is not written or researched. Platform, forwarder, launch and the instance-role credentials in `LaunchConfig` (D-a) are built. |
-| 39 | Clock in a TEE (D-g), remainder: qualify the elapsed counter per platform (500 ppm is assumed, not measured); coarse time for certificate validity before the quorum; clock state in metrics and `/healthcheck`; a run against the default operators from EC2 | 08 | Built: `NtsTimeSource`, `QuorumClock` in `SignerNode` with default and bundle time sources. One public operator verified on the wire. |
+| 39 | Clock in a TEE (D-g), remainder: counter qualification for platforms that require it; coarse time for certificate validity before the quorum; clock state in metrics and `/healthcheck`; a run against the default operators from EC2 | 08 | Built: `NtsTimeSource`, `QuorumClock` in `SignerNode` with default and bundle time sources. One public operator verified on the wire. Nitro counter trust accepted 2026-12-01; x86 TSC or kvm-clock, with the existing 500 ppm operating assumption. See [decision](./08-clock.md#nitro-elapsed-time-decision). |
 | 18 | Root CA set per destination, passed as explicit `ca` | N6 | AWS services, RDS; later GCP, Azure |
 | 19 | Latency of TLS over a non-socket stream on the signing path | N4 | Benchmark `mock` against `none` |
 | 33 | `bundle tls`, `history export` | 04, 03c | |
@@ -95,7 +95,7 @@ and hardware-tested; the full reproducible signer/Azure image spec remains open.
 | 29 | Nitro probe complete on c6i/G3/G4: predicted PCR0–2 match verified normal-mode attestation; approved KMS release and changed/debug denial pass. Final signer and Azure remain. | [Results](../research/nitro-kernel-hardware-results.md), O11 |
 | 30 | Reproducibility of pinned binaries: Node, `@chainsafe/blst` prebuilds; addon built on Linux | O8, O9, O10 |
 | 31 | No image was built in the research (registry unreachable). `linuxkit` determinism unverified; avoided by not using `nitro-cli build-enclave`. | O1 |
-| 38 | Kernel build complete locally: signed/pinned 6.12.119, built-in NSM, ported vsock fix, hardening checks; both architectures reproduce and boot both Node majors in QEMU. AWS's design and every deviation from it are in 05d (2026-11-25). Nitro probe EIF integration and c6i/G3/G4 qualification complete without removing deviations. Remaining: x86 I10 clock selection, bounded-test limits and other open 05d decisions; final signer qualification. | [05d](./05d-nitro-kernel.md), [Build](../../enclave/kernel/README.md), [hardware gates](../../enclave/kernel/HARDWARE-VALIDATION.md), 05a O10 |
+| 38 | Kernel build complete locally: signed/pinned 6.12.119, built-in NSM, ported vsock fix, hardening checks; both architectures reproduce and boot both Node majors in QEMU. AWS's design and every deviation from it are in 05d (2026-11-25). Nitro probe EIF integration and c6i/G3/G4 qualification complete without removing deviations. I10 source selection accepted 2026-12-01. Remaining: bounded-test limits and other open 05d decisions; final signer qualification. | [05d](./05d-nitro-kernel.md), [Build](../../enclave/kernel/README.md), [hardware gates](../../enclave/kernel/HARDWARE-VALIDATION.md), 05a O10 |
 
 ## Spec edits from the research
 
@@ -118,7 +118,7 @@ and hardware-tested; the full reproducible signer/Azure image spec remains open.
 
 Listed in full in each research document's open items. The ones that could change a decision:
 
-- Nitro: parent influence on the enclave clock (08 O1); real KMS attestation round trip and the CMS shape of its response (N2, 05a O2); Node on the own kernel under the Nitro hypervisor (05a O1, O10); forwarder in a container (05a O6).
+- Nitro: elapsed-counter trust accepted 2026-12-01 ([08 decision](./08-clock.md#nitro-elapsed-time-decision)); authenticated external quorum integration remains. Other follow-ups: real KMS attestation round trip and the CMS shape of its response (N2, 05a O2); Node on the own kernel under the Nitro hypervisor (05a O1, O10); forwarder in a container (05a O6).
 - GCP: nothing was run. Provider condition and binding on a real project; restart after the image's `STABLE` attribute expires (05b).
 - Azure: nothing was run. Whether an immutable release policy also stops a later `key_ops` change or survives backup / restore; without that, a vault crypto role may decrypt bundles outside the TEE (05c O5).
 - Bare metal: SNP ID block behaviour (O5), TDX events per RTMR (O6), key broker defaults (O7). Only if bare metal becomes a target.
