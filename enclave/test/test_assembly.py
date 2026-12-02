@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -42,7 +43,10 @@ class AssemblyTest(unittest.TestCase):
                 argv += ["--nsm-module", str(inputs["module"])]
             archives = {}
 
-            def capture_archive(directory, target):
+            owners = {}
+
+            def capture_archive(directory, target, owner=None):
+                owners[target.name] = owner
                 archives[target.name] = {
                     str(p.relative_to(directory)): p.read_bytes()
                     for p in directory.rglob("*") if p.is_file()
@@ -51,6 +55,8 @@ class AssemblyTest(unittest.TestCase):
 
             def external(command, **kwargs):
                 if command[0] == "tar":
+                    for flag in ("--numeric-owner", "--same-owner", "--same-permissions"):
+                        self.assertIn(flag, command)
                     (Path(command[command.index("--directory") + 1]) / "etc").mkdir()
                 elif command[0] == "eif_build":
                     flags = dict(zip(command[1::2], command[2::2]))
@@ -65,9 +71,12 @@ class AssemblyTest(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, stdout='{"PCR0": "fixture"}')
 
             with patch.object(sys, "argv", argv), patch.object(ASSEMBLE, "pack", capture_archive), \
-                    patch.object(ASSEMBLE.subprocess, "run", external), contextlib.redirect_stdout(io.StringIO()):
+                    patch.object(ASSEMBLE.subprocess, "run", external), \
+                    patch.object(ASSEMBLE.os, "geteuid", return_value=0), contextlib.redirect_stdout(io.StringIO()):
                 ASSEMBLE.main()
             self.assertEqual(set(archives["bootstrap.cpio.gz"]), {"init", "nsm.ko"} if stock else {"init"})
+            # Bootstrap files are root's; application files keep the owners the image declares.
+            self.assertEqual(owners, {"bootstrap.cpio.gz": "0:0", "rootfs.cpio.gz": None})
             app = archives["rootfs.cpio.gz"]
             self.assertEqual(app["rootfs/etc/hostname"], (hostname + "\n").encode())
             self.assertEqual(app["cmd"], b"/app/start\n--tee\nnitro\n")
@@ -85,6 +94,32 @@ class AssemblyTest(unittest.TestCase):
 
     def test_stock_control_includes_only_explicit_module(self):
         self.run_assembly(diagnostic=True, stock=True)
+
+    def test_refuses_to_run_without_root(self):
+        argv = ["assemble.py", "--arch", "x86_64", "--kernel", "k", "--cmdline", "c", "--init", "i",
+                "--rootfs-tar", "r", "--image-config", "j", "--output", "o", "--name", "n",
+                "--version", "v", "--build-time", "t"]
+        with patch.object(sys, "argv", argv), patch.object(ASSEMBLE.os, "geteuid", return_value=1000):
+            with self.assertRaises(SystemExit) as error:
+                ASSEMBLE.main()
+        self.assertIn("root", str(error.exception.code))
+
+    def test_measured_tool_pins_match_the_kernel_build(self):
+        # One compiler image and one package snapshot for everything in PCR1: kernel and init.
+        root = Path(__file__).parents[1]
+        kernel = (root / "kernel/Dockerfile").read_text()
+        tools = (root / "build/Dockerfile").read_text()
+        for name in ("DEBIAN_IMAGE", "DEBIAN_SNAPSHOT"):
+            pins = set(re.findall(rf"^ARG {name}=(\S+)$", kernel + "\n" + tools, re.M))
+            self.assertEqual(len(pins), 1, f"{name} differs between enclave/kernel and enclave/build")
+        self.assertEqual(len(re.findall(r"^ARG DEBIAN_SNAPSHOT=", tools, re.M)), 2)
+        expected = (root / "build/init.sha256").read_text().split()
+        self.assertEqual(expected[1::2], ["x86_64/init", "aarch64/init"])
+        for digest in expected[0::2]:
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+            self.assertNotEqual(digest, "0" * 64, "init.sha256 holds a placeholder")
+        self.assertNotIn("apt-get install", re.sub(r"snapshot\.debian\.org[\s\S]*?apt-get install", "", tools),
+                         "a package install without the dated snapshot")
 
     def test_metadata_must_be_explicit(self):
         with patch.object(sys, "argv", ["assemble.py"]), contextlib.redirect_stderr(io.StringIO()) as stderr:
