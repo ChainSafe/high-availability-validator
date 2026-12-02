@@ -46,11 +46,26 @@ What must hold for the kernel to be an enclave kernel at all. Source: AWS's file
 | I7 | vsock | `VSOCKETS`, `VIRTIO_VSOCKETS` | `required.config` | §6, §11 |
 | I8 | NSM | Driver present before the application runs; passes messages through, parses nothing | `NSM` (upstream driver) | §7 |
 | I9 | Entropy | The NSM feeds the kernel pool through the hwrng mechanism | `HW_RANDOM` | §12 |
-| I10 | Clock | x86_64 `kvm-clock`; aarch64 PL031 RTC | `required.config` | §13 |
+| I10 | Clock | Elapsed-time source: x86_64 `tsc` or `kvm-clock`; aarch64 architectural counter. Keep PL031 RTC support for the ARM boot date | `required.config` for driver support; runtime source recorded | §13; [clock policy](#clock-policy) |
 | I11 | Console | 8250 on `ttyS0`; aarch64 from the device tree | `required.config` | §6 |
 | I12 | Root | gzip `cpio` ramdisk | `BLK_DEV_INITRD`, `RD_GZIP` | §6 |
 | I13 | What AWS `init` does | `devtmpfs`, `proc`, `sysfs`, `tmpfs`, `devpts`, every cgroup controller as v1; a static PID 1 | `required.config`; tested (T2) | §6 |
 | I14 | Measured, reproducible | The kernel and command line are in PCR0 and PCR1; the configuration is not measured, so the build must be reproducible | Two clean builds compared | §15 |
+
+### Clock policy
+
+**Decided 2026-12-01:** trust AWS Nitro's hypervisor and its elapsed-time counter,
+consistent with the trust model above. Either `tsc` or `kvm-clock` is acceptable
+on x86_64; selecting one over the other is not a kernel release gate. The TSC
+selection observed in [hardware qualification PR #18](https://github.com/ChainSafe/high-availability-validator/pull/18)
+meets this revised I10. No kernel configuration or command-line change is required.
+
+The counter supplies elapsed time between the clock class's periodic authenticated
+external time-source rounds. Wall-time estimation and quorum policy belong to
+[08](./08-clock.md#nitro-elapsed-time-decision). This is an accepted platform trust
+assumption, not a new measurement or a claim that the kernel's wall clock is UTC.
+Record clock availability and operation during qualification; separate proof
+against malicious hypervisor counter manipulation is not required for Nitro.
 
 ## Deviations
 
@@ -131,7 +146,7 @@ Not fixable in the kernel. Recorded so they are not mistaken for properties we p
 | The hypervisor and the loader are trusted and closed. They are tested against AWS's kernels | §3, §6, §9 |
 | No AWS statement that a custom kernel is supported | N1 |
 | The parent shares the last-level cache with the enclave | §16, N12 |
-| The enclave clock drifts and is not disciplined | §13. Policy: [08](./08-clock.md) |
+| The kernel wall clock is not the signer's time authority; elapsed time uses the trusted Nitro counter | §13. Periodic authenticated external time and quorum policy: [08](./08-clock.md#nitro-elapsed-time-decision) |
 | The command line was never reviewed for enclaves; `nomodules` does nothing | §5 |
 | A verifier sees a hash, not a configuration | §15 |
 
@@ -160,7 +175,7 @@ T4 must settle, per architecture:
 | Payloads above 32 KiB through vsock in both directions, compared byte for byte | D1, N13 |
 | `KASLR enabled` (aarch64) or differing kernel addresses on two boots (x86_64) | D5, N2, N3 |
 | `rng_available`, `rng_current`, time of `random: crng init done` | D14, I9, N5 |
-| `current_clocksource`, `available_clocksource`, `/dev/ptp0`, date at boot, drift over a day | I10, N6 |
+| Record `current_clocksource`, `available_clocksource`, `/dev/ptp0`, date at boot and elapsed-counter progress; x86 accepts `tsc` or `kvm-clock`. A 24-hour drift run is optional characterization | I10, N6 |
 | vsock saturation in both directions, with and without D4; guest memory under a parent that floods connection requests and reads nothing | D4, N7, N8 |
 | aarch64 with `text_offset` left at 0 | I3, N4 |
 | NSM attestation; KMS release in normal mode | 05a O2, O3 |

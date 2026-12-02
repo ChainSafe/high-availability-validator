@@ -47,17 +47,23 @@ QEMU and failed here ([research](../../specs/research/nitro-kernel-requirements.
 Record each item per architecture, from the debug console and from inside the enclave. Ids are
 from [05d](../../specs/remote-signer/05d-nitro-kernel.md).
 
-| Record | Expect | Decides |
-| --- | --- | --- |
-| Boot to the heartbeat with AWS `init` and a ramdisk as large as the release's | No `Initramfs unpacking failed` | I1 to I4, I12, I13 |
-| Payloads of 16 KiB, 64 KiB and 1 MiB through vsock in both directions, compared byte for byte | Identical | D1, N13 |
-| aarch64 console: `KASLR enabled` or `KASLR disabled due to lack of seed`; x86_64: a kernel address on two boots | Only if KASLR is kept (O1) | D5 |
-| `/sys/class/misc/hw_random/rng_available` and `rng_current`; console time of `random: crng init done` | `nsm-hwrng none`, `nsm-hwrng`; before PID 1 | I9, D14 |
-| `/sys/devices/system/clocksource/clocksource0/{current,available}_clocksource`; `/dev/ptp0`; `date` at boot; drift over 24 h | x86_64 `kvm-clock`; a correct date on both | I10 |
-| `/sys/kernel/security/lockdown` | `[confidentiality]`, if D15 is adopted | D15 |
-| aarch64 with `text_offset` left at 0 (a second test image) | Shows whether the adjustment is still needed | I3 |
-| The saturation test above on a kernel built **without** the vsock patch | Shows whether the deadlock still occurs | D4 |
-| Guest `MemAvailable` while the parent opens connections to closed ports as fast as it can and reads nothing | Bounded, or the time to exhaustion | D4 |
+| Record                                                                                                                                | Expect                                                                     | Decides            |
+| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------ |
+| Boot to the heartbeat with AWS `init` and a ramdisk as large as the release's                                                         | No `Initramfs unpacking failed`                                            | I1 to I4, I12, I13 |
+| Payloads of 16 KiB, 64 KiB and 1 MiB through vsock in both directions, compared byte for byte                                         | Identical                                                                  | D1, N13            |
+| aarch64 console: `KASLR enabled` or `KASLR disabled due to lack of seed`; x86_64: a kernel address on two boots                       | Only if KASLR is kept (O1)                                                 | D5                 |
+| `/sys/class/misc/hw_random/rng_available` and `rng_current`; console time of `random: crng init done`                                 | `nsm-hwrng none`, `nsm-hwrng`; before PID 1                                | I9, D14            |
+| `/sys/devices/system/clocksource/clocksource0/{current,available}_clocksource`; elapsed-counter progress; `/dev/ptp0`; `date` at boot | x86_64 `tsc` or `kvm-clock`; ARM architectural counter and PL031 boot date | I10                |
+| `/sys/kernel/security/lockdown`                                                                                                       | `[confidentiality]`, if D15 is adopted                                     | D15                |
+| aarch64 with `text_offset` left at 0 (a second test image)                                                                            | Shows whether the adjustment is still needed                               | I3                 |
+| The saturation test above on a kernel built **without** the vsock patch                                                               | Shows whether the deadlock still occurs                                    | D4                 |
+| Guest `MemAvailable` while the parent opens connections to closed ports as fast as it can and reads nothing                           | Bounded, or the time to exhaustion                                         | D4                 |
+
+The [2026-12-01 clock decision](../../specs/remote-signer/08-clock.md#nitro-elapsed-time-decision)
+accepts Nitro's elapsed counter under the trusted-hypervisor model. Record the
+selected source and confirm the counter advances. A 24-hour drift run is optional
+characterization; a separate adversarial counter proof is not a Nitro release gate.
+The application's authenticated external quorum remains responsible for wall time.
 
 A boot failure is bisected by removing deviations one at a time, in the order D5, D14, D16, D15, D18.
 
