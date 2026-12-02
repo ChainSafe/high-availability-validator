@@ -1,6 +1,6 @@
 # TODO
 
-Remaining work for the remote signer. Updated 2026-11-22. What is built: [09-implementation.md](./09-implementation.md).
+Remaining work for the remote signer. Updated 2026-12-01. What is built: [09-implementation.md](./09-implementation.md).
 
 Open branches: `feat/nitro-native` (no PR yet).
 
@@ -87,11 +87,16 @@ Built for a TEE (09): forwarder (TCP, datagram relay, stop request), `nitro` pla
 
 The [Nitro probe assembly procedure](../../enclave/hardware/README.md) is implemented
 and hardware-tested; the full reproducible signer/Azure image spec remains open.
+The three release follow-ups from [hardware qualification PR #18](https://github.com/ChainSafe/high-availability-validator/pull/18)
+are tracked here: EIF pipeline integration (27), complete application reproducibility
+(28), and hardware release gating (40). They follow the qualification PR; the clock
+selection decision is already resolved in [08](./08-clock.md#nitro-elapsed-time-decision).
 
 | # | Item | Ref |
 | --- | --- | --- |
-| 27 | **Nitro probe portion implemented and hardware-tested**: explicit own-kernel/no-module EIF assembly, deterministic cpio, hash manifests and repeated assembly. Remaining image-build spec: BuildKit with base pinned by digest, `SOURCE_DATE_EPOCH`, `rewrite-timestamp=true`; deterministic cpio ramdisk; `eif_build` with hash-checked inputs (own kernel, item 38; `init`); `confcom` for Azure | Image doc §7 |
-| 28 | CI job: build twice on separate runners, diff OCI digest and PCR0–2; publish `measurements.json` | O2 |
+| 27 | **Integrate explicit EIF assembly into the normal build pipeline.** The probe assembly already works on hardware. Add a documented command/CI job consuming one recorded kernel run's manifest and matching architecture artifacts, application revision and pinned runtime digest. Use pinned AWS init and locked `eif_build`, preserve command-line bytes and omit `nsm.ko`; keep production and diagnostic targets separate. Complete when the job publishes the application EIF, input manifest, hashes, PCR0–2 and matching parent runtime together, validates architecture/input hashes/bootstrap contents, and verifies builder measurements against `nitro-cli describe-eif`, without manual source overlays or artifact selection. Azure `confcom` remains separate image-build work. | Image doc §7; [working assembly](../../enclave/hardware/README.md); item 38 |
+| 28 | **Make the complete application image reproducible.** Investigate differing files and metadata in independent rootfs builds; pin remaining package/toolchain inputs, make generated files deterministic, and normalize timestamps/archive metadata using recorded inputs such as `SOURCE_DATE_EPOCH`. Complete when two clean builds on separate runners for each architecture produce identical EIF hashes and PCR0–2, plus identical OCI digests where published; publish `measurements.json`. Preserve diffs and fail the release check on disagreement. Same-input EIF assembly and kernel rebuilds already reproduce; independent application rootfs builds do not yet. x86 and ARM have separate expected outputs. | O2; [reproducibility finding](../research/nitro-kernel-hardware-results.md#findings-failures-and-limits); items 27, 30 |
+| 40 | **Gate Nitro releases on hardware qualification.** Test the exact candidate EIF/manifest on supported x86, Graviton3 and Graviton4 hosts. Reuse stock controls, large payloads, kernel state, accepted clock policy, normal attestation, test-only KMS release/changed-image/debug denial, bounded pressure and lifecycle checks. Complete when individual result files determine pass/fail, overload acceptance criteria are explicit, and promotion references the reviewed tested EIF hash/PCR set; a successful orchestration exit alone is insufficient. Use reviewed Terraform plans and the logging wrapper; clean up on success or failure and permanently retain sanitized evidence, append-only resource history and KMS deletion dates. Keep hostile-parent limits explicit. | [Hardware procedure](../../enclave/kernel/HARDWARE-VALIDATION.md); [tooling](../../enclave/hardware/README.md); [results and limits](../research/nitro-kernel-hardware-results.md); items 27–29 |
 | 29 | Nitro probe complete on c6i/G3/G4: predicted PCR0–2 match verified normal-mode attestation; approved KMS release and changed/debug denial pass. Final signer and Azure remain. | [Results](../research/nitro-kernel-hardware-results.md), O11 |
 | 30 | Reproducibility of pinned binaries: Node, `@chainsafe/blst` prebuilds; addon built on Linux | O8, O9, O10 |
 | 31 | No image was built in the research (registry unreachable). `linuxkit` determinism unverified; avoided by not using `nitro-cli build-enclave`. | O1 |
