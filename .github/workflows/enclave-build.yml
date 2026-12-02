@@ -9,6 +9,9 @@ on:
       - "!enclave/build/**/*.md"
       - enclave/kernel/Dockerfile
       - enclave/test/test_assembly.py
+      - Dockerfile
+      - .dockerignore
+      - pnpm-lock.yaml
       - .github/workflows/enclave-build.yml
   workflow_dispatch:
   schedule:
@@ -38,3 +41,53 @@ jobs:
         run: docker build --progress plain -t nitro-eif-tools enclave/build
       - name: Record what was built
         run: docker run --rm nitro-eif-tools cat /tools/init-sha256sums /tools/compiler.txt
+
+  # Two clean builds per architecture, each on its own runner. Build b checks out with
+  # group-writable files, as a user with umask 002 would: file modes must not reach the image.
+  rootfs:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        build: [a, b]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Loosen checkout permissions
+        if: matrix.build == 'b'
+        run: chmod -R g+w .
+      - name: Build and export the enclave filesystem
+        run: |
+          docker build --no-cache --target enclave --progress plain -t remote-signer-enclave .
+          docker create --name enclave-export remote-signer-enclave
+          mkdir -p out
+          docker export --output out/rootfs.tar enclave-export
+          python3 enclave/build/rootfs-manifest.py out/rootfs.tar > out/rootfs-manifest.txt
+          sha256sum out/rootfs-manifest.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: rootfs-${{ runner.arch }}-${{ matrix.build }}
+          path: out/rootfs-manifest.txt
+          retention-days: 30
+
+  rootfs-reproducible:
+    needs: rootfs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - name: Compare independent builds
+        run: |
+          status=0
+          for arch in X64 ARM64; do
+            diff -u "rootfs-$arch-a/rootfs-manifest.txt" "rootfs-$arch-b/rootfs-manifest.txt" > "rootfs-$arch.diff" || status=1
+            echo "$arch: $(wc -l < "rootfs-$arch.diff") diff lines"; head -200 "rootfs-$arch.diff"
+          done
+          exit $status
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: rootfs-diff
+          path: rootfs-*.diff
+          retention-days: 30
