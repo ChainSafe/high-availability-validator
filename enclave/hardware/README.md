@@ -168,7 +168,7 @@ every contained check passed. A 15-second debug-console timeout is intentional.
 
 ## Infrastructure and cleanup
 
-`infrastructure/aws/deployments/nitro-hardware/{x86,g3,g4}` each has its own local
+`infrastructure/aws/test/enclave/{x86,g3,g4}` each has its own local
 state and shares the reviewed template. Supply explicit `name`, `ami_id`,
 `instance_type`, `admin_arn`, and later `measurements` in ignored tfvars. Confirm
 STS account `304817156294`, profile `lodestar-stage`, region `us-east-2`. Review a
