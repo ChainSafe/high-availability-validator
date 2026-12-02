@@ -1,0 +1,40 @@
+name: Enclave image tools
+
+# AWS init and the archive tools decide attested measurements (enclave/build/README.md).
+# Runs when their pins change, including the compiler pins shared with the kernel build.
+on:
+  pull_request:
+    paths:
+      - enclave/build/**
+      - "!enclave/build/**/*.md"
+      - enclave/kernel/Dockerfile
+      - enclave/test/test_assembly.py
+      - .github/workflows/enclave-build.yml
+  workflow_dispatch:
+  schedule:
+    - cron: "53 8 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enclave-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Both runner architectures: init.sha256 must hold wherever the image is built.
+  eif-tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check pins and the assembler
+        run: python3 -m unittest discover -s enclave/test -p test_assembly.py
+      - name: Build init and the EIF tools from pinned inputs
+        run: docker build --progress plain -t nitro-eif-tools enclave/build
+      - name: Record what was built
+        run: docker run --rm nitro-eif-tools cat /tools/init-sha256sums /tools/compiler.txt

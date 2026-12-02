@@ -7,6 +7,7 @@ selected kernel, init and application filesystem are packed into the EIF.
 | File                   | Role                                                                                         |
 | ---------------------- | -------------------------------------------------------------------------------------------- |
 | `Dockerfile`           | Builds pinned `eif_build` and AWS static init for x86_64 and aarch64; supplies archive tools |
+| `init.sha256`          | The reviewed init binaries. The image build fails if it produces anything else               |
 | `eif-build.Cargo.lock` | Pins the EIF builder's Rust dependencies; upstream did not provide a lockfile                |
 | `assemble.py`          | Builds the two ramdisks and EIF; writes input/output hashes and PCR0/1/2                     |
 
@@ -64,9 +65,57 @@ Repeatable assembly alone does not make independent application builds reproduci
 - Command selection: image `CMD`, falling back to `ENTRYPOINT`, matching Nitro CLI.
 - Command-line bytes, including trailing newlines, are preserved. Do not pass
   them through shell command substitution.
-- Archive order, ownership, timestamps and gzip metadata are normalized. The
-  hostname defaults to `enclave`; `--hostname` can reproduce a recorded input.
+- Archive order, timestamps and gzip metadata are normalized. The hostname
+  defaults to `enclave`; `--hostname` can reproduce a recorded input.
+- Ownership: bootstrap files are root's. Application files keep the numeric
+  owner and mode the image gives them, so the measured filesystem is the one the
+  Dockerfile describes. `assemble.py` therefore runs as root, in the tools container.
 
-AWS init is pinned to `f718dea60a9d9bb8b8682fd852ad793912f3c5db`; image-format to
-`5bf1c75115160429a9e1a7575336f77e5808c79a`. Rust 1.94.1 uses the committed lockfile
-with `--locked`. The image also records compiler/package versions and init hashes.
+## What is measured, and what pins it
+
+A KMS key policy names PCR values. Anyone who rebuilds a release must get the same
+values, so everything that reaches a measured byte is pinned. PCR0 covers all of it.
+
+| Measured input | Also in | Produced by | Pinned by |
+| --- | --- | --- | --- |
+| Kernel, command line | PCR1 | [`../kernel/`](../kernel/README.md) | Kernel build pins; AWS command line by hash |
+| AWS `init` binary | PCR1 | `Dockerfile`, stage `init` | Source file by SHA-256 at bootstrap `f718dea6`; compiler image by digest; packages by dated snapshot; **result by `init.sha256`** |
+| Bootstrap ramdisk bytes | PCR1 | `assemble.py`: `cpio`, Python `gzip` | Tools image: Rust base image by digest, packages by the same dated snapshot |
+| Application ramdisk bytes | PCR2 | Same, from the exported filesystem | Same tools; the filesystem itself is [TODO 28](../../TODO.md#image-build-and-release) |
+| EIF name, version, build time | — (metadata, not in PCR0–2) | `assemble.py` arguments | Caller; never the current time |
+
+`eif_build` is not measured. It is pinned anyway (image-format `5bf1c751`, committed
+`Cargo.lock`, Rust 1.94.1 by digest) because it computes the PCRs we publish.
+
+The compiler image and snapshot date are **the kernel build's**:
+`DEBIAN_IMAGE` and `DEBIAN_SNAPSHOT` have the same value in `../kernel/Dockerfile`
+and in this `Dockerfile` (twice: Debian 13 for `init`, Debian 12 for the tools).
+`enclave/test/test_assembly.py` fails if they differ, if `init.sha256` is missing a
+hash, or if a package install bypasses the snapshot.
+
+## Updating a pin
+
+Every row changes measurements, so every row ends with a new release: new PCRs in
+the key policy, and hardware qualification ([TODO 40](../../TODO.md#image-build-and-release)).
+
+| Change | Edit | Then |
+| --- | --- | --- |
+| Compiler image or package snapshot | `DEBIAN_IMAGE`, `DEBIAN_SNAPSHOT` in `../kernel/Dockerfile` **and** here, to the same values. Use a snapshot date no older than both base images | Build this image: it fails at `sha256sum -c` and prints the new init hashes. Review the package differences (`/tools/init-packages.txt`, `/tools/packages.txt`), then replace `init.sha256` |
+| AWS init source | `AWS_BOOTSTRAP_COMMIT` and the `ADD --checksum` of `init.c`. Read the upstream diff first | Same: the build prints the new hashes; replace `init.sha256` |
+| Rust image | `RUST_IMAGE`. Its Debian release must have the snapshot date available | Rebuild; assemble one image twice and compare |
+| EIF builder | `IMAGE_FORMAT_COMMIT`; regenerate `eif-build.Cargo.lock` with `cargo generate-lockfile` at that commit | Rebuild; compare builder PCRs with `nitro-cli describe-eif` |
+
+To see what a build produced:
+
+```sh
+docker run --rm nitro-eif-tools cat /tools/init-sha256sums /tools/compiler.txt
+```
+
+The binaries in `init.sha256` (2026-12-02) are built from the same source as the ones
+the 2026-11-25 hardware qualification ran, with the kernel's compiler instead of
+Debian 12's. They have not run on hardware yet; the next qualification covers them.
+
+`init.sha256` is checked on whichever machine builds the image. A different build
+architecture that produced different bytes would fail there rather than change
+PCR1 silently. The [Enclave image tools](../../.github/workflows/enclave-build.yml) workflow
+builds the image on x86_64 and arm64 whenever a pin changes, and weekly.
