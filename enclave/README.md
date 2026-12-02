@@ -2,12 +2,25 @@
 
 [Hardware qualification results](../specs/research/nitro-kernel-hardware-results.md)
 record the stock/custom probe runs on c6i, Graviton3 and Graviton4. For a custom
-modules-disabled kernel, use [explicit EIF assembly](hardware/README.md); the
+modules-disabled kernel, use [explicit EIF assembly](build/README.md); the
 stock CLI builder always includes `nsm.ko`.
 
 Specification: [05a](../specs/remote-signer/05a-tee-aws.md). This page is the procedure.
 
 **Status 2026-11-25:** the Node 26.13.1 probe boots with Linux 6.12.119 on c6i, Graviton3 and Graviton4; attestation and diagnostic KMS release/rejection pass. The 2026-12-01 clock policy accepts the observed x86 TSC selection; see the results above for the original finding and test limits. Node 24.22.3 remains QEMU-tested. The signer still needs networked store and attested KMS integration; diagnostic release is not that integration.
+
+## File layout
+
+| Location                      | Purpose                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| [`kernel/`](kernel/README.md) | Kernel build, configuration and validation                                         |
+| [`build/`](build/README.md)   | Shared application EIF assembler, pinned AWS init and EIF toolchain                |
+| `parent/`                     | Runtime launcher exported to the parent instance                                   |
+| [`test/`](test/README.md)     | Diagnostic images, C helpers, qualification tests and temporary-host orchestration |
+
+The root Dockerfile builds application userspace and the parent runtime. Test
+helpers are added only by diagnostic targets; the EIF assembler runs outside the
+enclave and packs the selected kernel, AWS init and application filesystem.
 
 ## Parent instance
 

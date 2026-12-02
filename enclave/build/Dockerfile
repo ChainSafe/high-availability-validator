@@ -20,11 +20,5 @@ RUN git clone https://github.com/aws/aws-nitro-enclaves-sdk-bootstrap.git bootst
     x86_64-linux-gnu-gcc --version >> /tools/compiler.txt && \
     aarch64-linux-gnu-gcc --version >> /tools/compiler.txt && \
     dpkg-query -W > /tools/packages.txt
-COPY kernel-check.c /src/kernel-check.c
-COPY raw-vsock.c /src/raw-vsock.c
-RUN x86_64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror -o /tools/x86_64/kernel-check /src/kernel-check.c && \
-    aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror -o /tools/aarch64/kernel-check /src/kernel-check.c && \
-    x86_64-linux-gnu-gcc -static -pthread -O2 -Wall -Wextra -Werror -o /tools/x86_64/raw-vsock /src/raw-vsock.c && \
-    aarch64-linux-gnu-gcc -static -pthread -O2 -Wall -Wextra -Werror -o /tools/aarch64/raw-vsock /src/raw-vsock.c && \
-    ln -s x86_64 /tools/amd64 && ln -s aarch64 /tools/arm64
+RUN ln -s x86_64 /tools/amd64 && ln -s aarch64 /tools/arm64
 WORKDIR /work

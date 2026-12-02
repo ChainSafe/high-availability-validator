@@ -1,4 +1,4 @@
-# Nitro hardware qualification tooling
+# Enclave hardware tests
 
 This is a diagnostic image and test procedure, not a signer deployment. Use only
 test material. Results live in `specs/research/nitro-kernel-hardware-results.md`.
@@ -12,8 +12,9 @@ test material. Results live in `specs/research/nitro-kernel-hardware-results.md`
 - Stock control: the parent CLI's kernel and matching `nsm.ko`, recorded by hash.
 - Probe userspace: this branch's committed source and the CI manifest's Node image.
 
-`eif-build.Cargo.lock` records the dependencies resolved with Rust 1.94.1; the
-upstream commit does not ship a lockfile. The tools image builds with `--locked`.
+The shared [EIF builder](../build/README.md) owns AWS init, `eif_build` and its
+Cargo lockfile. This directory adds diagnostic C helpers and test orchestration;
+none of those helpers is required for an application EIF.
 `bootstrap-parent.sh`, `build-parent.sh` and `assemble-parent.sh` provide the
 repeatable parent steps. Build reservations are restored after compilation.
 
@@ -26,19 +27,26 @@ Record baseline failures separately from changed-file checks. On macOS use OpenS
 3, not the system LibreSSL, for the existing TLS fixtures. Native runtime checks
 belong on Linux. The root Dockerfile's `test` target provides Linux validation.
 
-## Explicit EIF assembly
+The shared assembly boundary can be checked without Docker or AWS:
+`python3 -m unittest discover -s enclave/test -p test_assembly.py`. These tests
+replace external archive/EIF tools and check metadata, command-line preservation
+and bootstrap contents; they do not claim to validate a real EIF.
+
+## Build the diagnostic images
 
 Run Docker directly from the repository root. The image architecture must match
-the parent; `amd64` below becomes `arm64` for Graviton. Build the tools once on the
-build machine; it emits static init and test helpers for **both** architectures.
+the parent; `amd64` below becomes `arm64` for Graviton. Build the shared EIF tools first, then the test helper image. Both provide
+artifacts for x86_64 and aarch64; the test layer adds `kernel-check` and `raw-vsock`.
 
 ```sh
-docker build -f enclave/hardware/Dockerfile.tools -t nitro-hardware-tools enclave/hardware
+mkdir -p enclave/test/out
+docker build -f enclave/build/Dockerfile -t nitro-eif-tools enclave/build
+docker build -f enclave/test/Dockerfile.tools -t nitro-hardware-tools enclave/test
 docker build --platform linux/amd64 --target enclave-probe --build-arg NODE_IMAGE=<manifest-image> -t nitro-probe-base .
-docker build --platform linux/amd64 -f enclave/hardware/Dockerfile.probe -t nitro-probe enclave/hardware
-docker build --platform linux/amd64 --target parent --build-arg NODE_IMAGE=<manifest-image> --output type=local,dest=enclave/hardware/out/parent .
+docker build --platform linux/amd64 -f enclave/test/Dockerfile.probe -t nitro-probe enclave/test
+docker build --platform linux/amd64 --target parent --build-arg NODE_IMAGE=<manifest-image> --output type=local,dest=enclave/test/out/parent .
 docker create --name nitro-probe-export nitro-probe
-docker export --output enclave/hardware/out/rootfs.tar nitro-probe-export
+docker export --output enclave/test/out/rootfs.tar nitro-probe-export
 docker image inspect nitro-probe
 docker rm nitro-probe-export
 ```
@@ -48,19 +56,16 @@ runtime secrets in image environment variables. With kernel inputs under
 `out/kernel/` and the repository mounted at `/work`:
 
 ```sh
-docker run --rm --mount type=bind,src=<absolute-repository>,dst=/work nitro-hardware-tools python3 enclave/hardware/assemble.py --arch x86_64 --rootfs-tar enclave/hardware/out/rootfs.tar --image-config enclave/hardware/out/image-config.json --kernel enclave/hardware/out/kernel/bzImage --cmdline enclave/hardware/out/kernel/cmdline --init /tools/x86_64/init --output enclave/hardware/out/custom
-nitro-cli describe-eif --eif-path enclave/hardware/out/custom/probe.eif
+docker run --rm --mount type=bind,src=<absolute-repository>,dst=/work nitro-eif-tools python3 enclave/build/assemble.py --arch x86_64 --rootfs-tar enclave/test/out/rootfs.tar --image-config enclave/test/out/image-config.json --kernel enclave/test/out/kernel/bzImage --cmdline enclave/test/out/kernel/cmdline --init /tools/x86_64/init --name nitro-hardware-probe --version 1 --build-time 2026-11-25T00:00:00Z --hostname nitro-probe --output enclave/test/out/custom
+nitro-cli describe-eif --eif-path enclave/test/out/custom/enclave.eif
 ```
 
-For arm64 use `--arch aarch64`, `Image`, and `/tools/aarch64/init`. The script reads
-the command line as bytes and preserves trailing newlines. Shell command
-substitution would strip them. It uses the layout from CLI `ramfs_config.rs` at
-`536dca352e130e23bb39b6227753c91ad702048d`: bootstrap `/init`, `/dev`, then a separate
-ramdisk with `/rootfs`, `/cmd`, `/env`. Command selection follows the CLI's CMD-first
-semantics. Container-specific hostname/resolver files are normalized. Cpio order,
-ownership, timestamps and gzip timestamps are fixed. Save the printed PCR0/1/2,
-`manifest.json`, and `describe-eif` output. Compare PCRs and build twice before
-claiming reproducibility.
+For arm64 use `--arch aarch64`, `Image`, and `/tools/aarch64/init`. The metadata
+above reproduces the qualification's diagnostic name, timestamp and hostname.
+For a new run, record the metadata chosen for that run. The shared builder's
+[layout and normalization rules](../build/README.md#image-contents) also apply to
+these test images. Compare PCR0/1/2 with `describe-eif` and assemble twice to check
+repeatability; raw outputs stay in the ignored run directory.
 
 For the control, run the same script with the stock kernel and `--nsm-module`
 pointing to its matching stock module. Reuse the custom command line, static init,
@@ -82,15 +87,15 @@ startup facts, memory, cgroups, root-visible placement, and interface existence.
 `/kmsg` reads the kernel ring buffer nonblockingly with explicit loss/truncation.
 
 ```sh
-python3 enclave/hardware/parent-checks.py baseline --output evidence/custom-boot1
-python3 enclave/hardware/parent-checks.py payloads --repetitions 10 --output evidence/custom-boot1
-python3 enclave/hardware/parent-checks.py saturation --seconds 30 --output evidence/custom-boot1
-python3 enclave/hardware/parent-checks.py flood --seconds 30 --output evidence/custom-boot1
+python3 enclave/test/parent-checks.py baseline --output evidence/custom-boot1
+python3 enclave/test/parent-checks.py payloads --repetitions 10 --output evidence/custom-boot1
+python3 enclave/test/parent-checks.py saturation --seconds 30 --output evidence/custom-boot1
+python3 enclave/test/parent-checks.py flood --seconds 30 --output evidence/custom-boot1
 ```
 
 Repeat baseline/payload checks for the control and baseline for a second custom
-boot. Preserve forwarder logs, normal-mode flags, shutdown/SIGKILL outcomes, and
-debug consoles where needed. Per-request failures do not skip independent tests.
+boot. Inspect forwarder logs, normal-mode flags, shutdown/SIGKILL outcomes and
+debug consoles during the run; retain their conclusions in the result summary. Per-request failures do not skip independent tests.
 
 `/bytes?n=N&seed=HEX` returns SHA-256(seed || uint32be(block-index)) blocks,
 truncated to N bytes, with `x-sha256`. `POST /bytes` returns received length/hash.
@@ -127,7 +132,7 @@ days; record the exact retained-until date from AWS.
 [Nitro root download](https://aws-nitro-enclaves.amazonaws.com/AWS_NitroEnclaves_Root-G1.zip).
 The verifier pins its SHA-256 certificate fingerprint to the value in AWS's
 [verification procedure](https://docs.aws.amazon.com/enclaves/latest/user/verify-root.html).
-Use `verify-attestation.py --attestation <json> --root enclave/hardware/nitro-root.pem
+Use `verify-attestation.py --attestation <json> --root enclave/test/nitro-root.pem
 --measurements <measurements.json> --nonce <hex>`. The default requires issuance
 within ten minutes. `--archived` explicitly verifies certificate validity at the
 signed issuance time and makes no freshness claim. Run `test_attestation.py` with
@@ -161,8 +166,8 @@ to the parent using `remote.py`:
 }
 ```
 
-From the parent repository, run `bash enclave/hardware/assemble-changed.sh`, then
-`python3 enclave/hardware/compare-parent.py --inputs /opt/nitro-hw/kms-inputs/inputs.json
+From the parent repository, run `bash enclave/test/assemble-changed.sh`, then
+`python3 enclave/test/compare-parent.py --inputs /opt/nitro-hw/kms-inputs/inputs.json
 --evidence /opt/nitro-hw/evidence`. The comparison script records each check's
 output and exit status independently, preserving failures while continuing. It
 tests release, graceful shutdown, a second normal boot, forwarder SIGKILL,

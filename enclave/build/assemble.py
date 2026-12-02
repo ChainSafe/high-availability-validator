@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a probe EIF from explicit inputs. Run in Dockerfile.tools on Linux.
+"""Build an application EIF from explicit inputs. Run in enclave/build/Dockerfile on Linux.
 
 No Docker calls, AWS access, blob-directory mutation or kernel substitution.
 The control adds its matching stock nsm.ko: a stock kernel cannot attest without it.
@@ -39,6 +39,10 @@ def pack(root, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--name", required=True, help="Image name")
+    parser.add_argument("--version", required=True, help="Application version or source revision")
+    parser.add_argument("--build-time", required=True, help="Fixed build timestamp from the recorded inputs")
+    parser.add_argument("--hostname", default="enclave", help="Hostname normalized into the root filesystem")
     parser.add_argument("--arch", required=True, choices=["x86_64", "aarch64"])
     parser.add_argument("--rootfs-tar", type=Path, required=True)
     parser.add_argument("--image-config", type=Path, required=True, help="docker image inspect JSON")
@@ -78,7 +82,7 @@ def main():
         for directory in ("dev", "run", "sys", "var", "proc", "tmp"):
             (root / directory).mkdir(exist_ok=True)
             (root / directory).chmod(0o755)
-        for name, content in (("hostname", "nitro-probe\n"), ("hosts", "127.0.0.1 localhost\n"), ("resolv.conf", "")):
+        for name, content in (("hostname", args.hostname + "\n"), ("hosts", "127.0.0.1 localhost\n"), ("resolv.conf", "")):
             (root / "etc" / name).write_text(content)
         (customer / "cmd").write_text("\n".join(command) + "\n")
         (customer / "env").write_text("\n".join(environment) + "\n")
@@ -86,8 +90,8 @@ def main():
         pack(customer, args.output / "rootfs.cpio.gz")
     argv = ["eif_build", "--arch", args.arch, "--kernel", str(args.kernel),
             "--cmdline", cmdline.decode("utf8"), "--ramdisk", str(args.output / "bootstrap.cpio.gz"),
-            "--ramdisk", str(args.output / "rootfs.cpio.gz"), "--output", str(args.output / "probe.eif"),
-            "--name", "nitro-hardware-probe", "--version", "1", "--build-time", "2026-11-25T00:00:00Z"]
+            "--ramdisk", str(args.output / "rootfs.cpio.gz"), "--output", str(args.output / "enclave.eif"),
+            "--name", args.name, "--version", args.version, "--build-time", args.build_time]
     completed = subprocess.run(argv, check=True, text=True, stdout=subprocess.PIPE)
     (args.output / "eif-build.txt").write_text(completed.stdout)
     print(completed.stdout)
@@ -98,9 +102,10 @@ def main():
     if args.nsm_module:
         inputs["nsm_module"] = {"file": str(args.nsm_module), "sha256": sha(args.nsm_module)}
     manifest = {"arch": args.arch, "inputs": inputs, "image_id": config["Id"], "command": command,
+                "name": args.name, "version": args.version, "build_time": args.build_time, "hostname": args.hostname,
                 "bootstrap_commit": "f718dea60a9d9bb8b8682fd852ad793912f3c5db",
                 "image_format_commit": "5bf1c75115160429a9e1a7575336f77e5808c79a",
-                "outputs": {name: sha(args.output / name) for name in ("bootstrap.cpio.gz", "rootfs.cpio.gz", "probe.eif")}}
+                "outputs": {name: sha(args.output / name) for name in ("bootstrap.cpio.gz", "rootfs.cpio.gz", "enclave.eif")}}
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 

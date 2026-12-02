@@ -98,7 +98,7 @@ PCR4             = SHA384( 0x00 * 48 ‖ instance ID )     ; raw string, no inne
 
 - `--debug-mode` or `--attach-console` → all PCRs zero [A3]. Key release then fails. Never used with real bundles.
 - Root filesystem: Node 26 (24 fallback), its shared libraries including `libatomic`, bundled `remote-signer`, `@lodestar/native-nitro` (stripped), explicit CA roots. No shell, no package manager.
-- Built with `eif_build`, not `nitro-cli build-enclave`; reproducible; details in the image research §7. [Probe assembly](../../enclave/hardware/README.md) is hardware-tested; the full reproducible signer pipeline remains TODO 27.
+- Built with `eif_build`, not `nitro-cli build-enclave`; reproducible; details in the image research §7. [EIF assembly](../../enclave/build/README.md) is hardware-tested; the full reproducible signer pipeline remains TODO 27.
 - Architectures: x86_64 and aarch64 give different PCRs. One measurement set per architecture.
 
 ## Boot inside the enclave

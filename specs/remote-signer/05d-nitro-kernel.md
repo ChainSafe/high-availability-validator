@@ -200,5 +200,5 @@ T4 must settle, per architecture:
 The hardware-status columns describe this probe and workload, not proof of each mitigation's
 security properties. Explicit EIF assembly (TODO 27's Nitro portion), normal-mode measurement
 verification, KMS release/rejection and the ARM offset comparison are implemented in
-[`enclave/hardware`](../../enclave/hardware/README.md). The 24-hour drift and unpatched-D4
+[`enclave/test`](../../enclave/test/README.md). The 24-hour drift and unpatched-D4
 comparisons in the wider T4 matrix were explicitly excluded from this qualification.

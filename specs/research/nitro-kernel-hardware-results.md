@@ -24,7 +24,7 @@ identities. Raw command captures and test logs are not part of the retained repo
 | AWS static init | Bootstrap `f718dea60a9d9bb8b8682fd852ad793912f3c5db`; statically compiled for each architecture |
 | EIF builder | Image-format `5bf1c75115160429a9e1a7575336f77e5808c79a`; Rust 1.94.1; committed Cargo lock SHA-256 `f58b2a53cde38b180667573161564d08afa86bea4b512ece0fb5eadc90d0a2ea` |
 | Control | Stock nitro-cli 1.5.3 kernel `4.14.256-209.484.amzn2`; same rootfs/init/custom-artifact command line, **plus stock `nsm.ko`**, required for stock NSM. Custom bootstrap has no module |
-| Assembly | [Repeatable scripts](../../enclave/hardware/README.md); explicit two-ramdisk `eif_build`; byte-preserved artifact command line; `describe-eif` PCR0/1/2 comparison; two assemblies of identical inputs yielded identical EIFs |
+| Assembly | [Repeatable scripts](../../enclave/test/README.md); explicit two-ramdisk `eif_build`; byte-preserved artifact command line; `describe-eif` PCR0/1/2 comparison; two assemblies of identical inputs yielded identical EIFs |
 | Workloads | Control first; custom normal mode; 16 KiB, 64 KiB, 1 MiB, 4 MiB × 10 repetitions × upload/download × HTTP/raw vsock = **160 cases per image, 960 total**. Raw helper bypasses native bridge's 16 KiB writes; actual single 4 MiB sends recorded |
 | Pressure | 64 connections/workers, 30 seconds, bidirectional traffic, stopped readers, resets/reconnects; five recovery pairs. Separate 30-second closed-port flood with MemAvailable sampling |
 | Comparisons | Second custom normal boot; SIGKILL forwarder; environment-only changed image; debug image with zero PCRs; ARM header word reset from 2 MiB to 0 (equivalent to skipping build.sh's final adjustment) |

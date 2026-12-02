@@ -19,7 +19,7 @@ def main():
     args = parser.parse_args()
     inputs = json.loads(args.inputs.read_text())
     evidence = args.evidence.resolve()
-    scripts = Path("enclave/hardware")
+    scripts = Path("enclave/test")
     out = scripts / "out"
     python = "/opt/nitro-hw/venv/bin/python"
 
@@ -46,7 +46,7 @@ def main():
 
     def start(variant, name, debug=False):
         directory = evidence / name
-        command = [sys.executable, str(scripts / "launch.py"), "start", "--eif", str(out / variant / "probe.eif"),
+        command = [sys.executable, str(scripts / "launch.py"), "start", "--eif", str(out / variant / "enclave.eif"),
                    "--parent", str(out / "parent"), "--output", str(directory)]
         if debug:
             command.append("--debug")
