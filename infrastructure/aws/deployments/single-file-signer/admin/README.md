@@ -6,8 +6,8 @@ Run infrastructure commands from this directory with Terraform >=1.10, AWS provi
 use standard mode, which throttles instead of billing surplus credits. Basic EC2 monitoring is
 sufficient for this sanity check. The host administrator is trusted with keys and slashing history.
 
-Use `export AWS_PROFILE=lodestar-stage` for this run. Refresh the existing session with
-`aws sso login --profile lodestar-stage`. Supply a reviewed standard Amazon-owned AL2023 Arm64 AMI
+Use `export AWS_PROFILE=your-stage-profile` for this run. Refresh the existing session with
+`aws sso login --profile your-stage-profile`. Supply a reviewed standard Amazon-owned AL2023 Arm64 AMI
 and the full IAM role ARN (including the SSO role path, not the STS assumed-role ARN) in ignored
 `terraform.tfvars`:
 
@@ -28,7 +28,7 @@ the wrapper records that key and alias when newly created. They remain after tea
 [AWS-managed keys cannot be deleted](https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html).
 
 ```sh
-terraform init -backend-config="key=deployments/single-file-signer/REPLACE_WITH_INSTALLATION_NAME.tfstate"
+terraform init -backend-config=backend.hcl -backend-config="key=deployments/single-file-signer/REPLACE_WITH_INSTALLATION_NAME.tfstate"
 terraform plan -out=test.tfplan
 python3 ../../../log-terraform.py test.tfplan
 # Review and commit infrastructure/aws/RESOURCE-LOG.md before continuing.
@@ -128,3 +128,5 @@ ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json d
 
 Terraform tests use a mock provider and create no cloud resources. An application-container test
 alone does not validate real SSM, AL2023, EBS mounting or systemd; the host simulation suite does.
+
+Supply an ignored `backend.hcl` from `../../../backend.hcl.example` with the approved bucket and account; see the [state configuration guide](../../terraform-state/README.md).

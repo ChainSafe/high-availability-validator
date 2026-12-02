@@ -14,7 +14,7 @@ including competing Terraform locks. It needs no signer fixture; see the
 Use the [three-host runbook](../../../../infrastructure/aws/deployments/ha-dynamodb-signer/HOST-TRUSTED.md)
 to provision `tee = "none"`, initialize fresh tables, and prepare a bundle with the optional
 third `prepare.ts` argument. Set `SIM_DEPLOYMENT_DIR` to that installation's admin directory,
-`SIM_RUNTIME` to its fixture, and `AWS_PROFILE=lodestar-stage`. Activate the Ansible virtual
+`SIM_RUNTIME` to its fixture, and `AWS_PROFILE=your-stage-profile`. Activate the Ansible virtual
 environment, put `session-manager-plugin` on PATH, and set `TERRAFORM` if needed.
 
 ```sh
@@ -45,7 +45,7 @@ From the repository root, install dependencies and build the application:
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter './packages/*' build
-export AWS_PROFILE=lodestar-stage
+export AWS_PROFILE=your-stage-profile
 export SIM_DEPLOYMENT_DIR="$PWD/infrastructure/aws/deployments/single-file-signer/admin"
 export SIM_RUNTIME="$SIM_DEPLOYMENT_DIR/runtime"
 ```
@@ -138,3 +138,5 @@ credentials are later used for the running database client.
 After each run, retain the reviewed results and append resource deletion events to the committed
 cloud log while tearing down resources through the deployment workflow. Delete private fixture
 files after successful cleanup; preserve the lifecycle log permanently.
+
+Before committing results, follow the [account redaction procedure](../../../../infrastructure/aws/PUBLICATION.md). Keep raw runtime files private.

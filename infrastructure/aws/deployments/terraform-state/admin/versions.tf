@@ -7,7 +7,7 @@ terraform {
 
 provider "aws" {
   region              = "us-east-2"
-  allowed_account_ids = ["304817156294"]
+  allowed_account_ids = [var.aws_account_id]
   default_tags {
     tags = { Deployment = "terraform-state", Purpose = "persistent-infrastructure", ManagedBy = "terraform" }
   }

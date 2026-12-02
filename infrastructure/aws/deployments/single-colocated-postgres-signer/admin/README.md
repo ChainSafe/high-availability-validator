@@ -19,7 +19,7 @@ for subsequent manual host setup; it cannot read the emergency secret. Use your 
 credentials for each step; do not put credentials into Terraform variables.
 
 ```sh
-terraform init -backend-config="key=deployments/single-colocated-postgres-signer/REPLACE_WITH_INSTALLATION_NAME.tfstate"
+terraform init -backend-config=backend.hcl -backend-config="key=deployments/single-colocated-postgres-signer/REPLACE_WITH_INSTALLATION_NAME.tfstate"
 terraform plan \
   -var='ami_id=ami-REPLACE_WITH_REVIEWED_ARM64_AMI' \
   -var='bootstrap_admin_role_arn=arn:aws:iam::ACCOUNT_ID:role/InfrastructureAdmin' \
@@ -116,3 +116,5 @@ ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook \
 Tests use a mock AWS provider/API; certificate generation uses real OpenSSL. They do not provision
 AWS resources. Live SSM, Nitro allocator boot, watchdog behavior, and complete apply/bootstrap/
 shutdown/destroy still need an AWS run before treating the recipe as validated on hardware.
+
+Supply an ignored `backend.hcl` from `../../../backend.hcl.example` with the approved bucket and account; see the [state configuration guide](../../terraform-state/README.md).

@@ -7,8 +7,9 @@ directory, then review and commit the log before continuing. Record manually pub
 Keep creation entries after deletion and clean up disposable test installations promptly.
 
 Deployment state lives in the persistent [Terraform state bucket](./deployments/terraform-state/README.md)
-in `lodestar-stage`, with versioning, encryption and native S3 locking. Each installation has a
-unique state key. Migrate existing local state before planning against the new backend; do not
+with versioning, encryption and native S3 locking. Account details are supplied through ignored
+Terraform variable/backend files; see [publication and private configuration](./PUBLICATION.md).
+Each installation has a unique state key. Migrate existing local state before planning against the new backend; do not
 initialize empty state for existing infrastructure. The state bucket remains after test cleanup.
 
 Production database modules use **one region, three instances, and three Availability Zones**.

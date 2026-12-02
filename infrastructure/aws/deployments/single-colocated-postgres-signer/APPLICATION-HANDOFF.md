@@ -4,7 +4,7 @@ Copy the following into a separate coding-agent session:
 
 ---
 
-Work in `/Users/matthewkeil/dev/chainsafe/high-availability-validator`. Create a fresh worktree and
+Work in the `high-availability-validator` checkout. Create a fresh worktree and
 branch from local `main`, named `feat/signer-nitro-postgres`. Keep all application work there. Another
 session owns `feat/aws-terraform` and `.worktrees/aws-terraform`; read its deployment contract as
 needed, but do not modify its files or switch its branch. Follow AGENTS.md, use focused incremental

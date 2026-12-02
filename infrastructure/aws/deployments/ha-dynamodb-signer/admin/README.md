@@ -20,7 +20,7 @@ bootstrap_admin_role_arn = "arn:aws:iam::ACCOUNT_ID:role/InfrastructureAdmin"
 
 ```sh
 jq '{enclave_measurements: .Measurements}' measurements.json > enclave.auto.tfvars.json
-terraform init -backend-config="key=deployments/ha-dynamodb-signer/REPLACE_WITH_INSTALLATION_NAME.tfstate"
+terraform init -backend-config=backend.hcl -backend-config="key=deployments/ha-dynamodb-signer/REPLACE_WITH_INSTALLATION_NAME.tfstate"
 terraform plan -out=test.tfplan
 python3 ../../../log-terraform.py test.tfplan
 terraform output -json ansible_inventory > inventory.json
@@ -37,7 +37,7 @@ does not invoke Ansible. The private SSM transfer bucket permits root and that a
 transfers even for tasks marked `no_log`.
 
 Bootstrap installs Nitro CLI and reserves two vCPUs/4096 MiB for the enclave. The infrastructure
-is ready for the [application handoff](../../DYNAMODB-HANDOFF.md); no EIF, parent forwarder,
+is ready for the [application handoff](../../../DYNAMODB-HANDOFF.md); no EIF, parent forwarder,
 or bundle publication is deployed by this step. Terraform does provision the KMS key and its
 attestation policy. Follow [bundle provisioning](../../../BUNDLE-PROVISIONING.md) for public-key export,
 store initialization and credentials. Do not interpret
@@ -80,3 +80,5 @@ ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json b
 
 Terraform tests use a mock provider and create no AWS resources. Live apply/bootstrap/destroy,
 Nitro attestation, and HA failure tests still require the application artifacts and an AWS run.
+
+Supply an ignored `backend.hcl` from `../../../backend.hcl.example` with the approved bucket and account; see the [state configuration guide](../../terraform-state/README.md).

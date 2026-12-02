@@ -8,13 +8,14 @@ permissions, while only the bundle's separate store user has table permissions.
 
 ## Provision
 
-From `admin/`, set `AWS_PROFILE=lodestar-stage`, and create ignored `terraform.tfvars` with
+Configure ignored `backend.hcl` using the [state guide](../terraform-state/README.md).
+From `admin/`, set `AWS_PROFILE=your-stage-profile`, and create ignored `terraform.tfvars` with
 `tee = "none"`, a unique `test-` prefixed `name`, a reviewed AL2023 Arm64 `ami_id`, and the exact
 `bootstrap_admin_role_arn`. No enclave measurements or KMS key are required. Do not reuse the
 name or state of a running Nitro deployment.
 
 ```sh
-terraform init -backend-config="key=deployments/ha-dynamodb-signer/INSTALLATION_NAME.tfstate"
+terraform init -backend-config=backend.hcl -backend-config="key=deployments/ha-dynamodb-signer/INSTALLATION_NAME.tfstate"
 terraform plan -out=test.tfplan
 python3 ../../../log-terraform.py test.tfplan
 # Reconcile implicit NLB interfaces/public addresses and its service-linked role; commit the log.

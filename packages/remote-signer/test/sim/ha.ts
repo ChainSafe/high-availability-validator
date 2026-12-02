@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import {execFile, spawn} from "node:child_process";
+import {execFile, execFileSync, spawn} from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import {setTimeout} from "node:timers/promises";
 import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
-import {aws} from "./aws.js";
+import {aws, readStateBackend} from "./aws.js";
 import {type Fixture, createClient} from "./utils.js";
 
 const exec = promisify(execFile);
@@ -20,28 +20,33 @@ export type HaDeployment = {
 };
 
 export function logCloudEvent(action: string, resource: string, identity: string): void {
-  const log = fileURLToPath(new URL("../../../../infrastructure/aws/RESOURCE-LOG.md", import.meta.url));
-  const values = [new Date().toISOString(), "ha-dynamodb-signer", action, resource, identity];
-  const descriptor = fs.openSync(log, "a");
-  try {
-    fs.writeSync(descriptor, `| ${values.map((v) => v.replaceAll("|", "\\|").replaceAll("\n", " ")).join(" | ")} |\n`);
-    fs.fsyncSync(descriptor);
-  } finally {
-    fs.closeSync(descriptor);
-  }
+  const directory = fileURLToPath(new URL("../../../../infrastructure/aws/", import.meta.url));
+  execFileSync(
+    "python3",
+    [
+      "-c",
+      `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("journal", "log-terraform.py")
+journal = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(journal)
+journal.append("ha-dynamodb-signer", *json.load(sys.stdin))
+`,
+    ],
+    {cwd: directory, input: JSON.stringify([action, resource, identity]), stdio: ["pipe", "pipe", "pipe"]}
+  );
 }
 
 export async function haDeployment(): Promise<HaDeployment> {
   const directory = process.env.SIM_DEPLOYMENT_DIR;
   assert(directory && path.isAbsolute(directory), "Set SIM_DEPLOYMENT_DIR to the deployed HA admin directory");
-  assert.equal(process.env.AWS_PROFILE, "lodestar-stage");
+  assert(process.env.AWS_PROFILE, "Set AWS_PROFILE explicitly");
   const inventory = JSON.parse(fs.readFileSync(path.join(directory, "inventory.json"), "utf8"));
   const variables = inventory.all.vars;
   assert.equal(variables.deployment_kind, "ha-dynamodb-signer");
   assert.equal(variables.signer_tee, "none");
   assert(/^test-[a-z0-9-]+$/.test(variables.deployment_name));
   const identity = JSON.parse(await aws(["sts", "get-caller-identity"]));
-  assert.equal(identity.Account, "304817156294");
+  assert.equal(identity.Account, readStateBackend(directory).account);
   assert.equal(variables.bootstrap_admin_role_arn.split(":")[4], identity.Account);
   assert(
     identity.Arn.startsWith(
@@ -119,6 +124,7 @@ export async function openReplica(
   });
   const port = (reservation.address() as net.AddressInfo).port;
   await new Promise<void>((resolve, reject) => reservation.close((error) => (error ? reject(error) : resolve())));
+  assert(process.env.AWS_PROFILE, "Set AWS_PROFILE explicitly");
   const child = spawn(
     "aws",
     [
@@ -131,7 +137,7 @@ export async function openReplica(
       "--parameters",
       JSON.stringify({portNumber: ["9000"], localPortNumber: [String(port)]}),
       "--profile",
-      "lodestar-stage",
+      process.env.AWS_PROFILE,
       "--region",
       "us-east-2",
     ],

@@ -1,9 +1,15 @@
+variables {
+  aws_account_id           = "123456789012"
+  state_bucket_name        = "example-terraform-state"
+  bootstrap_admin_role_arn = "arn:aws:iam::123456789012:role/InfrastructureAdmin"
+}
+
 mock_provider "aws" {
   mock_resource "aws_s3_bucket" {
     override_during = plan
     defaults = {
-      id  = "hav-terraform-state-304817156294-us-east-2"
-      arn = "arn:aws:s3:::hav-terraform-state-304817156294-us-east-2"
+      id  = "example-terraform-state"
+      arn = "arn:aws:s3:::example-terraform-state"
     }
   }
 }
@@ -36,4 +42,10 @@ run "protected_state_bucket" {
     )
     error_message = "Enforce TLS and deny access outside the exact administrator role and account root."
   }
+}
+
+run "reject_wrong_account_administrator" {
+  command = plan
+  variables { bootstrap_admin_role_arn = "arn:aws:iam::210987654321:role/InfrastructureAdmin" }
+  expect_failures = [var.bootstrap_admin_role_arn]
 }

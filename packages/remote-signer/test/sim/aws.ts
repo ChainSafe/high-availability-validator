@@ -16,6 +16,22 @@ export async function aws(args: string[]): Promise<string> {
   ).stdout;
 }
 
+/** Require the account pinned by the initialized, private Terraform backend settings. */
+export function readStateBackend(directory: string): {account: string; bucket: string; key: string} {
+  const {backend} = JSON.parse(fs.readFileSync(path.join(directory, ".terraform/terraform.tfstate"), "utf8"));
+  assert.equal(backend.type, "s3");
+  const config = backend.config;
+  assert.equal(config.region, "us-east-2");
+  assert.equal(config.encrypt, true);
+  assert.equal(config.use_lockfile, true);
+  assert.equal(config.allowed_account_ids?.length, 1, "Pin exactly one account in private backend.hcl");
+  const account: string = config.allowed_account_ids[0];
+  assert(typeof account === "string" && /^[0-9]{12}$/.test(account));
+  assert(typeof config.bucket === "string" && config.bucket.length > 0);
+  assert(typeof config.key === "string" && config.key.length > 0);
+  return {account, bucket: config.bucket, key: config.key};
+}
+
 export async function deployment(): Promise<{directory: string; instanceId: string; name: string; volumeId: string}> {
   const directory = process.env.SIM_DEPLOYMENT_DIR;
   assert(directory && path.isAbsolute(directory), "Set SIM_DEPLOYMENT_DIR to the deployed admin directory");

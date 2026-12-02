@@ -1,10 +1,9 @@
 terraform {
   backend "s3" {
-    bucket = "hav-terraform-state-304817156294-us-east-2"
+    # Account and bucket are supplied in ignored backend.hcl, never committed.
     # Supply a unique installation key with terraform init -backend-config="key=...".
-    region              = "us-east-2"
-    allowed_account_ids = ["304817156294"]
-    encrypt             = true
-    use_lockfile        = true
+    region       = "us-east-2"
+    encrypt      = true
+    use_lockfile = true
   }
 }

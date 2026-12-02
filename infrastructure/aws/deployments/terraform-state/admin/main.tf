@@ -1,8 +1,8 @@
 locals {
-  bucket_name = "hav-terraform-state-304817156294-us-east-2"
+  bucket_name = var.state_bucket_name
   admin_arns = [
-    "arn:aws:iam::304817156294:root",
-    "arn:aws:iam::304817156294:role/aws-reserved/sso.amazonaws.com/us-east-2/AWSReservedSSO_AWSAdministratorAccess_040b2059c9237d68",
+    "arn:aws:iam::${var.aws_account_id}:root",
+    var.bootstrap_admin_role_arn,
   ]
 }
 

@@ -6,13 +6,12 @@ import {test} from "node:test";
 import {setTimeout} from "node:timers/promises";
 import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
-import {aws} from "./aws.js";
+import {aws, readStateBackend} from "./aws.js";
 
 const exec = promisify(execFile);
 const directory = fileURLToPath(
   new URL("../../../../infrastructure/aws/deployments/terraform-state/admin/", import.meta.url)
 );
-const bucket = "hav-terraform-state-304817156294-us-east-2";
 const key = "bootstrap/terraform-state.tfstate";
 const terraform = process.env.TERRAFORM ?? "terraform";
 
@@ -20,23 +19,22 @@ test("live Terraform state encryption, versioning and exclusive locking", {
   skip: process.env.SIM_TERRAFORM_STATE !== "1",
   timeout: 180000,
 }, async () => {
-  assert.equal(process.env.AWS_PROFILE, "lodestar-stage");
+  assert(process.env.AWS_PROFILE, "Set AWS_PROFILE explicitly");
   assert(
     !process.env.TF_DATA_DIR && !process.env.TF_WORKSPACE,
     "Use the foundation's default data directory/workspace"
   );
-  const metadata = JSON.parse(fs.readFileSync(path.join(directory, ".terraform/terraform.tfstate"), "utf8"));
-  assert.equal(metadata.backend.type, "s3");
-  assert.equal(metadata.backend.config.bucket, bucket);
-  assert.equal(metadata.backend.config.key, key);
-  assert.equal(metadata.backend.config.use_lockfile, true);
+  const backend = readStateBackend(directory);
+  const {bucket, account} = backend;
+  assert.equal(backend.key, key);
+  const settings = JSON.parse(fs.readFileSync(path.join(directory, "terraform.tfvars.json"), "utf8"));
+  assert.equal(settings.aws_account_id, account);
+  assert.equal(settings.state_bucket_name, bucket);
+  const role: string = settings.bootstrap_admin_role_arn;
+  assert(role.startsWith(`arn:aws:iam::${account}:role/`));
   const caller = JSON.parse(await aws(["sts", "get-caller-identity"]));
-  assert.equal(caller.Account, "304817156294");
-  assert(
-    caller.Arn.startsWith(
-      "arn:aws:sts::304817156294:assumed-role/AWSReservedSSO_AWSAdministratorAccess_040b2059c9237d68/"
-    )
-  );
+  assert.equal(caller.Account, account);
+  assert(caller.Arn.startsWith(`arn:aws:sts::${account}:assumed-role/${role.split("/").at(-1)}/`));
   const s3 = async (operation: string, args: string[] = []) =>
     JSON.parse(await aws(["s3api", operation, "--bucket", bucket, ...args]));
   const run = (args: string[]) => exec(terraform, args, {cwd: directory, timeout: 60000, maxBuffer: 2 * 1024 * 1024});
@@ -56,7 +54,10 @@ test("live Terraform state encryption, versioning and exclusive locking", {
   assert.equal(policy.Statement.find((s: {Sid: string}) => s.Sid === "DenyInsecureTransport").Effect, "Deny");
   const restricted = policy.Statement.find((s: {Sid: string}) => s.Sid === "DenyOtherPrincipals");
   assert.equal(restricted.Effect, "Deny");
-  assert.equal(restricted.Condition.ArnNotEquals["aws:PrincipalArn"].length, 2);
+  assert.deepEqual(
+    new Set(restricted.Condition.ArnNotEquals["aws:PrincipalArn"]),
+    new Set([role, `arn:aws:iam::${account}:root`])
+  );
   const head = await s3("head-object", ["--key", key]);
   assert.equal(head.ServerSideEncryption, "AES256");
   assert(head.VersionId && head.VersionId !== "null");
