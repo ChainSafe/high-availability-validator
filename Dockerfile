@@ -37,14 +37,21 @@ FROM build_deps AS build_src
 COPY . .
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
   pnpm install --frozen-lockfile --offline && \
-  pnpm --filter "./packages/*" build && \
+  pnpm --filter "./packages/*" build
+
+# Compile diagnostics only for the test image; keep them outside the package's lib/.
+FROM build_src AS build_probe
+RUN pnpm --filter @chainsafe/remote-signer build:probe
+
+FROM build_src AS build_prod
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
   pnpm clean:nm && \
   pnpm install --frozen-lockfile --prod --offline
 
 # Copy built src + node_modules to a new layer to prune unnecessary fs
 FROM ${NODE_IMAGE} AS remote-signer
 WORKDIR /usr/app
-COPY --from=build_src /usr/app .
+COPY --from=build_prod /usr/app .
 
 ENTRYPOINT ["node", "./packages/remote-signer/bin/remote-signer.js"]
 
@@ -108,8 +115,9 @@ CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave", 
 
 # Enclave image of the hardware probe: diagnostics only, not a signer
 FROM nitro AS enclave-probe
+COPY --from=build_probe /usr/app/packages/remote-signer/test-build /usr/app/packages/remote-signer/test-build
 ENTRYPOINT []
-CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave-probe", "--tee", "nitro"]
+CMD ["node", "/usr/app/packages/remote-signer/test-build/test/probe/run.js", "enclave-probe", "--tee", "nitro"]
 
 # The parent instance's files, for `docker build --target parent --output type=local,dest=<dir>`:
 # the forwarder is the same executable, run with the Node.js binary next to it.
@@ -117,7 +125,7 @@ CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave-pr
 FROM scratch AS parent
 COPY --from=nitro /usr/app /app
 COPY --from=nitro /usr/local/bin/node /bin/node
-COPY enclave/parent/remote-signer /bin/remote-signer
+COPY packages/remote-signer/bin/nitro-parent.sh /bin/remote-signer
 
 # The default target is the plain signer
 FROM remote-signer

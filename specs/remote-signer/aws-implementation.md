@@ -154,7 +154,7 @@ gp3, io2, Linux, or Nitro, and does not establish that a network disk is slower 
 The memory store's lack of durability makes it unsuitable as a production storage candidate.
 
 The application still needs its networked PostgreSQL transport wired and validated as tracked in
-[TODO.md](./TODO.md). Use a disposable test database and test keys for performance work.
+[TODO.md](../../TODO.md). Use a disposable test database and test keys for performance work.
 
 1. **Establish the baseline.** Use `m7g.xlarge`, the proposed enclave/parent split, a separate gp3
    database volume at its included performance, and production-equivalent durability and TLS.

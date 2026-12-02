@@ -1,0 +1,10 @@
+ARG EIF_TOOLS_IMAGE=nitro-eif-tools
+FROM ${EIF_TOOLS_IMAGE}
+WORKDIR /src
+COPY kernel-check.c /src/kernel-check.c
+COPY raw-vsock.c /src/raw-vsock.c
+RUN x86_64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror -o /tools/x86_64/kernel-check /src/kernel-check.c && \
+    aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror -o /tools/aarch64/kernel-check /src/kernel-check.c && \
+    x86_64-linux-gnu-gcc -static -pthread -O2 -Wall -Wextra -Werror -o /tools/x86_64/raw-vsock /src/raw-vsock.c && \
+    aarch64-linux-gnu-gcc -static -pthread -O2 -Wall -Wextra -Werror -o /tools/aarch64/raw-vsock /src/raw-vsock.c
+WORKDIR /work

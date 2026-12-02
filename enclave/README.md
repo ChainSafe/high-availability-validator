@@ -1,8 +1,29 @@
 # Running on AWS Nitro
 
+[Hardware qualification results](../specs/research/nitro-kernel-hardware-results.md)
+record the stock/custom probe runs on c6i, Graviton3 and Graviton4. For a custom
+modules-disabled kernel, use [explicit EIF assembly](build/README.md); the
+stock CLI builder always includes `nsm.ko`.
+
 Specification: [05a](../specs/remote-signer/05a-tee-aws.md). This page is the procedure.
 
-**Status 2026-11-24:** nothing here has run in an enclave. Node 26.13.1 and 24.22.3 pass under our Linux 6.12.119 kernel in QEMU on both architectures; see [kernel validation](kernel/README.md). The forwarder and NTS clock adapter are built, but the signer still needs networked store and attested KMS integration. The first hardware run is the **probe**.
+**Status 2026-11-25:** the Node 26.13.1 probe boots with Linux 6.12.119 on c6i, Graviton3 and Graviton4; attestation and diagnostic KMS release/rejection pass. The 2026-12-01 clock policy accepts the observed x86 TSC selection; see the results above for the original finding and test limits. Node 24.22.3 remains QEMU-tested. The signer still needs networked store and attested KMS integration; diagnostic release is not that integration.
+
+## File layout
+
+| Location                      | Purpose                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| [`kernel/`](kernel/README.md) | Kernel build, configuration and validation                                         |
+| [`build/`](build/README.md)   | Shared application EIF assembler, pinned AWS init and EIF toolchain                |
+| [`test/`](test/README.md)     | Diagnostic images, C helpers, qualification tests and temporary-host orchestration |
+
+The parent launcher lives in
+[`packages/remote-signer/bin/nitro-parent.sh`](../packages/remote-signer/bin/nitro-parent.sh).
+Docker exports it as `bin/remote-signer` beside the bundled Node binary.
+
+The root Dockerfile builds application userspace and the parent runtime. Test
+helpers are added only by diagnostic targets; the EIF assembler runs outside the
+enclave and packs the selected kernel, AWS init and application filesystem.
 
 ## Parent instance
 
@@ -11,7 +32,7 @@ Specification: [05a](../specs/remote-signer/05a-tee-aws.md). This page is the pr
 | Nitro instance with enclave support, Amazon Linux 2023, arm64 or x86_64 | `ls /dev/nitro_enclaves`                                           |
 | `nitro-cli` and the allocator, memory and CPUs reserved for the enclave | `nitro-cli --version`, `systemctl status nitro-enclaves-allocator` |
 | Docker with BuildKit                                                    | `docker buildx version`                                            |
-| Host runtime libraries for the exported Node binary                    | `sudo dnf install -y libatomic libstdc++`                           |
+| Host runtime libraries for the exported Node binary                     | `sudo dnf install -y libatomic libstdc++`                          |
 | This repository at the commit under test                                | `git rev-parse HEAD`                                               |
 
 The `parent` target exports Node, not its shared libraries. Amazon Linux supplies
@@ -38,13 +59,20 @@ sudo docker build --target parent --output type=local,dest=/opt/remote-signer .
 /opt/remote-signer/bin/remote-signer --help
 ```
 
-| Target          | For                                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------- |
-| `enclave-probe` | The hardware probe                                                                          |
-| `enclave`       | The signer. Builds; networked store and attested key release remain to be integrated.       |
-| `parent`        | The forwarder's files                                                                       |
+| Target          | For                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------- |
+| `enclave-probe` | The hardware probe                                                                    |
+| `enclave`       | The signer. Builds; networked store and attested key release remain to be integrated. |
+| `parent`        | The forwarder's files                                                                 |
 
 These images are **not reproducible** and use the stock `nitro-cli` kernel: their measurements are for testing only.
+
+The diagnostic server and its kernel/KMS helpers live in
+[`packages/remote-signer/test/probe/`](../packages/remote-signer/test/probe/).
+The `enclave-probe` image compiles its separate test entry point with
+`pnpm --filter @chainsafe/remote-signer build:probe`; the normal package build and
+production CLI do not include the diagnostic command. The parent still uses
+`start --probe` to launch that test image.
 
 ## Run the probe
 

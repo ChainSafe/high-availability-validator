@@ -88,15 +88,11 @@ Out of scope. Not planned.
 - `/reload`.
 - Execution-layer (eth1) signing.
 
-## Todos
+## Task tracking
 
-Not in this draft. Planned or possible later.
-
-- Lodestar validator client flag to send the bearer token (06 Authentication).
-- Keymanager API on the remote signer. `Signer` has the methods; they are not wired to the API because a change cannot reach all N signers. When added: same bearer-token authentication as Lodestar's keymanager API; persistence in the application.
-- Post-quantum keys. The interface must allow them; not implemented.
-- Content policy for validator registrations (fee recipient allowlist, gas limit bounds, timestamp bound). Today registrations are signed for any `signing` client.
-- Stateless validity checks on attestation data that Lodestar's validator makes (`target.epoch` equals the epoch of `slot`; `index` is 0 after Electra). For team discussion.
+All planned and deferred work is tracked in the repository [TODO](../../TODO.md).
+Bearer-token client support is item 12; the former deferred list is items 43–46.
+Keep task status there; this document records the design and its rationale.
 
 ## Decisions
 

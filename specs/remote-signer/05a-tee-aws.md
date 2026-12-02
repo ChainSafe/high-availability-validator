@@ -1,6 +1,6 @@
 # 05a — TEE on AWS (Nitro Enclaves)
 
-How the `nitro` platform of [05](./05-tee.md) works on AWS, end to end. Checked 2026-11-18. Decisions D-a, D-d, D-g, D-i applied 2026-11-22 ([TODO](./TODO.md)).
+How the `nitro` platform of [05](./05-tee.md) works on AWS, end to end. Checked 2026-11-18. Decisions D-a, D-d, D-g, D-i applied 2026-11-22 ([TODO](../../TODO.md)).
 
 - `[A#]` = primary source, listed in [Sources](#sources).
 - **Unverified** = not confirmed from a primary source or a test; each is in [Open items](#open-items).
@@ -98,7 +98,7 @@ PCR4             = SHA384( 0x00 * 48 ‖ instance ID )     ; raw string, no inne
 
 - `--debug-mode` or `--attach-console` → all PCRs zero [A3]. Key release then fails. Never used with real bundles.
 - Root filesystem: Node 26 (24 fallback), its shared libraries including `libatomic`, bundled `remote-signer`, `@lodestar/native-nitro` (stripped), explicit CA roots. No shell, no package manager.
-- Built with `eif_build`, not `nitro-cli build-enclave`; reproducible; details in the image research §7. No spec yet (TODO 27).
+- Built with `eif_build`, not `nitro-cli build-enclave`; reproducible; details in the image research §7. [EIF assembly](../../enclave/build/README.md) is hardware-tested; the full reproducible signer pipeline remains TODO 27.
 - Architectures: x86_64 and aarch64 give different PCRs. One measurement set per architecture.
 
 ## Boot inside the enclave
@@ -175,7 +175,7 @@ Built by the repository `Dockerfile`; commands and expected results: [`enclave/R
 | Target | Content | Use |
 | --- | --- | --- |
 | `enclave` | Signer + native addon, `CMD remote-signer enclave --tee nitro` | `nitro-cli build-enclave --docker-uri` |
-| `enclave-probe` | Same files, `CMD remote-signer enclave-probe --tee nitro` | Hardware probe |
+| `enclave-probe` | Signer runtime + separately built `test/probe` executable | Hardware probe |
 | `parent` | The same tree and its Node binary, as files | The forwarder on the parent: `docker build --target parent --output type=local,dest=<dir>` |
 
 - `nitro-cli build-enclave` takes the command from the image's `CMD` and uses `ENTRYPOINT` only when there is no `CMD` [A25].
@@ -184,7 +184,7 @@ Built by the repository `Dockerfile`; commands and expected results: [`enclave/R
 
 ### Hardware probe
 
-`remote-signer enclave-probe`: an enclave image that answers diagnostics instead of signing. It exists because nothing else can start on Nitro until store, clock and key release are built, and because O1, O4, O5, O8 can only be answered on hardware.
+The separate executable in `packages/remote-signer/test/probe/` runs an enclave image that answers diagnostics instead of signing. The production CLI does not register `enclave-probe`; the parent's `start --probe` launches the test image. It exists because nothing else can start on Nitro until store, clock and key release are built, and because O1, O4, O5, O8 can only be answered on hardware.
 
 | `GET` on the API port | Answers |
 | --- | --- |
@@ -362,7 +362,9 @@ Decided (D-d): build our own, new enough for Node 26. The AWS blob is not used.
 | The pushback logic (`queued_replies`) is still in mainline `net/vmw_vsock/virtio_transport.c` at v6.12, v6.18 and v7.3 | [A21] |
 | Longterm kernels and projected end of life: 6.6 December 2027; 6.12 and 6.18 December 2028 | [A22] |
 
-Implemented kernel foundation (2026-11-24); EIF integration remains TODO 27.
+Implemented kernel foundation (2026-11-24); explicit probe EIF integration and
+[hardware qualification](../research/nitro-kernel-hardware-results.md) completed
+2026-11-25 on c6i/G3/G4. Full signer-image integration remains TODO 27.
 Design, invariants, deviations from AWS's kernel and tests: [05d](./05d-nitro-kernel.md).
 See [compatibility research](../research/nitro-node-compatibility.md) and
 [build/test evidence](../../enclave/kernel/README.md).
@@ -426,7 +428,7 @@ Restart: the supervisor restarts the forwarder, which launches a new enclave; it
 
 ## Differences from 04 and 05
 
-Pending edits; listed in [TODO](./TODO.md).
+Pending edits; listed in [TODO](../../TODO.md).
 
 | Spec text | This document |
 | --- | --- |

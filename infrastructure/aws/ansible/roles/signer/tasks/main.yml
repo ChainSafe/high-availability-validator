@@ -24,7 +24,8 @@
 
 - name: Reserve two cores and four GiB for the signer enclave
   ansible.builtin.copy:
-    content: "cpu_count: 2\nmemory_mib: 4096\n"
+    # Nitro's shell parser ignores all lines until the YAML document marker.
+    content: "---\ncpu_count: 2\nmemory_mib: 4096\n"
     dest: /etc/nitro_enclaves/allocator.yaml
     owner: root
     group: root
