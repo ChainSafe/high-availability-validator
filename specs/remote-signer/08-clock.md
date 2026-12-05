@@ -67,6 +67,7 @@ or application code change.
 
 | Decision | Required conservative time | Failure effect |
 | --- | --- | --- |
+| Boot floor (03), captured once | Interval **upper** endpoint + 2000 ms tolerance | Fence every duty prior signers could already have authorized |
 | Block slot / attestation target epoch may have started | Interval **lower** endpoint | Prevent far-future signing and watermark advancement |
 | Payload envelope / payload attestation may have started | Lower endpoint | Refuse if the interval does not yet allow the duty |
 | Proposer preferences must remain in the future | Interval **upper** endpoint | Refuse when any possible current time has reached the slot |

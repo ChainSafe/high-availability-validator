@@ -3,7 +3,7 @@
 Status: **research; no backend selected**. Sources reviewed 2026-11-11.
 
 Extends [03](./03-slashing-store.md), [03b](./03b-slashing-store-research.md), and
-[03c](./03c-signing-history.md). Does not change their current decisions.
+[03c](./03c-signing-history.md). The boot-floor closure below is implemented; the broader storage threat model remains research.
 
 ## Scope and trust boundary
 
@@ -16,8 +16,9 @@ Extends [03](./03-slashing-store.md), [03b](./03b-slashing-store-research.md), a
 - The authoritative record uses compare-and-swap (CAS) for slashing protection. Historical records support audit.
 - Recovery after lost safety state remains open. It must never authorize a conflicting signature.
 
-The current [A5 assumption](./README.md#security-assumptions) trusts the store administrator and excludes
-rollback. This document evaluates removing that assumption. A6 (trusted database time) also needs revision.
+The [A5 assumption](./README.md#security-assumptions) still requires trustworthy authorization for duties
+after each signer boots. The boot floor removes dependence on stored pre-boot history for signing safety;
+it does not prove global freshness. A6 is the injected clock trust boundary ([08](./08-clock.md)), not database time.
 
 ## Required properties
 
@@ -132,11 +133,24 @@ arbiter and stateless signers. Nimble is relevant research, not a selected produ
 
 ### In-memory rollback floor
 
-[03](./03-slashing-store.md#algorithm) remembers only the highest observed slot or target epoch.
+[03](./03-slashing-store.md#boot-floor-both-duties) now combines an immutable time-derived boot floor
+with the existing highest-observed slot/target map. No stored record, including an identical re-sign,
+can bypass the boot floor. This closes the **restart/pre-boot-history gap**, conditional on correct prior
+time bounds and the clock assumptions in [08](./08-clock.md). Follow-up: [TODO 47](../../TODO.md).
 
-- Restart loses the floor.
-- A signer cannot detect updates it never observed.
-- Equal maxima do not imply equal state. The window permits out-of-order requests:
+| Case | Status |
+| --- | --- |
+| Restart after rollback, deletion, or equal-maximum replay | Closed for pre-boot authorizations: block `> bootSlot`, target `> bootEpoch`, source `>= bootEpoch`; unavailable boot time prevents initialization. |
+| Live rollback removes a peer's post-boot reservation before this signer reads it | Still open: the boot floor does not cover the duty, and no local observation detects its deletion. |
+| Lower maximum after a live signer's read/write | Existing per-key map detects regression and refuses. |
+| Equal-maximum replay while the signer stays up | Still open for post-boot duties; maxima do not commit to the entries or lower bound. |
+| Cold-start liveness | No bypass: source must reach boot epoch. About two epochs under progressing justification, unbounded under non-finality; a fleet-wide restart can itself prevent that progress. |
+
+The two live rollback cases require restoration of authoritative backing state while signers remain
+running. They do not require false CAS success; both were reproduced with real conditional writes.
+Evidence and threat-model prerequisites: [security findings SF-01 and SF-02](../security-findings.md).
+
+The window permits out-of-order requests:
 
 ```text
 A: authorize slot 102             maximum = 102
@@ -144,16 +158,19 @@ B: then authorize slot 101        maximum = 102
 Replay A: slot 101 disappears     maximum = 102
 ```
 
-The floor check accepts the replay. A conflicting request for slot 101 can pass the remaining rules when
-no lower bound excludes it. This works with replayed authentic records; record forgery is unnecessary.
+After a restart whose boot floor covers 102, a conflicting 101 is refused. During the same process
+lifetime, if both slots are above its boot floor, the maximum check still accepts this replay and a
+conflicting 101 can pass. Authentic record replay suffices; no forgery is needed.
 
-Remembering a state digest and sequence improves local detection. It does not establish global freshness
-or safe restart. A network-matching `meta` record also survives a whole-store rollback.
+Remembering a state digest and sequence would improve local detection, but would not establish global
+freshness. A network-matching `meta` record also survives whole-store rollback. An entirely empty store
+still needs valid network metadata; recreating it cannot remove the time-derived floor.
 
 ### Asynchronous signing history
 
 [03c](./03c-signing-history.md) returns signatures before audit persistence. A crash can leave a signature
-without an audit entry. Rolling back authoritative state then removes the remaining safety evidence.
+without an audit entry. Rolling back authoritative state then removes the remaining stored safety evidence. The boot floor fences pre-boot duties after restart,
+but does not repair missing audit history or protect all post-boot authorizations.
 
 - The claimed one-flush-interval loss bound applies only while flushes succeed.
 - Repeated failures accumulate a larger backlog; buffer overflow explicitly drops entries.
@@ -167,9 +184,10 @@ PostgreSQL can expose a locally committed transaction while synchronous replicat
 pending. If that wait is cancelled, visible changes can still be lost during failover. [Patroni]
 
 The current `allow, no write` path could let a second signer read such a reservation and sign before it is
-durable on the required replicas. This is an application-level consequence of the documented behavior.
-Require durable authorization on identical re-signs as well as new writes. A successful `SELECT` alone
-does not establish it.
+durable on the required replicas. This is a potential application-level consequence, not a reproduced
+failure of the deployed PostgreSQL configuration. The boot floor refuses old identical requests but
+does not add a durability barrier for requests above the floor. Audit the cancellation, visibility and
+promotion sequence against the intended configuration: [security finding SF-03](../security-findings.md).
 
 ### Time and key release
 
@@ -190,7 +208,7 @@ code. Protect this authority separately from storage administration. [KMS-policy
 
 Backend acceptance must exercise concurrent conflicting requests, acknowledged-write loss, false CAS
 success, snapshot replay, equal-maximum rollback, enclave restart, stale failover, privilege changes,
-and audit failure. Expected result: one consistent authorization history or refusal to sign.
+and audit failure. The boot-floor tests cover the pre-boot replay/restart subset only. Expected result: one consistent authorization history or refusal to sign.
 
 **Acceptance invariant:** before signing, authorization must be committed so that no other authorized
 signer, including a newly started signer, can accept a conflicting history under the declared threat model.
