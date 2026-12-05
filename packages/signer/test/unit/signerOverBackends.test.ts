@@ -77,17 +77,19 @@ describe("Signer over each store backend", () => {
     const backend = await BACKENDS[name]();
     cleanup = backend.cleanup;
     await initSlashingStore(backend.slashing, GVR);
+    let clockTimeMs = GENESIS_TIME * 1000 - 12_000;
     const signer = await Signer.init({
       network: {genesisValidatorsRoot: GVR, genesisTime: GENESIS_TIME, chainConfig: ALL_FORKS_CONFIG},
       store: backend.slashing,
       history: {store: backend.history, retentionDays: 0},
       clock: {
-        nowMs: () => NOW_MS,
-        nowIntervalMs: () => ({earliestMs: NOW_MS, latestMs: NOW_MS}),
-        estimateNowMs: () => NOW_MS,
+        nowMs: () => clockTimeMs,
+        nowIntervalMs: () => ({earliestMs: clockTimeMs, latestMs: clockTimeMs}),
+        estimateNowMs: () => clockTimeMs,
       },
       logger: getMockLogger(),
     });
+    clockTimeMs = NOW_MS;
     const {pubkey} = signer.addKey({scheme: KeyScheme.bls12381, secretKey: secretKeyBytes(1)});
     const forkInfo = forkInfoAt(signer["config"], SLOT);
 

@@ -32,6 +32,8 @@ export interface SlashingProtectionOptions {
   slotStartTimeMs: (slot: Slot) => number;
   /** Earliest possible current time from the signer's clock. Evaluated inside the lock on every CAS attempt, before any write. */
   getTimeLowerBoundMs: () => number;
+  /** Slot at boot's validated clock upper endpoint + tolerance. Negative only before genesis. */
+  bootSlot: Slot;
   logger: Logger;
   metrics?: LockQueueMetrics;
 }
@@ -65,15 +67,23 @@ export class SlashingProtection {
   private readonly getTimeLowerBoundMs: () => number;
   private readonly logger: Logger;
   private readonly lock: LockQueue;
+  private readonly bootSlot: Slot;
+  private readonly bootEpoch: Epoch;
   /** Highest slot / target epoch this signer has read or written, per record key */
   private readonly floors = new Map<string, number>();
 
   constructor(opts: SlashingProtectionOptions) {
+    if (!Number.isSafeInteger(opts.bootSlot)) {
+      throw new SignerError({code: SignerErrorCode.INTERNAL}, "Invalid boot slot");
+    }
     this.store = opts.store;
     this.slotStartTimeMs = opts.slotStartTimeMs;
     this.getTimeLowerBoundMs = opts.getTimeLowerBoundMs;
     this.logger = opts.logger;
     this.lock = new LockQueue(opts.metrics);
+    this.bootSlot = opts.bootSlot;
+    this.bootEpoch = Math.floor(opts.bootSlot / SLOTS_PER_EPOCH);
+    this.logger.info("Slashing protection boot floor", {bootSlot: this.bootSlot, bootEpoch: this.bootEpoch});
   }
 
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult> {
@@ -81,7 +91,10 @@ export class SlashingProtection {
       blockKey(pubkey),
       blockCodec,
       slot,
-      (record) => checkBlockRules(record, slot, signingRoot),
+      (record) => {
+        this.assertBootFloor(slot <= this.bootSlot);
+        return checkBlockRules(record, slot, signingRoot);
+      },
       (record) => updateBlockRecord(record, {slot, signingRoot})
     );
   }
@@ -96,7 +109,10 @@ export class SlashingProtection {
       attestationKey(pubkey),
       attestationCodec,
       target * SLOTS_PER_EPOCH,
-      (record) => checkAttestationRules(record, source, target, signingRoot),
+      (record) => {
+        this.assertBootFloor(target <= this.bootEpoch || source < this.bootEpoch);
+        return checkAttestationRules(record, source, target, signingRoot);
+      },
       (record) => updateAttestationRecord(record, {sourceEpoch: source, targetEpoch: target, signingRoot})
     );
   }
@@ -105,6 +121,16 @@ export class SlashingProtection {
     const {record} = await this.store.get(attestationKey(pubkey));
     const decoded = record === null ? null : decodeOrThrow(attestationCodec, record.value);
     return attestedInEpoch(decoded, epoch);
+  }
+
+  /** Applies even to identical re-signs; store contents cannot weaken the boot fence. */
+  private assertBootFloor(refused: boolean): void {
+    if (refused) {
+      throw new SignerError(
+        {code: SignerErrorCode.BOOT_FLOOR_REFUSED, bootSlot: this.bootSlot, bootEpoch: this.bootEpoch},
+        "Refused: duty below boot floor"
+      );
+    }
   }
 
   private checkAndSet<R>(

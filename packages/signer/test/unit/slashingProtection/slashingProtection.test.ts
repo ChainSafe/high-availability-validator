@@ -34,6 +34,7 @@ describe("slashingProtection / SlashingProtection", () => {
       logger: getMockLogger(),
       slotStartTimeMs: (slot) => slot * SLOT_MS,
       getTimeLowerBoundMs: () => nowMs,
+      bootSlot: -1, // This harness booted before genesis.
     });
   }
 
@@ -56,6 +57,7 @@ describe("slashingProtection / SlashingProtection", () => {
         logger: getMockLogger(),
         slotStartTimeMs: (slot) => slot * SLOT_MS,
         getTimeLowerBoundMs: () => lowerBoundMs,
+        bootSlot: -1,
       });
       await expect(protection.checkAndSetBlock(PUBKEY_A, 100, R1)).rejects.toMatchObject({
         code: SignerErrorCode.TIME_UNAVAILABLE,
@@ -315,6 +317,110 @@ describe("slashingProtection / SlashingProtection", () => {
     });
   });
 
+  describe("boot floor", () => {
+    function restart(bootSlot: number): SlashingProtection {
+      return new SlashingProtection({
+        store: new SlashingStore(stub, TIMEOUT_MS, getMockLogger()),
+        logger: getMockLogger(),
+        slotStartTimeMs: (slot) => slot * SLOT_MS,
+        getTimeLowerBoundMs: () => nowMs,
+        bootSlot,
+      });
+    }
+
+    it.each(["rollback", "empty"])(
+      "restart with %s refuses old blocks and both attestation conflicts",
+      async (state) => {
+        const previous = makeProtection();
+        await previous.checkAndSetBlock(PUBKEY_A, 100, R1);
+        await previous.checkAndSetAttestation(PUBKEY_A, 4, 5, R1);
+        const blockSnapshot = await memory.get(blockKey(PUBKEY_A));
+        const attestationSnapshot = await memory.get(attestationKey(PUBKEY_A));
+        await previous.checkAndSetBlock(PUBKEY_A, 160, R1);
+        await previous.checkAndSetAttestation(PUBKEY_A, 5, 6, R1);
+        stub.getHook = async (key) => ({
+          record: state === "empty" ? null : (key === blockKey(PUBKEY_A) ? blockSnapshot : attestationSnapshot).record,
+          serverTimeMs: nowMs,
+        });
+        // New instance, no remembered per-key maxima. Store metadata cannot recover the lost signatures.
+        const rebooted = restart(6 * SLOTS_PER_EPOCH);
+        const puts = stub.count("put");
+        await expect(rebooted.checkAndSetBlock(PUBKEY_A, 160, R2)).rejects.toMatchObject({
+          code: SignerErrorCode.BOOT_FLOOR_REFUSED,
+        });
+        await expect(rebooted.checkAndSetAttestation(PUBKEY_A, 5, 6, R2)).rejects.toMatchObject({
+          code: SignerErrorCode.BOOT_FLOOR_REFUSED,
+        });
+        await expect(rebooted.checkAndSetAttestation(PUBKEY_A, 4, 7, R2)).rejects.toMatchObject({
+          code: SignerErrorCode.BOOT_FLOOR_REFUSED,
+        });
+        expect(stub.count("put")).toBe(puts);
+      }
+    );
+
+    it("restart fences the equal-maximum replay from 03d", async () => {
+      const previous = makeProtection();
+      await previous.checkAndSetBlock(PUBKEY_A, 102, R1);
+      const snapshot = await memory.get(blockKey(PUBKEY_A));
+      await previous.checkAndSetBlock(PUBKEY_A, 101, R1);
+      stub.getHook = async () => snapshot;
+      const rebooted = restart(102);
+      await expect(rebooted.checkAndSetBlock(PUBKEY_A, 101, R2)).rejects.toMatchObject({
+        code: SignerErrorCode.BOOT_FLOOR_REFUSED,
+      });
+      expect(stub.count("put")).toBe(2);
+    });
+
+    it("refuses identical re-signs below the floor, including attestations whose source is too old", async () => {
+      const previous = makeProtection();
+      await previous.checkAndSetBlock(PUBKEY_A, 100, R1);
+      await previous.checkAndSetAttestation(PUBKEY_A, 4, 5, R1);
+      const rebooted = restart(5 * SLOTS_PER_EPOCH);
+      await expect(rebooted.checkAndSetBlock(PUBKEY_A, 100, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.BOOT_FLOOR_REFUSED,
+      });
+      await expect(rebooted.checkAndSetAttestation(PUBKEY_A, 4, 5, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.BOOT_FLOOR_REFUSED,
+      });
+      // The still-running peer can sign a newer target with an old justified source.
+      await previous.checkAndSetAttestation(PUBKEY_B, 4, 6, R1);
+      await expect(rebooted.checkAndSetAttestation(PUBKEY_B, 4, 6, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.BOOT_FLOOR_REFUSED,
+      });
+      expect(stub.count("put")).toBe(3);
+    });
+
+    it("a rolling restart resumes at the first allowed slot and justified source, retaining the live floor", async () => {
+      const peer = makeProtection(memory);
+      await peer.checkAndSetBlock(PUBKEY_A, 160, R1);
+      await peer.checkAndSetAttestation(PUBKEY_A, 4, 5, R1);
+      const rebooted = restart(160);
+      await expect(rebooted.checkAndSetBlock(PUBKEY_A, 161, R1)).resolves.toEqual({wrote: true});
+      // Wall time alone cannot release the source fence, even many epochs later.
+      await expect(rebooted.checkAndSetAttestation(PUBKEY_A, 4, 100, R2)).rejects.toMatchObject({
+        code: SignerErrorCode.BOOT_FLOOR_REFUSED,
+      });
+      await peer.checkAndSetAttestation(PUBKEY_A, 5, 6, R1);
+      await expect(rebooted.checkAndSetAttestation(PUBKEY_A, 5, 6, R1)).resolves.toEqual({wrote: false});
+      await expect(rebooted.checkAndSetAttestation(PUBKEY_A, 6, 7, R1)).resolves.toEqual({wrote: true});
+      stub.getHook = async () => ({record: null, serverTimeMs: nowMs});
+      await expect(rebooted.checkAndSetAttestation(PUBKEY_A, 7, 8, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.STORE_CORRUPTED,
+      });
+    });
+
+    it("also fences keys first loaded after boot", async () => {
+      const rebooted = restart(160);
+      await expect(rebooted.checkAndSetBlock(PUBKEY_B, 160, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.BOOT_FLOOR_REFUSED,
+      });
+      await expect(rebooted.checkAndSetAttestation(PUBKEY_B, 4, 6, R1)).rejects.toMatchObject({
+        code: SignerErrorCode.BOOT_FLOOR_REFUSED,
+      });
+      expect(stub.count("put")).toBe(0);
+    });
+  });
+
   describe("invalid records", () => {
     it("unparseable record → STORE_CORRUPTED", async () => {
       await memory.put(blockKey(PUBKEY_A), utf8("{not json"), null);
@@ -379,6 +485,7 @@ describe("slashingProtection / SlashingProtection", () => {
           logger: getMockLogger(),
           slotStartTimeMs: (s) => s * SLOT_MS,
           getTimeLowerBoundMs: () => lowerBoundMs,
+          bootSlot: -1,
         });
       // Store far ahead: does not allow an early block
       nowMs += 1000 * SLOT_MS;
