@@ -10,6 +10,7 @@ selected kernel, init and application filesystem are packed into the EIF.
 | `init.sha256`          | The reviewed init binaries. The image build fails if it produces anything else               |
 | `eif-build.Cargo.lock` | Pins the EIF builder's Rust dependencies; upstream did not provide a lockfile                |
 | `assemble.py`          | Builds the two ramdisks and EIF; writes input/output hashes and PCR0/1/2                     |
+| `rootfs-manifest.py`   | Lists an exported filesystem per file, to compare two builds                                 |
 
 The kernel is built separately in [`../kernel/`](../kernel/README.md). The root
 Dockerfile's `enclave` target supplies signer userspace; `parent` exports its
@@ -17,10 +18,11 @@ parent runtime. Diagnostic images, raw-vsock helpers, host setup, test execution
 and cleanup are in [`../test/`](../test/README.md). This builder does not import
 or compile those test helpers.
 
-This assembly method has hardware coverage with the probe. Integrating the full
-application into CI and making its filesystem reproducible remain
-[TODO 27 and 28](../../TODO.md#image-build-and-release). Moving the tooling does
-not establish production readiness for the signer.
+This assembly method has hardware coverage with the probe. Independent builds of
+the signer image give the same EIF and PCR0–2 ([below](#application-filesystem)).
+Publishing a release's EIF and expected measurements from CI remains
+[TODO 27](../../TODO.md#image-build-and-release). None of this establishes
+production readiness for the signer.
 
 ## Inputs and build
 
@@ -54,7 +56,7 @@ For arm64, use `--arch aarch64`, the kernel `Image`, and `/tools/aarch64/init`.
 The output directory must not already exist. Outputs include `enclave.eif`, both
 ramdisks, `manifest.json` and `measurements.json`. Compare builder PCR0/1/2 with
 `describe-eif`; assemble identical inputs twice before asserting repeatability.
-Repeatable assembly alone does not make independent application builds reproducible.
+To reproduce a published measurement, see [Reproducing a measurement](#reproducing-a-measurement).
 
 ## Image contents
 
@@ -81,7 +83,7 @@ values, so everything that reaches a measured byte is pinned. PCR0 covers all of
 | Kernel, command line | PCR1 | [`../kernel/`](../kernel/README.md) | Kernel build pins; AWS command line by hash |
 | AWS `init` binary | PCR1 | `Dockerfile`, stage `init` | Source file by SHA-256 at bootstrap `f718dea6`; compiler image by digest; packages by dated snapshot; **result by `init.sha256`** |
 | Bootstrap ramdisk bytes | PCR1 | `assemble.py`: `cpio`, Python `gzip` | Tools image: Rust base image by digest, packages by the same dated snapshot |
-| Application ramdisk bytes | PCR2 | Same, from the exported filesystem | Same tools; the filesystem itself is [TODO 28](../../TODO.md#image-build-and-release) |
+| Application ramdisk bytes | PCR2 | Same, from the exported filesystem | Same tools; the filesystem by [the rules below](#application-filesystem) |
 | EIF name, version, build time | — (metadata, not in PCR0–2) | `assemble.py` arguments | Caller; never the current time |
 
 `eif_build` is not measured. It is pinned anyway (image-format `5bf1c751`, committed
@@ -93,6 +95,68 @@ and in this `Dockerfile` (twice: Debian 13 for `init`, Debian 12 for the tools).
 `enclave/test/test_assembly.py` fails if they differ, if `init.sha256` is missing a
 hash, or if a package install bypasses the snapshot.
 
+## Application filesystem
+
+The root `Dockerfile`'s `enclave` target is the application ramdisk, so PCR2 is a
+function of every file in it. Two clean builds of one commit on separate machines
+must give the same files.
+
+| Input | Fixed by |
+| --- | --- |
+| Base system, Node.js | `NODE_IMAGE` by digest |
+| JavaScript dependencies | `pnpm-lock.yaml` integrity hashes, `--frozen-lockfile` |
+| Compiled TypeScript | Source at the commit; compiler from the lockfile |
+| Native addon | Zig 0.16.0 and its two dependencies by SHA-256; fixed target and CPU |
+| Which files ship | Stage `runtime`: an explicit list (`lib`, `bin`, `package.json`, licences, `node_modules`, addon) |
+| File modes | Stage `runtime` resets them; Git records only the executable bit |
+| Timestamps, archive order | `assemble.py` |
+
+Measured on 2026-12-02 (two builds per architecture, separate runners, one with a
+group-writable checkout), before the `runtime` stage existed:
+
+| Difference | Entries | Cause | Fix |
+| --- | --- | --- | --- |
+| Mode `0644`/`0664`, `0755`/`0775` | 444 | Builder's umask, copied by `COPY . .` | Modes reset |
+| `node_modules/.pnpm-workspace-state-v1.json`, `.modules.yaml` | 2 | pnpm writes the install time | Removed; only pnpm reads them |
+| Everything else (19 600 entries) | 0 | — | — |
+
+The image also held the whole repository: any document or test change, or an
+untracked file in the builder's directory, changed PCR2. It now holds only the list above.
+
+Rules when changing the root `Dockerfile`:
+
+- A file reaches the image only through the list in stage `runtime`. Do not `COPY . .`
+  into a stage the image is built from.
+- Nothing that runs after stage `runtime` may write a time, a random value, a host
+  name or a path of the build machine into the image.
+- Build tools installed without a pin (`xz-utils`, `corepack` in build stages) are
+  not in the image. If one starts to affect an output file, pin it.
+
+[Enclave image tools](../../.github/workflows/enclave-build.yml) enforces this: jobs
+`rootfs` build the image twice per architecture and assemble an EIF from each;
+`rootfs-reproducible` fails unless the per-file listing, both ramdisks, the EIF and
+PCR0–2 are identical, and keeps the listing diff as an artifact.
+
+Not covered: builds with a different Docker version (`docker export` adds
+`/.dockerenv` and `/dev` entries, which are packed); the Node 24 image; identical
+OCI image digests. The check downloads the kernel from its own workflow, which
+rebuilds and compares it there.
+
+## Reproducing a measurement
+
+A release is identified by a commit, a kernel `build-inputs.json`, a name, a version
+and a build time. On a Linux machine of the target architecture:
+
+1. Check out the commit.
+2. Build the kernel from the recorded inputs ([kernel README](../kernel/README.md#reproducibility)):
+   `resolve-updates.py --apply <build-inputs.json>`, then `docker build ... enclave/kernel`.
+3. Build the tools and the image and assemble, as in [Inputs and build](#inputs-and-build),
+   with the recorded name, version and build time.
+4. Compare `measurements.json` with the published PCR0–2.
+
+On a mismatch, run `rootfs-manifest.py` on your `rootfs.tar` and diff it with the
+published listing; compare `manifest.json` input hashes to find which input differs.
+
 ## Updating a pin
 
 Every row changes measurements, so every row ends with a new release: new PCRs in
@@ -103,6 +167,8 @@ the key policy, and hardware qualification ([TODO 40](../../TODO.md#image-build-
 | Compiler image or package snapshot | `DEBIAN_IMAGE`, `DEBIAN_SNAPSHOT` in `../kernel/Dockerfile` **and** here, to the same values. Use a snapshot date no older than both base images | Build this image: it fails at `sha256sum -c` and prints the new init hashes. Review the package differences (`/tools/init-packages.txt`, `/tools/packages.txt`), then replace `init.sha256` |
 | AWS init source | `AWS_BOOTSTRAP_COMMIT` and the `ADD --checksum` of `init.c`. Read the upstream diff first | Same: the build prints the new hashes; replace `init.sha256` |
 | Rust image | `RUST_IMAGE`. Its Debian release must have the snapshot date available | Rebuild; assemble one image twice and compare |
+| Node.js image | `NODE_IMAGE` in the root `Dockerfile` (the kernel workflow resolves current digests) | CI job `rootfs-reproducible` must pass |
+| JavaScript or Zig dependency | `pnpm-lock.yaml`; `build.zig.zon` with the matching `ADD --checksum` lines | Same |
 | EIF builder | `IMAGE_FORMAT_COMMIT`; regenerate `eif-build.Cargo.lock` with `cargo generate-lockfile` at that commit | Rebuild; compare builder PCRs with `nitro-cli describe-eif` |
 
 To see what a build produced:
