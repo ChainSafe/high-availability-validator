@@ -92,7 +92,7 @@ export class SlashingProtection {
       blockCodec,
       slot,
       (record) => {
-        this.assertBootFloor(slot <= this.bootSlot);
+        this.assertBootFloor(slot > this.bootSlot);
         return checkBlockRules(record, slot, signingRoot);
       },
       (record) => updateBlockRecord(record, {slot, signingRoot})
@@ -110,7 +110,7 @@ export class SlashingProtection {
       attestationCodec,
       target * SLOTS_PER_EPOCH,
       (record) => {
-        this.assertBootFloor(target <= this.bootEpoch || source < this.bootEpoch);
+        this.assertBootFloor(target > this.bootEpoch && source >= this.bootEpoch);
         return checkAttestationRules(record, source, target, signingRoot);
       },
       (record) => updateAttestationRecord(record, {sourceEpoch: source, targetEpoch: target, signingRoot})
@@ -124,8 +124,8 @@ export class SlashingProtection {
   }
 
   /** Applies even to identical re-signs; store contents cannot weaken the boot fence. */
-  private assertBootFloor(refused: boolean): void {
-    if (refused) {
+  private assertBootFloor(valid: boolean): void {
+    if (!valid) {
       throw new SignerError(
         {code: SignerErrorCode.BOOT_FLOOR_REFUSED, bootSlot: this.bootSlot, bootEpoch: this.bootEpoch},
         "Refused: duty below boot floor"
