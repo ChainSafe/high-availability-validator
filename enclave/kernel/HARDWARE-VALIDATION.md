@@ -16,7 +16,8 @@ separate; that run excluded 24-hour drift and an unpatched vsock kernel.
 2. Assemble the real EIF with that kernel/command line, reviewed AWS `init`, and
    a bootstrap ramdisk **without `nsm.ko`**. Include the chosen Node runtime,
    dynamic loader/shared-library closure, CA roots, signer and Linux native addon.
-   Use the [explicit two-ramdisk assembly scripts](../hardware/README.md), tested
+   Use the [explicit two-ramdisk assembler](../build/README.md) and the
+   [hardware test scripts](../test/README.md), tested
    on all three hosts. Production reproducible-image integration remains spec
    TODO 27 work; the kernel test ramdisk does not replace AWS init.
 3. Run `nitro-cli describe-eif --eif-path <image.eif>`. Record PCR0/1/2 and compare

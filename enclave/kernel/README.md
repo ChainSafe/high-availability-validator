@@ -7,8 +7,9 @@ builds the latest maintained **6.12.y**, **26.x** and **24.x** releases. See the
 for the support matrix and ownership tradeoffs.
 
 Local validation is recorded below. [Real Nitro probe qualification](../../specs/research/nitro-kernel-hardware-results.md)
-now covers c6i, Graviton3 and Graviton4 with no deviations removed. The x86 clock
-selection differs from I10; bounded-workload and production-signer gates remain.
+now covers c6i, Graviton3 and Graviton4 with no deviations removed. x86_64 selects
+`tsc`, which the 2026-12-01 [clock policy](../../specs/remote-signer/05d-nitro-kernel.md#clock-policy)
+accepts; bounded-workload and production-signer gates remain.
 Follow [the hardware procedure](HARDWARE-VALIDATION.md) for each release. These
 outputs are kernel components, not a complete signer EIF.
 

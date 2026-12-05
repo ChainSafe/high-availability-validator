@@ -23,16 +23,24 @@ def sha(path):
     return digest.hexdigest()
 
 
-def pack(root, output):
-    # Fixed traversal, ownership, timestamps and gzip header for repeatable ramdisks.
+def fail(message):
+    # Not `assert`: Python drops assertions under -O, and these checks guard a measured image.
+    raise SystemExit(f"assemble.py: {message}")
+
+
+def pack(root, output, owner=None):
+    # Fixed traversal, timestamps and gzip header for repeatable ramdisks. `owner` forces one
+    # owner on every entry; without it each entry keeps the numeric owner it has on disk.
     paths = sorted(root.rglob("*"), key=lambda p: (len(p.parts), str(p)))
     for path in paths:
         os.utime(path, (0, 0), follow_symlinks=False)
     names = b"\0".join(str(path.relative_to(root)).encode() for path in paths) + b"\0"
     with output.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as zipped:
         with tempfile.TemporaryFile() as archive:
-            subprocess.run(["cpio", "--null", "--create", "--format=newc", "--owner=0:0", "--reproducible"],
-                           cwd=root, input=names, stdout=archive, check=True)
+            command = ["cpio", "--null", "--create", "--format=newc", "--reproducible"]
+            if owner is not None:
+                command.append(f"--owner={owner}")
+            subprocess.run(command, cwd=root, input=names, stdout=archive, check=True)
             archive.seek(0)
             shutil.copyfileobj(archive, zipped)
 
@@ -52,15 +60,22 @@ def main():
     parser.add_argument("--nsm-module", type=Path, help="Only for the stock-kernel control")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    # Only root can give extracted files the owners the image declares.
+    if os.geteuid() != 0:
+        fail("run as root (in the tools container): file ownership must be preserved")
     args.output.mkdir(parents=True, exist_ok=False)
     config = json.loads(args.image_config.read_text())[0]
     image_config = config["Config"]
     # This is nitro-cli's command selection, not Docker's ENTRYPOINT + CMD combination.
     command = image_config.get("Cmd") or image_config.get("Entrypoint")
     environment = image_config.get("Env") or []
-    assert command and all("\n" not in s and "\0" not in s for s in command + environment)
+    if not command:
+        fail("the image has neither CMD nor ENTRYPOINT")
+    if any("\n" in value or "\0" in value for value in command + environment):
+        fail("a command or environment value contains a newline or NUL")
     cmdline = args.cmdline.read_bytes()
-    assert b"\0" not in cmdline, "EIF command line cannot contain NUL"
+    if b"\0" in cmdline:
+        fail("the kernel command line contains NUL")
     # read_bytes/decode preserve trailing newlines; shell $(cat ...) does not.
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -73,12 +88,12 @@ def main():
         if args.nsm_module:
             shutil.copyfile(args.nsm_module, boot / "nsm.ko")
             (boot / "nsm.ko").chmod(0o755)
-        else:
-            assert not (boot / "nsm.ko").exists()
         root = customer / "rootfs"
         root.mkdir(parents=True)
         # Only a trusted docker export is accepted here, never an arbitrary downloaded archive.
-        subprocess.run(["tar", "--extract", "--file", str(args.rootfs_tar.resolve()), "--directory", str(root)], check=True)
+        # Numeric owners and modes as the image declares them; no lookup in this container's passwd.
+        subprocess.run(["tar", "--extract", "--numeric-owner", "--same-owner", "--same-permissions",
+                        "--file", str(args.rootfs_tar.resolve()), "--directory", str(root)], check=True)
         for directory in ("dev", "run", "sys", "var", "proc", "tmp"):
             (root / directory).mkdir(exist_ok=True)
             (root / directory).chmod(0o755)
@@ -86,7 +101,8 @@ def main():
             (root / "etc" / name).write_text(content)
         (customer / "cmd").write_text("\n".join(command) + "\n")
         (customer / "env").write_text("\n".join(environment) + "\n")
-        pack(boot, args.output / "bootstrap.cpio.gz")
+        # Bootstrap files are created here: root. Application files keep the image's owners.
+        pack(boot, args.output / "bootstrap.cpio.gz", owner="0:0")
         pack(customer, args.output / "rootfs.cpio.gz")
     argv = ["eif_build", "--arch", args.arch, "--kernel", str(args.kernel),
             "--cmdline", cmdline.decode("utf8"), "--ramdisk", str(args.output / "bootstrap.cpio.gz"),
