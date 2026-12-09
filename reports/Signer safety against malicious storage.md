@@ -2,17 +2,13 @@
 
 ## Reply to the reviewer
 
-The sealed bundle fixes the database address and credentials, and each signer checks the server’s identity over TLS. That makes a clone use the same database. Your concern still applies if that database erases a vote or shows two signers different histories.
+Thanks for raising this. The database endpoint and credentials are sealed in the bundle, and the enclave authenticates the server over TLS. A clone using the same bundle reaches the same database. You’re right that the database can still show two signers different histories. The per-key and boot floors cannot tell a signer about a vote it never saw.
 
-We propose making the signers each other’s witnesses. For each new block proposal or attestation they would take three steps.
+Our full-key design requires two commits before signing a new block proposal or attestation. We’ve implemented the database reservation using compare-and-swap. The planned second commit is a strongly consistent update among the signers themselves. Each approving peer checks the exact message against the history it protects in its enclave and records its decision. The requesting signer uses the full validator key only after it verifies that a majority of the registered signers has committed that signing root.
 
-1. The signer reserves the exact request using the database’s strongly consistent compare-and-swap.
-2. The signers make a strongly consistent update of their own. Each approving peer checks the request against the history it protects in its enclave and records its decision before replying. A quorum must commit the same update for that validator.
-3. Once the requesting signer verifies the quorum’s commitment to that exact message, it signs with the full validator key. If the database reports success but the signer cannot confirm the quorum commit, it leaves the request unsigned.
+For example, if A and B commit a vote in a group of three, C still needs A or B to approve a conflicting vote for the same target epoch. Both remember the first vote and refuse, even if the database has erased it.
 
-For example, in a group of three, A can count its own approval and B’s to commit a vote. Suppose the database erases the record after A signs and accepts a conflicting vote from C for the same target epoch. C still needs A or B to commit the second vote. Both remember the first and refuse.
-
-If too few signers can verify the history, the group skips the duty. The current signer implements the database step. The quorum commit and its restart protocol still need to be built and tested.
+This requires distinct voting identities that the host cannot copy or restore with old state. A clone gets no extra vote. A signer that loses its history must rejoin through a surviving quorum. If the group cannot verify that history, it stops authorizing new blocks and attestations for that validator. We’d welcome scrutiny of the design, especially those membership and recovery rules.
 
 ## Requirements for release
 
