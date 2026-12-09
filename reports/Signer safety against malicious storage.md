@@ -2,13 +2,11 @@
 
 ## Reply to the reviewer
 
-Thanks for raising this. The database endpoint and credentials are sealed in the bundle, and the enclave authenticates the server over TLS. A clone using the same bundle reaches the same database. You’re right that the database can still show two signers different histories. The per-key and boot floors cannot tell a signer about a vote it never saw.
+Thanks for raising this. We treat the database as potentially untrusted. Its endpoint and credentials are sealed in the bundle, and the enclave authenticates the server over TLS, so a clone using the same bundle still reaches the same database. You’re right that the database can replay an old record or show different signers different histories, even if the records are encrypted. The per-key and boot floors cannot tell a signer about a vote it never saw.
 
-Our full-key design requires two commits before signing a new block proposal or attestation. We’ve implemented the database reservation using compare-and-swap. The planned second commit is a strongly consistent update among the signers themselves. Each approving peer checks the exact message against the history it protects in its enclave and records its decision. The requesting signer uses the full validator key only after it verifies that a majority of the registered signers has committed that signing root.
+Our full-key design requires two commits before signing a new block proposal or attestation. The signer already reserves the request with a database compare-and-swap. The planned second commit is a strongly consistent update among the signers themselves. Each approving peer checks the exact request against the signing history it protects in enclave memory and records its decision before replying. Once the requesting signer verifies that a majority of the registered peers has committed the same signing root, it produces the Ethereum signature with the full validator key.
 
-For example, if A and B commit a vote in a group of three, C still needs A or B to approve a conflicting vote for the same target epoch. Both remember the first vote and refuse, even if the database has erased it.
-
-This requires distinct voting identities that the host cannot copy or restore with old state. A clone gets no extra vote. A signer that loses its history must rejoin through a surviving quorum. If the group cannot verify that history, it stops authorizing new blocks and attestations for that validator. We’d welcome scrutiny of the design, especially those membership and recovery rules.
+A conflicting vote would need approval from at least one peer that recorded the first vote. This depends on distinct peer identities that the host cannot copy or restore with old state. A clone gets no extra vote, and a signer that loses its history must rejoin through a surviving quorum. If that quorum cannot confirm the history, new signing stops for that validator. We’d welcome scrutiny of those membership and recovery rules.
 
 ## Requirements for release
 
