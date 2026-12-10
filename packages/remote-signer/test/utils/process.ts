@@ -2,6 +2,7 @@ import {ChildProcess, spawn} from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {pathToFileURL} from "node:url";
 import {Keystore} from "@chainsafe/bls-keystore";
 import {CHAIN_CONFIG_JSON, GENESIS_TIME, GVR_HEX, secretKeys} from "./node.js";
 
@@ -16,6 +17,29 @@ const METRICS = /Metrics server listening host=\S+ port=(\d+)/;
 export const FORWARDER_READY = /Forwarder ready host=\S+ port=(\d+)/;
 export const FORWARDER_METRICS = /Forwarding metrics host=\S+ port=(\d+)/;
 const START_TIMEOUT_MS = 30_000;
+/** Changes the clock of a signer process while it boots: see the file */
+const BOOT_CLOCK = pathToFileURL(path.join(PACKAGE_DIR, "test/utils/bootClock.mjs")).href;
+/** Before genesis, so that the boot floor is below every duty a test signs */
+const BOOT_TIME_MS = GENESIS_TIME * 1000 - 60_000;
+
+/**
+ * Environment for a signer process that must sign duties of the current slot and of past
+ * epochs right after it starts. A signer refuses every duty at or below the slot it booted in,
+ * so its clock reads a time before genesis until `ready()` is called: once it has booted.
+ */
+function bootBeforeGenesisEnv(): {env: Record<string, string>; ready: () => void} {
+  const file = path.join(os.tmpdir(), `remote-signer-boot-clock-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  fs.writeFileSync(file, "");
+  const nodeOptions = [process.env.NODE_OPTIONS, `--import=${BOOT_CLOCK}`].filter(Boolean).join(" ");
+  return {
+    env: {
+      NODE_OPTIONS: nodeOptions,
+      REMOTE_SIGNER_TEST_BOOT_CLOCK_FILE: file,
+      REMOTE_SIGNER_TEST_BOOT_TIME_MS: String(BOOT_TIME_MS),
+    },
+    ready: () => fs.rmSync(file, {force: true}),
+  };
+}
 
 /** The tests run `lib/`: refuse to test a build older than the sources */
 export function assertBuildIsFresh(): void {
@@ -70,7 +94,12 @@ export function startMockSigner(
   args: string[],
   opts: {env?: Record<string, string>; ready?: RegExp; metrics?: RegExp} = {}
 ): Promise<SignerProcess> {
-  return startSigner([...MOCK_CLI, "start", "--tee", "mock", ...args], {...opts, command: process.execPath});
+  // The signer is the forwarder's child process and inherits its environment
+  return startSigner([...MOCK_CLI, "start", "--tee", "mock", ...args], {
+    ...opts,
+    command: process.execPath,
+    bootBeforeGenesis: true,
+  });
 }
 
 export interface SignerProcess {
@@ -87,24 +116,36 @@ export interface SignerProcess {
  * Start a signer and wait until it logs that it is ready. `command` defaults to the executable;
  * pass a script (the kurtosis entry point) to start it through that instead.
  * Rejects with the process output if it exits or stays silent.
+ *
+ * `bootBeforeGenesis`: the signer's clock reads a time before genesis until it is ready, so that
+ * it signs current duties at once (`bootBeforeGenesisEnv`). Default: yes for the executable, no
+ * for a `command`, whose test decides when its signer boots.
  */
 export function startSigner(
   args: string[],
-  opts: {env?: Record<string, string>; command?: string; ready?: RegExp; metrics?: RegExp} = {}
+  opts: {
+    env?: Record<string, string>;
+    command?: string;
+    ready?: RegExp;
+    metrics?: RegExp;
+    bootBeforeGenesis?: boolean;
+  } = {}
 ): Promise<SignerProcess> {
   const readyPattern = opts.ready ?? READY;
   const metricsPattern = opts.metrics ?? METRICS;
   const [command, argv] =
     opts.command === undefined ? [process.execPath, [BIN, "start", ...args]] : [opts.command, args];
+  const bootClock = (opts.bootBeforeGenesis ?? opts.command === undefined) ? bootBeforeGenesisEnv() : undefined;
   const child: ChildProcess = spawn(command, argv, {
     // NO_COLOR keeps the log lines free of escape codes for the patterns above
-    env: {...process.env, NO_COLOR: "1", ...opts.env},
+    env: {...process.env, NO_COLOR: "1", ...bootClock?.env, ...opts.env},
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
   let exited: RunResult | null = null;
   const exit = new Promise<RunResult>((resolve) => {
     child.on("close", (code, signal) => {
+      bootClock?.ready();
       exited = {code, signal, output};
       resolve(exited);
     });
@@ -122,6 +163,8 @@ export function startSigner(
       const ready = readyPattern.exec(output.replace(/\u001b\[[0-9;]*m/g, "").replaceAll(",", ""));
       if (ready === null) return;
       clearTimeout(timeout);
+      // Booted: from here on the signer runs on the host's clock
+      bootClock?.ready();
       // biome-ignore lint/suspicious/noControlCharactersInRegex: strips terminal colors from the log
       const metrics = metricsPattern.exec(output.replace(/\u001b\[[0-9;]*m/g, "").replaceAll(",", ""));
       resolve({
