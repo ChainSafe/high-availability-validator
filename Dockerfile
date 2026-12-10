@@ -120,15 +120,19 @@ RUN node --input-type=module -e \
 
 # Enclave image of the signer. `nitro-cli build-enclave` takes the command from CMD alone and
 # ignores ENTRYPOINT when a CMD is set (aws-nitro-enclaves-cli, enclave_build/src/docker.rs).
+# The command needs its full path: AWS's init looks for it in /sbin, /usr/sbin, /bin and
+# /usr/bin only (aws-nitro-enclaves-sdk-bootstrap, init/init.c, DEFAULT_PATH_ENV), whatever
+# PATH the image sets, and the Node.js image has node in /usr/local/bin. With a bare `node`
+# the enclave prints `execvpe: node: No such file or directory` and reboots.
 FROM nitro AS enclave
 ENTRYPOINT []
-CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave", "--tee", "nitro"]
+CMD ["/usr/local/bin/node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave", "--tee", "nitro"]
 
 # Enclave image of the hardware probe: diagnostics only, not a signer
 FROM nitro AS enclave-probe
 COPY --from=build_probe /usr/app/packages/remote-signer/test-build /usr/app/packages/remote-signer/test-build
 ENTRYPOINT []
-CMD ["node", "/usr/app/packages/remote-signer/test-build/test/probe/run.js", "enclave-probe", "--tee", "nitro"]
+CMD ["/usr/local/bin/node", "/usr/app/packages/remote-signer/test-build/test/probe/run.js", "enclave-probe", "--tee", "nitro"]
 
 # The parent instance's files, for `docker build --target parent --output type=local,dest=<dir>`:
 # the forwarder is the same executable, run with the Node.js binary next to it.
