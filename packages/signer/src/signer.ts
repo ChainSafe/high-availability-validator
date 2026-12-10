@@ -37,7 +37,7 @@ import {
 } from "@lodestar/types";
 import {Logger, byteArrayEquals, toPubkeyHex} from "@lodestar/utils";
 import {SlotTime, StoreClock} from "./clock.js";
-import {DEFAULT_STORE_TIMEOUT_MS, FORK_VERSION_BYTES, ROOT_BYTES, ZERO_HASH} from "./constants.js";
+import {DEFAULT_STORE_TIMEOUT_MS, FORK_VERSION_BYTES, FUTURE_TOLERANCE_MS, ROOT_BYTES, ZERO_HASH} from "./constants.js";
 import {HistoryStore} from "./historyStore/historyStore.js";
 import {IHistoryStore} from "./historyStore/interface.js";
 import {SignerMetrics} from "./metrics.js";
@@ -105,7 +105,7 @@ export class Signer {
     this.logger = modules.logger;
   }
 
-  /** Verifies the store (03 `meta`) before returning an instance. Rejects on any failure. */
+  /** Verifies the store and captures the clock's boot floor (03). Rejects on any failure. */
   static async init(opts: SignerOptions): Promise<Signer> {
     const {network, logger} = opts;
     const storeTimeoutMs = opts.storeTimeoutMs ?? DEFAULT_STORE_TIMEOUT_MS;
@@ -134,9 +134,13 @@ export class Signer {
     // Also a time sample for a StoreClock
     await verifyMeta(timedStore, network.genesisValidatorsRoot);
 
-    // The application must already have started the clock. This check never does I/O.
+    // Capture once, before serving any requests. Other signers may have authorized duties up to
+    // true boot time + tolerance, so use the upper endpoint, unlike the per-attempt time bound.
+    let bootSlot: Slot;
     try {
-      readInterval(clock);
+      const latestSigningTimeMs = readInterval(clock).latestMs + FUTURE_TOLERANCE_MS;
+      if (!isValidTimeMs(latestSigningTimeMs)) throw new ClockUnavailableError("Invalid boot time bound");
+      bootSlot = slotTime.slotAtTimeMs(latestSigningTimeMs);
     } catch (error) {
       if (error instanceof ClockUnavailableError) throw signerTimeError(error);
       throw error;
@@ -148,6 +152,7 @@ export class Signer {
       logger,
       metrics: opts.metrics,
       getTimeLowerBoundMs: () => readInterval(clock).earliestMs,
+      bootSlot,
     });
 
     let historyStore: HistoryStore | null = null;

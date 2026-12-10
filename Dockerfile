@@ -37,22 +37,40 @@ FROM build_deps AS build_src
 COPY . .
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
   pnpm install --frozen-lockfile --offline && \
-  pnpm --filter "./packages/*" build && \
+  pnpm --filter "./packages/*" build
+
+# Compile diagnostics only for the test image; keep them outside the package's lib/.
+FROM build_src AS build_probe
+RUN pnpm --filter @chainsafe/remote-signer build:probe
+
+FROM build_src AS build_prod
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
   pnpm clean:nm && \
   pnpm install --frozen-lockfile --prod --offline
 
-# Copy built src + node_modules to a new layer to prune unnecessary fs
+# Only what runs. The image, and with it an enclave's measurement, must not change with a
+# document or a test, hold a stray file from the builder's directory, or depend on the
+# builder's umask or on when pnpm ran (enclave/build/README.md "Application filesystem").
+FROM build_prod AS runtime
+RUN mkdir /out && \
+  cp -a --parents LICENSE node_modules \
+  packages/*/package.json packages/*/LICENSE packages/*/lib packages/*/bin packages/*/node_modules \
+  bindings/package.json bindings/LICENSE bindings/src bindings/node_modules /out/ && \
+  # pnpm's own bookkeeping, with the time of the install in it
+  rm /out/node_modules/.modules.yaml /out/node_modules/.pnpm-workspace-state-v1.json && \
+  # Git records only the executable bit; the rest of a checked-out mode is the builder's umask
+  find /out -name node_modules -prune -o -exec chmod u=rwX,go=rX {} +
+
 FROM ${NODE_IMAGE} AS remote-signer
 WORKDIR /usr/app
-COPY --from=build_src /usr/app .
+COPY --from=runtime /out .
 
 ENTRYPOINT ["node", "./packages/remote-signer/bin/remote-signer.js"]
 
 # Drop-in for the Web3Signer image in kurtosis' ethereum-package: the entrypoint translates the
 # Web3Signer command line the package passes into `remote-signer start` flags. Testing only.
 FROM remote-signer AS kurtosis
-COPY kurtosis/entrypoint.sh /usr/local/bin/kurtosis-entrypoint
-RUN chmod +x /usr/local/bin/kurtosis-entrypoint
+COPY --chmod=0755 kurtosis/entrypoint.sh /usr/local/bin/kurtosis-entrypoint
 ENTRYPOINT ["/usr/local/bin/kurtosis-entrypoint"]
 
 # ---- AWS Nitro (05a, enclave/README.md) ----
@@ -108,8 +126,9 @@ CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave", 
 
 # Enclave image of the hardware probe: diagnostics only, not a signer
 FROM nitro AS enclave-probe
+COPY --from=build_probe /usr/app/packages/remote-signer/test-build /usr/app/packages/remote-signer/test-build
 ENTRYPOINT []
-CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave-probe", "--tee", "nitro"]
+CMD ["node", "/usr/app/packages/remote-signer/test-build/test/probe/run.js", "enclave-probe", "--tee", "nitro"]
 
 # The parent instance's files, for `docker build --target parent --output type=local,dest=<dir>`:
 # the forwarder is the same executable, run with the Node.js binary next to it.
@@ -117,7 +136,7 @@ CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave-pr
 FROM scratch AS parent
 COPY --from=nitro /usr/app /app
 COPY --from=nitro /usr/local/bin/node /bin/node
-COPY enclave/parent/remote-signer /bin/remote-signer
+COPY --chmod=0755 packages/remote-signer/bin/nitro-parent.sh /bin/remote-signer
 
 # The default target is the plain signer
 FROM remote-signer

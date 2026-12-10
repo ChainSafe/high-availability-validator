@@ -1,0 +1,141 @@
+name: Enclave image tools
+
+# AWS init and the archive tools decide attested measurements (enclave/build/README.md).
+# Runs when their pins change, including the compiler pins shared with the kernel build.
+on:
+  pull_request:
+    paths:
+      - enclave/build/**
+      - "!enclave/build/**/*.md"
+      - enclave/kernel/Dockerfile
+      - enclave/test/test_assembly.py
+      - Dockerfile
+      - .dockerignore
+      - pnpm-lock.yaml
+      - .github/workflows/enclave-build.yml
+  workflow_dispatch:
+  schedule:
+    - cron: "53 8 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enclave-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Both runner architectures: init.sha256 must hold wherever the image is built.
+  eif-tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check pins and the assembler
+        run: python3 -m unittest discover -s enclave/test -p test_assembly.py
+      - name: Build init and the EIF tools from pinned inputs
+        run: docker build --progress plain -t nitro-eif-tools enclave/build
+      - name: Record what was built
+        run: docker run --rm nitro-eif-tools cat /tools/init-sha256sums /tools/compiler.txt
+
+  # Two clean builds per architecture, each on its own runner. Build b checks out with
+  # group-writable files, as a user with umask 002 would: file modes must not reach the image.
+  rootfs:
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [a, b]
+        target:
+          - { runner: ubuntu-24.04, arch: x86_64, kernel_artifact: amd64, kernel_file: bzImage }
+          - { runner: ubuntu-24.04-arm, arch: aarch64, kernel_artifact: arm64, kernel_file: Image }
+    name: rootfs (${{ matrix.target.arch }}, ${{ matrix.build }})
+    runs-on: ${{ matrix.target.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    env:
+      KERNEL_ARTIFACT: ${{ matrix.target.kernel_artifact }}
+      KERNEL_FILE: ${{ matrix.target.kernel_file }}
+      EIF_ARCH: ${{ matrix.target.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Loosen checkout permissions
+        if: matrix.build == 'b'
+        run: chmod -R g+w .
+      - name: Build and export the enclave filesystem
+        run: |
+          docker build --no-cache --target enclave --progress plain -t remote-signer-enclave .
+          docker create --name enclave-export remote-signer-enclave
+          mkdir -p out
+          docker export --output out/rootfs.tar enclave-export
+          docker image inspect remote-signer-enclave > out/image-config.json
+          python3 enclave/build/rootfs-manifest.py out/rootfs.tar > out/rootfs-manifest.txt
+          sha256sum out/rootfs-manifest.txt
+      - name: Start the signer's command line from the image
+        run: |
+          docker run --rm remote-signer-enclave node /usr/app/packages/remote-signer/bin/remote-signer.js --version
+          docker run --rm remote-signer-enclave node /usr/app/packages/remote-signer/bin/remote-signer.js --help
+      - name: Build and start the probe image and export the parent's files
+        if: matrix.build == 'a'
+        run: |
+          docker build --target enclave-probe --progress plain -t remote-signer-probe .
+          docker run --rm remote-signer-probe node /usr/app/packages/remote-signer/test-build/test/probe/run.js --help
+          docker build --target parent --output type=local,dest=out/parent .
+          test -x out/parent/bin/remote-signer && test -x out/parent/bin/node
+          rm -rf out/parent
+      # The kernel is reproduced by its own workflow; take the newest one built from main.
+      - name: Fetch the kernel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nitro-kernel.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$run"
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "nitro-kernel-$KERNEL_ARTIFACT" --dir out/kernel
+          echo "$run" > out/kernel-run.txt
+      - name: Assemble the EIF
+        run: |
+          docker build --progress plain -t nitro-eif-tools enclave/build
+          build_time=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)
+          docker run --rm --mount "type=bind,src=$PWD,dst=/work" nitro-eif-tools python3 enclave/build/assemble.py \
+            --name remote-signer --version "$GITHUB_SHA" --build-time "$build_time" --arch "$EIF_ARCH" \
+            --kernel "out/kernel/first/$KERNEL_FILE" --cmdline out/kernel/first/cmdline --init "/tools/$EIF_ARCH/init" \
+            --rootfs-tar out/rootfs.tar --image-config out/image-config.json --output out/eif
+          mkdir out/result
+          cp out/rootfs-manifest.txt out/kernel-run.txt out/eif/measurements.json out/eif/manifest.json out/result/
+          (cd out/eif && sha256sum enclave.eif bootstrap.cpio.gz rootfs.cpio.gz) | tee out/result/sha256sums.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: rootfs-${{ matrix.target.arch }}-${{ matrix.build }}
+          path: out/result/
+          retention-days: 30
+
+  rootfs-reproducible:
+    needs: rootfs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - name: Compare independent builds
+        run: |
+          status=0
+          for arch in x86_64 aarch64; do
+            diff -u "rootfs-$arch-a/rootfs-manifest.txt" "rootfs-$arch-b/rootfs-manifest.txt" > "rootfs-$arch.diff" || status=1
+            echo "$arch: $(wc -l < "rootfs-$arch.diff") diff lines"; head -200 "rootfs-$arch.diff"
+            # The whole image: EIF and ramdisk hashes, PCR0-2, and the kernel run both used
+            for file in sha256sums.txt measurements.json kernel-run.txt; do
+              diff -u "rootfs-$arch-a/$file" "rootfs-$arch-b/$file" || status=1
+            done
+            cat "rootfs-$arch-a/sha256sums.txt" "rootfs-$arch-a/measurements.json"
+          done
+          exit $status
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: rootfs-diff
+          path: rootfs-*.diff
+          retention-days: 30

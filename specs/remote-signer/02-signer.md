@@ -113,6 +113,7 @@ enum SignerErrorCode {
   SIGNING_REFUSED = "SIGNING_REFUSED",
   /** Slashable message whose slot / target epoch has not started (03 time bound) */
   EARLY_SIGNING_ATTEMPT = "EARLY_SIGNING_ATTEMPT",
+  BOOT_FLOOR_REFUSED = "BOOT_FLOOR_REFUSED",
   STORE_UNAVAILABLE = "STORE_UNAVAILABLE",
   TIME_UNAVAILABLE = "TIME_UNAVAILABLE",
   /** Store rollback detected (03 in-memory floor), or a stored record that fails to parse or breaks its invariants */
@@ -191,7 +192,7 @@ Methods: `signBlock`, `signAttestation`.
 2. Compute the domain: `config.getDomain(signingSlot, domainType)`.
 3. Check `forkInfo` against the domain (below). Mismatch → `BAD_REQUEST`.
 4. Compute the signing root from the message + domain. `signingRoot` present and different → `BAD_REQUEST`.
-5. `{wrote} = slashing.checkAndSet(...)` (03): time bound, slashing rules, store write. Time bound fails → `EARLY_SIGNING_ATTEMPT`. Rule refuses → `SIGNING_REFUSED`. Store error → `STORE_UNAVAILABLE`. Rollback detected or invalid record → `STORE_CORRUPTED`.
+5. `{wrote} = slashing.checkAndSet(...)` (03): time bound, immutable boot floor, slashing rules, store write. Boot floor fails → `BOOT_FLOOR_REFUSED`. Time bound fails → `EARLY_SIGNING_ATTEMPT`. Rule refuses → `SIGNING_REFUSED`. Store error → `STORE_UNAVAILABLE`. Rollback detected or invalid record → `STORE_CORRUPTED`.
 6. Sign the signing root.
 7. If `wrote`: append the entry to the history buffer (03c). Never awaited; a history failure never fails the request.
 8. Return the signature.
@@ -290,7 +291,7 @@ Slot guards (Guarded):
 | `StoreClock` | Single-source compatibility | Zero width at the latest store time sample + monotonic time elapsed since it. Every signer store read gives a sample (03); `init()` gives the first. After `start()`, background polling verifies `meta` every 30 s. An expired sample (default 60 s) fails immediately with `STORE_UNAVAILABLE`; a failed refresh preserves its error until a successful refresh. | Latest sample + elapsed, any age; null after a failed refresh or close |
 | `QuorumClock` | Untrusted host (TEE) | Authenticated-source interval with radius <= 1000 ms. Never queries sources on a read. | Midpoint while usable, otherwise null |
 
-`nowMs()` is the midpoint of `nowIntervalMs()`. A zero-width interval is an assertion of trust by the application, not a measurement: neither `SystemClock` nor `StoreClock` makes a ±1 s accuracy claim. `StoreClock` publishes a refresh sample only after successful metadata validation. Its former `trustElapsed: false` option is rejected: synchronous reads require elapsed-time extrapolation. `QuorumClock` requires application-supplied authenticated source adapters and a qualified elapsed counter; its lifecycle, implementation and conditional guarantee are specified in 08.
+`nowMs()` is the midpoint of `nowIntervalMs()`. A zero-width interval is an assertion of trust by the application, not a measurement: neither `SystemClock` nor `StoreClock` makes a ±1 s accuracy claim. `StoreClock` publishes a refresh sample only after successful metadata validation. Its former `trustElapsed: false` option is rejected: synchronous reads require elapsed-time extrapolation. `QuorumClock` requires application-supplied authenticated source adapters and an elapsed counter accepted by the platform policy; Nitro accepts its counter under the [provider trust decision](./08-clock.md#nitro-elapsed-time-decision). Its lifecycle, implementation and conditional guarantee are specified in 08.
 
 ### Notes
 

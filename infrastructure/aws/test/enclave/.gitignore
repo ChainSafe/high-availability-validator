@@ -1,0 +1,10 @@
+*/.terraform/
+*/*.tfstate*
+*/*.tfplan
+*/*.tfvars.json
+*/inventory.json
+*/plan.txt
+*/state.json
+*/outputs.json
+*/cleanup.json
+*/plan-review.json

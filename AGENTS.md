@@ -33,6 +33,13 @@ Run Zig commands from the repository root.
 - Run `pnpm lint:zig`, `zig build test:vsock`, `zig build test:nsm`, `pnpm lint:native` and
   `pnpm test:native` before pushing Zig or binding changes. `pnpm build:native` rebuilds the addon.
 
+## Task tracking
+
+- Use the root `TODO.md` as the single task tracker for this repository.
+- Add follow-ups, decisions and status updates there; reuse an existing item when the work overlaps.
+- Specifications and source comments may keep technical context, but link to the root tracker
+  instead of maintaining another TODO file or duplicate task list.
+
 ## Directory structure
 
 ```

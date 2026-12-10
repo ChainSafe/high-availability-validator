@@ -1,8 +1,10 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {SecretKey} from "@chainsafe/blst";
-import {SystemClock} from "@lodestar/clock";
+import {ClockUnavailableError, SystemClock} from "@lodestar/clock";
+import {SLOTS_PER_EPOCH} from "@lodestar/params";
+import {ssz} from "@lodestar/types";
 import {toHex} from "@lodestar/utils";
-import {META_KEY} from "../../src/constants.js";
+import {FUTURE_TOLERANCE_MS, META_KEY} from "../../src/constants.js";
 import {MemoryHistoryStore} from "../../src/historyStore/stores/memory.js";
 import {Signer, SignerOptions} from "../../src/signer.js";
 import {attestationKey, encodeAttestationRecord} from "../../src/slashingProtection/records.js";
@@ -12,6 +14,7 @@ import {MemorySlashingStore} from "../../src/slashingStore/stores/memory.js";
 import {KeyScheme} from "../../src/types.js";
 import {SignerErrorCode} from "../../src/util/errors.js";
 import {deferred, flushMicrotasks} from "../utils/defer.js";
+import {beaconConfig, forkInfoAt} from "../utils/lodestar.js";
 import {getMockLogger} from "../utils/logger.js";
 import {root, utf8} from "../utils/roots.js";
 import {ALL_FORKS_CONFIG, GENESIS_TIME, GVR, createTestSigner, secretKeyBytes} from "../utils/signer.js";
@@ -118,6 +121,158 @@ describe("Signer", () => {
       expect(vi.getTimerCount()).toBe(before + 1);
       await ctx.signer.close();
       expect(vi.getTimerCount()).toBe(before);
+    });
+  });
+
+  describe("boot floor", () => {
+    const genesisMs = GENESIS_TIME * 1000;
+    const slotMs = ALL_FORKS_CONFIG.SLOT_DURATION_MS;
+    const start = (slot: number): number => genesisMs + slot * slotMs;
+    const config = beaconConfig(ALL_FORKS_CONFIG);
+
+    async function boot(latestMs: number, widthMs = 0) {
+      let time = latestMs;
+      const clock = {
+        nowMs: () => time,
+        estimateNowMs: () => time,
+        nowIntervalMs: vi.fn(() => ({earliestMs: time - widthMs, latestMs: time})),
+      };
+      const ctx = await createTestSigner({clock});
+      expect(clock.nowIntervalMs).toHaveBeenCalledTimes(1);
+      const {pubkey} = ctx.signer.addKey({scheme: KeyScheme.bls12381, secretKey: secretKeyBytes(1)});
+      return {
+        ...ctx,
+        at: (ms: number) => {
+          time = ms;
+        },
+        block: (slot: number) =>
+          ctx.signer.signBlock(
+            pubkey,
+            {...ssz.phase0.BeaconBlockHeader.defaultValue(), slot},
+            forkInfoAt(config, slot)
+          ),
+        attest: (source: number, target: number) => {
+          const data = ssz.phase0.AttestationData.defaultValue();
+          data.slot = target * SLOTS_PER_EPOCH;
+          data.source.epoch = source;
+          data.target.epoch = target;
+          return ctx.signer.signAttestation(pubkey, data, forkInfoAt(config, data.slot));
+        },
+      };
+    }
+
+    it.each([-1, 0, 1])("upper endpoint plus tolerance at slot boundary %+d ms", async (offset) => {
+      // A lower endpoint or midpoint would select the previous slot at offset 0.
+      const ctx = await boot(start(100) - FUTURE_TOLERANCE_MS + offset, 2000);
+      const bootSlot = offset < 0 ? 99 : 100;
+      ctx.at(start(102));
+      for (const slot of [bootSlot - 1, bootSlot]) {
+        await expect(ctx.block(slot)).rejects.toMatchObject({code: SignerErrorCode.BOOT_FLOOR_REFUSED});
+      }
+      expect(ctx.stub.count("put")).toBe(0);
+      const signature = await ctx.block(bootSlot + 1);
+      expect(signature).toHaveLength(96);
+      ctx.at(start(200));
+      // Captured once: advancing the clock must not raise the boot floor.
+      expect(await ctx.block(bootSlot + 1)).toEqual(signature);
+      await ctx.signer.close();
+    });
+
+    it.each([-1, 0, 1])("upper endpoint plus tolerance at epoch boundary %+d ms", async (offset) => {
+      const ctx = await boot(start(5 * SLOTS_PER_EPOCH) - FUTURE_TOLERANCE_MS + offset, 2000);
+      const bootEpoch = offset < 0 ? 4 : 5;
+      ctx.at(start(8 * SLOTS_PER_EPOCH));
+      for (const [source, target] of [
+        [bootEpoch - 1, bootEpoch - 1],
+        [bootEpoch, bootEpoch],
+        [bootEpoch - 1, bootEpoch + 1],
+      ]) {
+        await expect(ctx.attest(source, target)).rejects.toMatchObject({code: SignerErrorCode.BOOT_FLOOR_REFUSED});
+      }
+      expect(ctx.stub.count("put")).toBe(0);
+      await expect(ctx.attest(bootEpoch, bootEpoch + 1)).resolves.toHaveLength(96);
+      await expect(ctx.attest(bootEpoch + 1, bootEpoch + 2)).resolves.toHaveLength(96);
+      await ctx.signer.close();
+    });
+
+    it("pre-genesis boot outside tolerance signs genesis duties without a startup stall", async () => {
+      const ctx = await boot(genesisMs - FUTURE_TOLERANCE_MS - 1, 1000);
+      ctx.at(genesisMs + 1000);
+      await expect(ctx.block(0)).resolves.toHaveLength(96);
+      await expect(ctx.attest(0, 0)).resolves.toHaveLength(96);
+      ctx.at(start(SLOTS_PER_EPOCH) + 1000);
+      await expect(ctx.attest(0, 1)).resolves.toHaveLength(96);
+      await ctx.signer.close();
+    });
+
+    it.each([-FUTURE_TOLERANCE_MS, -1, 0])(
+      "near genesis (%d ms), fences epoch zero then resumes with source zero",
+      async (offset) => {
+        const ctx = await boot(genesisMs + offset);
+        ctx.at(genesisMs);
+        await expect(ctx.block(0)).rejects.toMatchObject({code: SignerErrorCode.BOOT_FLOOR_REFUSED});
+        await expect(ctx.attest(0, 0)).rejects.toMatchObject({code: SignerErrorCode.BOOT_FLOOR_REFUSED});
+        ctx.at(start(1));
+        await expect(ctx.block(1)).resolves.toHaveLength(96);
+        ctx.at(start(SLOTS_PER_EPOCH));
+        await expect(ctx.attest(0, 1)).resolves.toHaveLength(96);
+        await ctx.signer.close();
+      }
+    );
+
+    it("SystemClock enforces the same floor for trusted-host and embedded use", async () => {
+      vi.useFakeTimers({toFake: ["Date"]});
+      vi.setSystemTime(start(100));
+      const ctx = await createTestSigner({clock: new SystemClock()});
+      const {pubkey} = ctx.signer.addKey({scheme: KeyScheme.bls12381, secretKey: secretKeyBytes(1)});
+      await expect(
+        ctx.signer.signBlock(
+          pubkey,
+          {...ssz.phase0.BeaconBlockHeader.defaultValue(), slot: 100},
+          forkInfoAt(config, 100)
+        )
+      ).rejects.toMatchObject({code: SignerErrorCode.BOOT_FLOOR_REFUSED});
+      vi.setSystemTime(start(101));
+      await expect(
+        ctx.signer.signBlock(
+          pubkey,
+          {...ssz.phase0.BeaconBlockHeader.defaultValue(), slot: 101},
+          forkInfoAt(config, 101)
+        )
+      ).resolves.toHaveLength(96);
+      await ctx.signer.close();
+    });
+
+    it("unavailable boot time returns no signer; recovery requires a new init with a fresh floor", async () => {
+      const store = new MemorySlashingStore();
+      await initSlashingStore(store, GVR);
+      const stub = new StubSlashingStore(store);
+      let available = false;
+      const opts = {
+        ...baseOpts(stub),
+        clock: {
+          nowMs: () => start(100),
+          estimateNowMs: () => start(100),
+          nowIntervalMs: () => {
+            if (!available) throw new ClockUnavailableError("No quorum");
+            return {earliestMs: start(100), latestMs: start(100)};
+          },
+        },
+      };
+      await expect(Signer.init(opts)).rejects.toMatchObject({code: SignerErrorCode.TIME_UNAVAILABLE});
+      expect(stub.count("put")).toBe(0);
+      available = true;
+      const signer = await Signer.init(opts);
+      const {pubkey} = signer.addKey({scheme: KeyScheme.bls12381, secretKey: secretKeyBytes(1)});
+      await expect(
+        signer.signBlock(pubkey, {...ssz.phase0.BeaconBlockHeader.defaultValue(), slot: 100}, forkInfoAt(config, 100))
+      ).rejects.toMatchObject({code: SignerErrorCode.BOOT_FLOOR_REFUSED});
+      expect(stub.count("put")).toBe(0);
+      await signer.close();
+    });
+
+    it("fails closed if adding tolerance exceeds the supported clock range", async () => {
+      await expect(boot(Number.MAX_SAFE_INTEGER)).rejects.toMatchObject({code: SignerErrorCode.TIME_UNAVAILABLE});
     });
   });
 
