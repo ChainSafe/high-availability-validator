@@ -5,6 +5,7 @@ import {
   AuthPayload,
   BundlePayload,
   ClockPayload,
+  DynamoDbStorePayload,
   KeyPayload,
   NetworkPayload,
   SignerConfig,
@@ -24,6 +25,14 @@ const OPERATOR = /^[A-Za-z0-9._-]{1,64}$/;
 const HOST = /^[A-Za-z0-9._:-]{1,253}$/;
 /** `host:port`, or `*:port` for any host */
 const NTP_SERVER = /^(\*|[A-Za-z0-9._:-]{1,253}):[1-9][0-9]{0,4}$/;
+/** An AWS Region code, such as `eu-west-1`, `us-gov-west-1` or `eusc-de-east-1` */
+const AWS_REGION = /^[a-z]{2,4}(-[a-z]{1,16}){1,3}-[0-9]{1,2}$/;
+/** A DynamoDB table name, as its API defines it. An ARN does not match: it would choose its own endpoint. */
+const DYNAMODB_TABLE = /^[A-Za-z0-9_.-]{3,255}$/;
+/** An IAM access key ID: 16 to 128 word characters (IAM API model, `accessKeyIdType`) */
+const AWS_ACCESS_KEY_ID = /^[A-Za-z0-9_]{16,128}$/;
+/** Printable ASCII without spaces: what an HTTP header and a one-line file can carry unchanged */
+const AWS_SECRET = /^[\x21-\x7e]{1,8192}$/;
 /** `QuorumClock`: one faulty operator needs four that answer; it takes at most 16 */
 const MIN_TIME_SOURCES = 4;
 const MAX_TIME_SOURCES = 16;
@@ -90,9 +99,92 @@ function validateStore(value: unknown): StorePayload {
         throw new Error("Bundle payload store.dir must be a non-empty string");
       }
       return {type: "file", dir: value.dir};
+    case "dynamodb":
+      return validateDynamoDbStore(value);
     default:
       throw new Error(`Bundle payload store.type is not supported: ${value.type}`);
   }
+}
+
+function validateDynamoDbStore(value: Record<string, unknown>): DynamoDbStorePayload {
+  assertKnownFields(
+    value,
+    ["type", "region", "slashingTable", "historyTable", "endpoint", "ca", "credentials"],
+    "store"
+  );
+  const {region, slashingTable, historyTable, endpoint, ca, credentials} = value;
+  if (typeof region !== "string" || !AWS_REGION.test(region)) {
+    throw new Error("Bundle payload store.region must be an AWS Region code such as eu-west-1");
+  }
+  if (typeof slashingTable !== "string" || !DYNAMODB_TABLE.test(slashingTable)) {
+    throw new Error("Bundle payload store.slashingTable must be a table name: 3 to 255 of A-Z a-z 0-9 _ . -");
+  }
+  if (typeof historyTable !== "string" || !DYNAMODB_TABLE.test(historyTable)) {
+    throw new Error("Bundle payload store.historyTable must be a table name: 3 to 255 of A-Z a-z 0-9 _ . -");
+  }
+  // Slashing records and signing history are never kept in one table (03). Letter case is
+  // ignored here: DynamoDB Local treats names that differ only in case as one table.
+  if (historyTable.toLowerCase() === slashingTable.toLowerCase()) {
+    throw new Error("Bundle payload store.historyTable must be another table than store.slashingTable");
+  }
+  if (!isObject(credentials)) throw new Error("Bundle payload store.credentials must be an object");
+  assertKnownFields(credentials, ["accessKeyId", "secretAccessKey", "sessionToken"], "store.credentials");
+  const {accessKeyId, secretAccessKey, sessionToken} = credentials;
+  if (typeof accessKeyId !== "string" || !AWS_ACCESS_KEY_ID.test(accessKeyId)) {
+    throw new Error("Bundle payload store.credentials.accessKeyId must be 16 to 128 letters, digits and _");
+  }
+  if (typeof secretAccessKey !== "string" || !AWS_SECRET.test(secretAccessKey)) {
+    throw new Error("Bundle payload store.credentials.secretAccessKey must be printable ASCII without spaces");
+  }
+  const store: DynamoDbStorePayload = {
+    type: "dynamodb",
+    region,
+    slashingTable,
+    historyTable,
+    credentials: {accessKeyId, secretAccessKey},
+  };
+  if (sessionToken !== undefined) {
+    if (typeof sessionToken !== "string" || !AWS_SECRET.test(sessionToken)) {
+      throw new Error("Bundle payload store.credentials.sessionToken must be printable ASCII without spaces");
+    }
+    store.credentials.sessionToken = sessionToken;
+  }
+  if (endpoint !== undefined) store.endpoint = validateEndpoint(endpoint);
+  if (ca !== undefined) {
+    if (typeof ca !== "string" || !ca.includes("-----BEGIN CERTIFICATE-----")) {
+      throw new Error("Bundle payload store.ca must be PEM certificates");
+    }
+    // Without TLS nothing is checked against these roots: the operator would believe otherwise
+    if (store.endpoint?.startsWith("http:")) {
+      throw new Error("Bundle payload store.ca needs an https endpoint");
+    }
+    store.ca = ca;
+  }
+  return store;
+}
+
+/**
+ * The endpoint names the server the signer connects to and whose certificate it checks, so it
+ * is only a scheme, a host and an optional port. Returned in one normal form, so that two
+ * bundles that mean the same endpoint agree.
+ */
+function validateEndpoint(value: unknown): string {
+  const invalid = "Bundle payload store.endpoint must be https://host[:port] or http://host[:port]";
+  if (typeof value !== "string" || value.length > 2048) throw new Error(invalid);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(invalid);
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error(invalid);
+  // A user name, path, query or fragment has no meaning here and could hide the real host from a reader
+  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") throw new Error(invalid);
+  if (url.pathname !== "/" || /[?#]/.test(value) || !/^https?:\/\/[^/]+\/?$/.test(value)) throw new Error(invalid);
+  // An IPv6 address is written in brackets in a URL and without them everywhere else
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  if (!HOST.test(host)) throw new Error(invalid);
+  return url.origin;
 }
 
 function validateApi(value: unknown): ApiPayload {
