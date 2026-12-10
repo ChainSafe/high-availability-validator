@@ -3,9 +3,10 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import {vi} from "vitest";
 import {Logger} from "@lodestar/utils";
 import {AwsCredentialsPayload, DynamoDbStorePayload} from "../../src/bundle/types.js";
-import {makeTlsFixture} from "./node.js";
+import {GENESIS_TIME, makeTlsFixture} from "./node.js";
 
 // Stand-ins for the DynamoDB endpoint, for tests. `DynamoDbFront` is a real HTTPS server that
 // checks every request's signature the way AWS documents it (Signature Version 4) and hands the
@@ -436,4 +437,18 @@ export function captureLogger(): CapturedLog {
     }
   ) as Logger;
   return {logger, lines, text: () => lines.join("\n")};
+}
+
+/**
+ * A signer refuses every duty at or below the slot it booted in (the boot floor). Run a boot
+ * with the clock before genesis, so that a test can sign duties of the current slot and of
+ * past epochs. Only the boot sees that time.
+ */
+export async function bootBeforeGenesis<T>(boot: () => Promise<T>): Promise<T> {
+  const bootTime = vi.spyOn(Date, "now").mockReturnValue(GENESIS_TIME * 1000 - 3000);
+  try {
+    return await boot();
+  } finally {
+    bootTime.mockRestore();
+  }
 }

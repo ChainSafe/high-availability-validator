@@ -524,3 +524,92 @@ historical entries above are no longer kept in the repository tree. The
 [qualification report](../../specs/research/nitro-kernel-hardware-results.md) keeps
 the methodology, test cases, outcomes, build identities and cleanup summary.
 Creation and deletion entries above remain unchanged.
+
+## `kms-key-release-test`, 2026-11-24 to 2026-12-10
+
+Resources of the KMS key release hardware test (PR #16), made by hand with the AWS CLI: not
+Terraform-managed, no state. Name prefix `kms-test-20261124`, tag `Project=remote-signer-kms-test`,
+region `us-east-2`. Moved here on 2026-12-10 from `AWS-RESOURCE-LOG.md` on `feat/kms-key-release`
+(last revision there: `e37a65c`), with the Deployment column added, times written as `+00:00` and
+the account ID redacted. Every entry of that log is below, in its order.
+
+**Still existing after cleanup:** one resource, the pass-2 KMS key
+`d5c81bf5-d34e-4f14-86ad-21f38367b6c1`, `PendingDeletion` until 2026-12-17T06:39:09+00:00. AWS
+deletes it then; nothing else is left to do. Everything else was deleted and verified absent on
+2026-12-10 (last row).
+
+| UTC time | Deployment | Action | Resource | AWS ID / details |
+| --- | --- | --- | --- | --- |
+| 2026-11-24T16:40:00+00:00 | kms-key-release-test | create | IAM role | arn:aws:iam::ACCOUNT_ID_REDACTED:role/kms-test-20261124-parent |
+| 2026-11-24T16:40:01+00:00 | kms-key-release-test | create | IAM instance profile | arn:aws:iam::ACCOUNT_ID_REDACTED:instance-profile/kms-test-20261124-parent |
+| 2026-11-24T16:40:02+00:00 | kms-key-release-test | attach | role to instance profile | kms-test-20261124-parent -> kms-test-20261124-parent |
+| 2026-11-24T16:40:03+00:00 | kms-key-release-test | create | S3 bucket (file transfer, private) | kms-test-20261124-xfer-971a21a0 |
+| 2026-11-24T16:40:24+00:00 | kms-key-release-test | tag | S3 bucket | kms-test-20261124-xfer-971a21a0; tags Project=remote-signer-kms-test, Name=kms-test-20261124-xfer; public access block is the account default (all four on, verified) |
+| 2026-11-24T16:40:43+00:00 | kms-key-release-test | create | IAM inline role policy | role kms-test-20261124-parent, policy ssm-and-transfer (SSM transport; s3 Get/Put/List on kms-test-20261124-xfer-971a21a0 only; no KMS action) |
+| 2026-11-24T16:40:45+00:00 | kms-key-release-test | create | VPC 10.77.0.0/24 | vpc-0e277b8fd0ddcb49a |
+| 2026-11-24T16:40:46+00:00 | kms-key-release-test | create (implicit, with VPC) | default security group | sg-01b6055f0740875ff |
+| 2026-11-24T16:40:48+00:00 | kms-key-release-test | create (implicit, with VPC) | main route table | rtb-0394d1c9e7b1674a4 |
+| 2026-11-24T16:40:49+00:00 | kms-key-release-test | create (implicit, with VPC) | default network ACL | acl-0b0f814d0d85f2031 |
+| 2026-11-24T16:40:50+00:00 | kms-key-release-test | note (not created: account default, associated with VPC) | DHCP options set | dopt-0b813f981d366ef84 |
+| 2026-11-24T16:40:51+00:00 | kms-key-release-test | create | internet gateway | igw-0fcbddae1cfd594fc |
+| 2026-11-24T16:40:53+00:00 | kms-key-release-test | attach | internet gateway to VPC | igw-0fcbddae1cfd594fc -> vpc-0e277b8fd0ddcb49a |
+| 2026-11-24T16:40:54+00:00 | kms-key-release-test | create | subnet 10.77.0.0/26 us-east-2a | subnet-00fbda5d96e9290d6 |
+| 2026-11-24T16:40:55+00:00 | kms-key-release-test | create | route table | rtb-00bac34f26f169077 |
+| 2026-11-24T16:40:57+00:00 | kms-key-release-test | create | route 0.0.0.0/0 -> internet gateway | rtb-00bac34f26f169077 -> igw-0fcbddae1cfd594fc |
+| 2026-11-24T16:40:58+00:00 | kms-key-release-test | create | route table association | rtbassoc-0ebe5d078785a68c8 (rtb-00bac34f26f169077 <-> subnet-00fbda5d96e9290d6) |
+| 2026-11-24T16:41:00+00:00 | kms-key-release-test | create | security group (no ingress rules; default allow-all egress rule created with it) | sg-09a7c990bb40fc861 |
+| 2026-11-24T16:41:01+00:00 | kms-key-release-test | create (implicit, with security group) | security group rule egress=True proto=-1 cidr=0.0.0.0/0 | sgr-02ccfa8baf7b147c0 |
+| 2026-11-24T16:41:22+00:00 | kms-key-release-test | create | EC2 instance m6g.xlarge, AL2023 arm64 ami-0e0dc3e6fb1778218, enclave enabled, IMDSv2, public IPv4 (auto-assigned, not an EIP) | i-04f0a34a485e57201 |
+| 2026-11-24T16:41:32+00:00 | kms-key-release-test | create (implicit, with instance; deleted on termination) | root EBS volume 32 GiB gp3 encrypted (alias/aws/ebs) | vol-061a06883d1d01c71 |
+| 2026-11-24T16:41:32+00:00 | kms-key-release-test | create (implicit, with instance; deleted on termination) | primary network interface | eni-07550db13f94bc4a4 |
+| 2026-11-24T16:41:49+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/src-9e8105a.tgz (git archive of 9e8105a, source only) |
+| 2026-11-24T16:52:01+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/src-75329f6.tgz (git archive of 75329f6, source only) |
+| 2026-11-24T17:00:39+00:00 | kms-key-release-test | create | KMS key RSA_4096 ENCRYPT_DECRYPT (pass 1), policy: README step 2 with production measurements of signer.eif, no root statement | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/79749951-7ce7-4894-99e5-e13b3397c3ce |
+| 2026-11-24T17:01:12+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/pass1/signer-bundle.json (test bundle, ciphertext) |
+| 2026-11-24T17:02:43+00:00 | kms-key-release-test | put-key-policy (negative test B1: PCR2 last hex digit changed a->b, all else as created) | KMS key policy | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/79749951-7ce7-4894-99e5-e13b3397c3ce |
+| 2026-11-24T17:03:36+00:00 | kms-key-release-test | put-key-policy (negative test B3: PCR3 computed from the instance-profile ARN instead of the role ARN, image PCRs correct) | KMS key policy | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/79749951-7ce7-4894-99e5-e13b3397c3ce |
+| 2026-11-24T17:04:27+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/pass1/vector-ciphertext-blob.bin (512-byte RSA ciphertext of a random test value, for a parser test vector) |
+| 2026-11-24T17:04:28+00:00 | kms-key-release-test | put-key-policy (negative test B2: PCR0 and PCR2 of the probe image instead of the signer image) | KMS key policy | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/79749951-7ce7-4894-99e5-e13b3397c3ce |
+| 2026-11-24T17:05:43+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/pass1/o2-vector.tgz (real KMS CiphertextForRecipient for a random test value and a throwaway recipient key; test vector) |
+| 2026-11-24T17:05:52+00:00 | kms-key-release-test | put-key-policy (restore: the policy the key was created with, signer image measurements) | KMS key policy | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/79749951-7ce7-4894-99e5-e13b3397c3ce |
+| 2026-11-24T17:06:42+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/pass1/evidence-pass1.tgz (logs and outputs from the parent) |
+| 2026-11-24T17:08:58+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/pass2/measurements.json (stdout of nitro-cli build-enclave, pass 2) |
+| 2026-11-24T17:09:35+00:00 | kms-key-release-test | create | KMS key RSA_4096 ENCRYPT_DECRYPT (pass 2), policy: output of remote-signer aws-kms policy-json for the 75329f6 signer.eif | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/d5c81bf5-d34e-4f14-86ad-21f38367b6c1 |
+| 2026-11-24T17:09:52+00:00 | kms-key-release-test | scheduled for deletion (7-day window; deletion date 2026-12-01T17:09:38Z; state PendingDeletion) | KMS key (pass 1) | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/79749951-7ce7-4894-99e5-e13b3397c3ce |
+| 2026-11-24T17:09:53+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/pass2/airgap-input.tgz (throwaway test keystores, their password, self-signed TLS cert and key, public-key.json; no real keys) |
+| 2026-11-24T17:11:31+00:00 | kms-key-release-test | put-key-policy (README 'A new image has new measurements': policy-json from describe-eif of another signer image, the 9e8105a build) | KMS key policy (pass 2) | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/d5c81bf5-d34e-4f14-86ad-21f38367b6c1 |
+| 2026-11-24T17:12:38+00:00 | kms-key-release-test | put-key-policy (restore: policy-json output for the 75329f6 signer.eif, as the key was created) | KMS key policy (pass 2) | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/d5c81bf5-d34e-4f14-86ad-21f38367b6c1 |
+| 2026-11-24T17:12:40+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/pass2/bundle-wrapped-to-other-key.json (pass-1 test bundle with header keyArn changed; ciphertext) |
+| 2026-11-24T17:15:07+00:00 | kms-key-release-test | create | IAM role (with path, for the PCR3 observation) | arn:aws:iam::ACCOUNT_ID_REDACTED:role/kms-test-20261124/kms-test-20261124-parent-path |
+| 2026-11-24T17:15:08+00:00 | kms-key-release-test | create | IAM inline role policy | role kms-test-20261124-parent-path, policy ssm-and-transfer (same as the first role) |
+| 2026-11-24T17:15:09+00:00 | kms-key-release-test | create | IAM instance profile | arn:aws:iam::ACCOUNT_ID_REDACTED:instance-profile/kms-test-20261124-parent-path |
+| 2026-11-24T17:15:11+00:00 | kms-key-release-test | attach | role to instance profile | kms-test-20261124-parent-path -> kms-test-20261124-parent-path |
+| 2026-11-24T17:15:40+00:00 | kms-key-release-test | change (temporary, for the PCR3 observation): instance profile association replaced, kms-test-20261124-parent -> kms-test-20261124-parent-path | EC2 instance profile association | i-04f0a34a485e57201 |
+| 2026-11-24T17:16:07+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/pass2/pcr3-role-with-path-attest.json (probe attestation document, public) |
+| 2026-11-24T17:16:21+00:00 | kms-key-release-test | change (restore): instance profile association replaced back, kms-test-20261124-parent-path -> kms-test-20261124-parent | EC2 instance profile association | i-04f0a34a485e57201 |
+| 2026-11-24T17:17:57+00:00 | kms-key-release-test | create | S3 object | s3://kms-test-20261124-xfer-971a21a0/pass2/evidence-pass2.tgz (logs and outputs from the parent, pass 2) |
+| 2026-11-24T17:18:34+00:00 | kms-key-release-test | note (no resource to delete) | SSM Run Command invocations | about 45 AWS-RunShellScript commands sent to i-04f0a34a485e57201 between 16:42Z and 17:18Z, comment prefix kms-test-20261124; history entries only, no documents or associations created |
+| 2026-11-24T17:18:34+00:00 | kms-key-release-test | note (no resource created) | CloudTrail | read-only lookup-events calls (event history); no trail, no log group |
+| 2026-11-24T17:18:34+00:00 | kms-key-release-test | note | state when the SSO session expired (about 17:18Z) | running: instance i-04f0a34a485e57201 (no enclave running, no forwarder process). In place: both IAM roles and instance profiles, VPC and its parts, S3 bucket with 9 objects, KMS key d5c81bf5-d34e-4f14-86ad-21f38367b6c1 (Enabled), KMS key 79749951-7ce7-4894-99e5-e13b3397c3ce (PendingDeletion). Nothing has been torn down |
+| 2026-12-10T06:38:00+00:00 | kms-key-release-test | delete verified (deleted by AWS at the end of its 7-day window; DescribeKey answers NotFoundException) | KMS key (pass 1) | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/79749951-7ce7-4894-99e5-e13b3397c3ce |
+| 2026-12-10T06:39:08+00:00 | kms-key-release-test | delete (terminate) | EC2 instance | i-04f0a34a485e57201; ran from 2026-11-24T16:41:22Z to 2026-12-10T06:39Z |
+| 2026-12-10T06:39:09+00:00 | kms-key-release-test | scheduled for deletion (7-day window; deletion date 2026-12-17T06:39:09Z; state PendingDeletion) | KMS key (pass 2) | arn:aws:kms:us-east-2:ACCOUNT_ID_REDACTED:key/d5c81bf5-d34e-4f14-86ad-21f38367b6c1 |
+| 2026-12-10T06:39:10+00:00 | kms-key-release-test | delete | S3 objects (all 11) | s3://kms-test-20261124-xfer-971a21a0/ (src-9e8105a.tgz, src-75329f6.tgz, pass1/_, pass2/_); the bucket was not versioned |
+| 2026-12-10T06:39:12+00:00 | kms-key-release-test | delete | S3 bucket | kms-test-20261124-xfer-971a21a0 |
+| 2026-12-10T06:39:43+00:00 | kms-key-release-test | delete verified (state terminated) | EC2 instance | i-04f0a34a485e57201 |
+| 2026-12-10T06:39:43+00:00 | kms-key-release-test | delete (with instance) | root EBS volume | vol-061a06883d1d01c71 |
+| 2026-12-10T06:39:43+00:00 | kms-key-release-test | delete (with instance) | primary network interface | eni-07550db13f94bc4a4 |
+| 2026-12-10T06:39:52+00:00 | kms-key-release-test | detach, delete | IAM instance profile | arn:aws:iam::ACCOUNT_ID_REDACTED:instance-profile/kms-test-20261124-parent |
+| 2026-12-10T06:39:53+00:00 | kms-key-release-test | delete | IAM inline role policy | role kms-test-20261124-parent, policy ssm-and-transfer |
+| 2026-12-10T06:39:54+00:00 | kms-key-release-test | delete | IAM role | arn:aws:iam::ACCOUNT_ID_REDACTED:role/kms-test-20261124-parent |
+| 2026-12-10T06:39:55+00:00 | kms-key-release-test | detach, delete | IAM instance profile | arn:aws:iam::ACCOUNT_ID_REDACTED:instance-profile/kms-test-20261124-parent-path |
+| 2026-12-10T06:39:56+00:00 | kms-key-release-test | delete | IAM inline role policy | role kms-test-20261124-parent-path, policy ssm-and-transfer |
+| 2026-12-10T06:39:57+00:00 | kms-key-release-test | delete | IAM role (with path) | arn:aws:iam::ACCOUNT_ID_REDACTED:role/kms-test-20261124/kms-test-20261124-parent-path |
+| 2026-12-10T06:39:59+00:00 | kms-key-release-test | delete | security group (and its egress rule sgr-02ccfa8baf7b147c0) | sg-09a7c990bb40fc861 |
+| 2026-12-10T06:40:00+00:00 | kms-key-release-test | delete | route table association | rtbassoc-0ebe5d078785a68c8 |
+| 2026-12-10T06:40:01+00:00 | kms-key-release-test | delete | route table (and its route to the internet gateway) | rtb-00bac34f26f169077 |
+| 2026-12-10T06:40:02+00:00 | kms-key-release-test | delete | subnet | subnet-00fbda5d96e9290d6 |
+| 2026-12-10T06:40:03+00:00 | kms-key-release-test | detach, delete | internet gateway | igw-0fcbddae1cfd594fc |
+| 2026-12-10T06:40:04+00:00 | kms-key-release-test | delete | VPC | vpc-0e277b8fd0ddcb49a |
+| 2026-12-10T06:40:04+00:00 | kms-key-release-test | delete (with VPC) | default security group, main route table, default network ACL | sg-01b6055f0740875ff, rtb-0394d1c9e7b1674a4, acl-0b0f814d0d85f2031 |
+| 2026-12-10T06:41:00+00:00 | kms-key-release-test | cleanup verified | all resources of this log | instance terminated; volume, network interface, VPC and its parts, bucket, both roles and instance profiles answer not found; KMS key pass 1 not found; KMS key pass 2 PendingDeletion until 2026-12-17T06:39:09Z, the one resource that still exists |

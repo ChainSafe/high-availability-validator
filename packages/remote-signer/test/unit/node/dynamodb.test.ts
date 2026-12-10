@@ -26,21 +26,7 @@ import {
   memoryDynamoDb,
   startDynamoDbFront,
 } from "../../utils/dynamodb.js";
-import {
-  CURRENT_EPOCH,
-  CURRENT_SLOT,
-  GVR_HEX,
-  TestMessage,
-  TestResponse,
-  attestationMessage,
-  blockMessage,
-  makeTlsFixture,
-  pubkeys,
-  request,
-  testLaunchConfig,
-  testSignerConfig,
-  verifySignature,
-} from "../../utils/node.js";
+import {GVR_HEX, makeTlsFixture, request, testLaunchConfig, testSignerConfig} from "../../utils/node.js";
 
 /**
  * Every path read through `fs/promises`, which is how the AWS SDK reads its configuration files.
@@ -611,46 +597,24 @@ describe("dynamodb store", () => {
       return node;
     }
 
-    function sign(node: SignerNode, message: TestMessage): Promise<TestResponse> {
-      return request(`https://127.0.0.1:${node.apiPort}/api/v1/eth2/sign/${pubkeys[0]}`, {
-        body: message.body,
-        ca: tls.cert,
-        headers: {authorization: `Bearer ${SIGNING_TOKEN}`},
-      });
-    }
-
-    it("in a TEE boots on the store, signs, keeps protection across a restart, and closes its connections", async () => {
+    // What a signer signs over these stores, across a restart and through an outage, is tested
+    // on the signer itself with a clock the test sets (packages/signer, signerOverBackends.test.ts).
+    // Here: that the node is put together right.
+    it("in a TEE boots on the store, is ready, changes nothing in it, and closes its connections", async () => {
       await prepare();
-      const store = frontStore(front);
-      const first = await startInTee(store);
-      const attestation = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
-      const signed = await sign(first, attestation);
-      expect(signed.status, signed.text).toBe(200);
-      expect(verifySignature(pubkeys[0], attestation, signed.json.signature)).toBe(true);
-      expect((await sign(first, blockMessage(CURRENT_SLOT))).status).toBe(200);
+      const node = await startInTee(frontStore(front));
+      const upcheck = await request(`https://127.0.0.1:${node.apiPort}/upcheck`, {ca: tls.cert});
+      expect(upcheck.status, upcheck.text).toBe(200);
       expect(log.text()).toContain(
         `"store":"dynamodb","storeEndpoint":"${front.endpoint}","storeSlashingTable":"${SLASHING}","storeHistoryTable":"${HISTORY}"`
       );
 
-      await first.close();
+      await node.close();
       nodes.splice(0);
       await vi.waitFor(() => expect(front.openConnections()).toBe(0));
-      // History is flushed at shutdown, into its own table; the records are in theirs
-      expect(memory.items(HISTORY).length).toBeGreaterThan(0);
-      expect(memory.items(HISTORY).every((item) => item.pk.S === HISTORY_PARTITION_KEY)).toBe(true);
-      expect(
-        memory
-          .items(SLASHING)
-          .map((item) => item.pk.S)
-          .sort()
-      ).toEqual([`attestation/${pubkeys[0]}`, `block/${pubkeys[0]}`, "meta"]);
-
-      // A new signer knows only what the table holds
-      const second = await startInTee(store);
-      expect((await sign(second, attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH, 0xcc))).status).toBe(412);
-      expect((await sign(second, blockMessage(CURRENT_SLOT, 0xcc))).status).toBe(412);
-      const again = await sign(second, attestation);
-      expect(again.json.signature).toBe(signed.json.signature);
+      // Nothing was signed: the tables hold what the administrator put there and no more
+      expect(memory.items(SLASHING).map((item) => item.pk.S)).toEqual(["meta"]);
+      expect(memory.items(HISTORY)).toEqual([]);
       expect(log.text()).not.toContain(TEST_CREDENTIALS.secretAccessKey);
     });
 
@@ -674,22 +638,5 @@ describe("dynamodb store", () => {
       await expect(startInTee(frontStore(front))).rejects.toThrow(`DynamoDB table ${HISTORY} does not exist`);
       await vi.waitFor(() => expect(front.openConnections()).toBe(0));
     });
-
-    it("fails a message while the endpoint is away and signs again when it is back", async () => {
-      await prepare();
-      const node = await startInTee(frontStore(front));
-      expect((await sign(node, attestationMessage(CURRENT_EPOCH - 3, CURRENT_EPOCH - 2))).status).toBe(200);
-
-      front.block();
-      const lost = attestationMessage(CURRENT_EPOCH - 2, CURRENT_EPOCH - 1);
-      const failed = await sign(node, lost);
-      expect(failed.status, failed.text).toBe(500);
-      expect(failed.json?.signature).toBeUndefined();
-
-      front.unblock();
-      const retried = await sign(node, lost);
-      expect(retried.status, retried.text).toBe(200);
-      expect(verifySignature(pubkeys[0], lost, retried.json.signature)).toBe(true);
-    }, 30_000);
   });
 });
