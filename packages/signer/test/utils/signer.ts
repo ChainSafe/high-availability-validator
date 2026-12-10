@@ -45,7 +45,7 @@ export interface TestSignerContext {
 
 export interface TestSignerOptions {
   chainConfig?: ChainConfig;
-  /** Initial store time in slots since genesis (fractional allowed). Default 1000. */
+  /** Signing time in slots since genesis (fractional allowed). Default 1000; default clock boots before genesis. */
   atSlot?: number;
   history?: {store: IHistoryStore; retentionDays: number};
   storeTimeoutMs?: number;
@@ -59,7 +59,7 @@ export interface TestSignerOptions {
 export async function createTestSigner(opts: TestSignerOptions = {}): Promise<TestSignerContext> {
   const chainConfig = opts.chainConfig ?? ALL_FORKS_CONFIG;
   const slotStartMs = (slot: number): number => GENESIS_TIME * 1000 + slot * chainConfig.SLOT_DURATION_MS;
-  let storeTimeMs = slotStartMs(opts.atSlot ?? 1000);
+  let storeTimeMs = slotStartMs(-1);
   let mono = 0;
   const memory = new MemorySlashingStore({nowMs: () => storeTimeMs});
   await initSlashingStore(memory, GVR);
@@ -84,6 +84,8 @@ export async function createTestSigner(opts: TestSignerOptions = {}): Promise<Te
     logger,
   } satisfies SignerOptions;
   const signer = await Signer.init(signerOpts);
+  storeTimeMs = slotStartMs(opts.atSlot ?? 1000);
+  if (signerOpts.clock instanceof StoreClock) signerOpts.clock.onStoreTime(storeTimeMs);
   return {
     signer,
     clock: signerOpts.clock,

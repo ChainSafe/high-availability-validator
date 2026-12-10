@@ -52,3 +52,10 @@ Run on 2026-11-21: Kurtosis 1.23.0, `ethereum-package` `35147d1`, `chainsafe/lod
 - To run without fetching the package: clone it and pass the directory instead of the GitHub URL.
 - Host ports change whenever a service is restarted; read them again with `kurtosis enclave inspect ha-signer` or `docker port <container>`.
 - The image builds its dependencies in a cached layer. On a bad connection the first build can take several attempts; later builds only compile.
+
+The boot floor applies with `--tee none` too. Start signers before genesis with more than the clock's
+upper uncertainty plus two seconds of margin; the six-second slot configuration then signs epoch-zero
+duties normally. Startup inside that margin or during epoch zero skips target zero and resumes at
+target one with source zero. A later whole-fleet cold start can stall justification indefinitely; use
+rolling restarts while other validators keep justification progressing. The entrypoint e2e test boots
+with a future genesis and six-second slots and verifies block/attestation signatures at genesis.

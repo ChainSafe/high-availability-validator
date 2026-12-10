@@ -16,8 +16,8 @@ They hold if all of these hold:
 | A2 | The signer image is correct, and its published measurement is the one in the KMS key policy | Key extraction, slashable signature |
 | A3 | KMS releases the bundle key only under that policy; no other principal can decrypt | Key extraction |
 | A4 | Bundles are created on a trusted machine; plaintext keys do not persist outside them | Key extraction |
-| A5 | The slashing store gives linearizable per-key compare-and-swap, is never rolled back, and its administrator is honest | Slashable signature |
-| A6 | The slashing store's server time is correct | Far-future signature (key lockout, latent surround vote) |
+| A5 | The slashing store gives linearizable, durable per-key authorization and no tampering/rollback of post-boot duties. The [boot floor](./03-slashing-store.md#boot-floor-both-duties) fences pre-boot history; live freshness and an honest authorization authority remain required | Slashable signature |
+| A6 | Injected clock intervals contain true time under [08](./08-clock.md)'s trust assumptions; all prior signers obey the same network time bound | Far-future signature (key lockout, latent surround vote) |
 | A7 | No copy of a key signs outside this store | Slashable signature |
 
 Not assumed (may be malicious): the operator at runtime, the machine outside the TEE, the Nitro forwarder, the network, the load balancer, launch flags, API clients.

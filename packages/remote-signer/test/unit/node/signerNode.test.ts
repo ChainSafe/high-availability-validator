@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
+import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from "vitest";
 import {hashToken} from "../../../src/api/auth.js";
 import {SignerConfig} from "../../../src/bundle/types.js";
 import {DEFAULT_TIME_SOURCES} from "../../../src/node/clock.js";
@@ -9,9 +9,12 @@ import {fakeTimeSources} from "../../utils/clock.js";
 import {
   CURRENT_EPOCH,
   CURRENT_SLOT,
+  GENESIS_TIME,
+  SLOTS_PER_EPOCH,
   TestMessage,
   attestationMessage,
   blockMessage,
+  config,
   exitMessage,
   makeTlsFixture,
   pubkeys,
@@ -33,13 +36,21 @@ describe("SignerNode", () => {
     let metricsUrl: string;
 
     beforeAll(async () => {
-      node = await SignerNode.init({
-        launch: testLaunchConfig({metrics: {enabled: true, host: "127.0.0.1", port: 0}}),
-        config: testSignerConfig(),
-        logger: testLogger,
-      });
-      url = `http://127.0.0.1:${node.apiPort}`;
-      metricsUrl = `http://127.0.0.1:${node.metricsPort}`;
+      // Boot in the preceding epoch, then advance the trusted host clock for the request tests.
+      const bootTime = vi
+        .spyOn(Date, "now")
+        .mockReturnValue(GENESIS_TIME * 1000 + (CURRENT_EPOCH - 1) * SLOTS_PER_EPOCH * config.SLOT_DURATION_MS);
+      try {
+        node = await SignerNode.init({
+          launch: testLaunchConfig({metrics: {enabled: true, host: "127.0.0.1", port: 0}}),
+          config: testSignerConfig(),
+          logger: testLogger,
+        });
+        url = `http://127.0.0.1:${node.apiPort}`;
+        metricsUrl = `http://127.0.0.1:${node.metricsPort}`;
+      } finally {
+        bootTime.mockRestore();
+      }
     });
 
     afterAll(() => node.close());
@@ -190,6 +201,15 @@ describe("SignerNode", () => {
         body: {epoch: "1", pubkeys: [`0x${"ab".repeat(48)}`]},
       });
       expect(unknown.status).toBe(404);
+    });
+
+    it("reports a boot-floor refusal as 412 and counts its error code", async () => {
+      const res = await sign(pubkeys[0], blockMessage((CURRENT_EPOCH - 1) * SLOTS_PER_EPOCH));
+      expect(res.status).toBe(412);
+      expect(res.json.code).toBe("BOOT_FLOOR_REFUSED");
+      expect((await request(`${metricsUrl}/metrics`)).text).toContain(
+        'signer_sign_requests_total{type="BLOCK_V2",result="BOOT_FLOOR_REFUSED"} 1'
+      );
     });
 
     it("serves metrics on their own port", async () => {
@@ -397,17 +417,21 @@ describe("SignerNode", () => {
     it("signs in a TEE on time from a quorum of operators, and closes them at shutdown", async () => {
       const tls = makeTlsFixture();
       const sources = fakeTimeSources({[DEFAULT_TIME_SOURCES[0].operator]: {silent: true}});
+      const elapsed = vi.spyOn(performance, "now").mockReturnValue(0);
+      const genesisTime = Math.ceil(Date.now() / 1000) + 30;
       try {
         node = await SignerNode.init({
           launch: testLaunchConfig({tee: "nitro"}),
           config: testSignerConfig({
+            network: {...testSignerConfig().network, genesisTime},
             api: {tls: {cert: tls.cert, key: tls.key}, auth: {signing: [hashToken(SIGNING_TOKEN)]}},
           }),
           logger: testLogger,
           platform: Object.assign(new NonePlatform(), {name: "nitro", hostTrusted: false}),
           clock: {createTimeSource: sources.create},
         });
-        const message = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
+        elapsed.mockReturnValue(32_000); // Enter epoch zero after a pre-genesis boot.
+        const message = attestationMessage(0, 0);
         const sign = (m: TestMessage) =>
           request(`https://127.0.0.1:${node?.apiPort}/api/v1/eth2/sign/${pubkeys[0]}`, {
             body: m.body,
@@ -418,12 +442,13 @@ describe("SignerNode", () => {
         expect(res.status, res.text).toBe(200);
         expect(verifySignature(pubkeys[0], message, res.json.signature)).toBe(true);
         // The quorum's time, not the host's, bounds what may be signed
-        expect((await sign(attestationMessage(CURRENT_EPOCH, CURRENT_EPOCH + 2))).status).toBe(412);
+        expect((await sign(attestationMessage(0, 2))).status).toBe(412);
 
         await node.close();
         node = undefined;
         expect(sources.closed).toHaveLength(DEFAULT_TIME_SOURCES.length);
       } finally {
+        elapsed.mockRestore();
         fs.rmSync(tls.dir, {recursive: true, force: true});
       }
     });
@@ -432,7 +457,12 @@ describe("SignerNode", () => {
       const dir = fs.mkdtempSync("/tmp/remote-signer-store-");
       try {
         const config = testSignerConfig({store: {type: "file", dir}});
-        node = await SignerNode.init({launch: testLaunchConfig(), config, logger: testLogger});
+        const bootTime = vi.spyOn(Date, "now").mockReturnValue(GENESIS_TIME * 1000 - 3000);
+        try {
+          node = await SignerNode.init({launch: testLaunchConfig(), config, logger: testLogger});
+        } finally {
+          bootTime.mockRestore();
+        }
         const first = await request(`http://127.0.0.1:${node.apiPort}/api/v1/eth2/sign/${pubkeys[0]}`, {
           body: blockMessage(CURRENT_SLOT).body,
         });
@@ -444,6 +474,7 @@ describe("SignerNode", () => {
           body: blockMessage(CURRENT_SLOT, 0xee).body,
         });
         expect(second.status).toBe(412);
+        expect(second.json.code).toBe("BOOT_FLOOR_REFUSED");
 
         // A store of one network refuses a signer of another
         await node.close();

@@ -16,6 +16,7 @@ export const STATUS_BY_SIGNER_ERROR: Record<SignerErrorCode, number> = {
   [SignerErrorCode.KEY_NOT_FOUND]: 404,
   [SignerErrorCode.SIGNING_REFUSED]: 412,
   [SignerErrorCode.EARLY_SIGNING_ATTEMPT]: 412,
+  [SignerErrorCode.BOOT_FLOOR_REFUSED]: 412,
   [SignerErrorCode.STORE_UNAVAILABLE]: 500,
   [SignerErrorCode.STORE_CORRUPTED]: 500,
   [SignerErrorCode.INTERNAL]: 500,
