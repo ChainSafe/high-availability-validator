@@ -143,6 +143,50 @@ These are the constraints I expect you want to challenge. "Reason today" is the 
 | I4 | Networked stores (postgres, s3, dynamodb) in the app | Spec 04; backends exist in `packages/signer` | | |
 | I5 | GCP and Azure key release | Spec 04 | | |
 
+## J. Prior findings, verified at `6fb4139`
+
+Paths are relative to `packages/remote-signer/`.
+
+| ID | Finding | Result | Evidence | Nuance | Comments |
+|---|---|---|---|---|---|
+| J1 | Payload fields are `network`, `store`, `api`, `clock`, `keys`, `interchange` | Confirmed | `src/bundle/payload.ts:22,211-221` | `api` defaults to `{}`, `clock` is optional, non-null `interchange` refuses (`payload.ts:52`). On Nitro `api.tls` and `api.auth` are required (`src/node/signerNode.ts:196`) | |
+| J2 | Payload flags and `--bundle` are mutually exclusive | Confirmed | `src/cli/cmds/start.ts:154-159,206-211,224` | `--dataDir` is excluded too. `--tee none --bundle` is allowed with either release type | |
+| J3 | One `aws-kms` bundle per start | Confirmed | `src/bundle/index.ts:103-112` | Applies on a trusted host too, and to a mix with `passphrase`. Refuses before any KMS call | |
+| J4 | Offline wrap through `--keyRelease.publicKey` | Confirmed | `src/bundle/awsKmsOffline.ts:39-93`, `src/bundle/awsKms.ts:59,134` | `KeyId` must be a full key ARN in the `aws` partition. `KeySpec`, `KeyUsage`, `EncryptionAlgorithms` checked only if present | |
+| J5 | Nitro credentials from IMDSv2; trusted host from env | Confirmed | `src/cli/tee.ts:58-63`, `src/forwarder/imds.ts`, `src/cli/cmds/start.ts:219` | One read, no refresh, expiry logged but not enforced. `--nitro.credentials none` and `--probe` skip it | |
+| J6 | Bootstrap credentials are distinct from future store credentials | Confirmed | `src/bundle/types.ts:31` | `StorePayload` is only `memory` or `file`. Store credentials exist in specs only (04, 05a) | |
+| J7 | `REMOTE_SIGNER_PASSPHRASE` and keystore password files are distinct | Confirmed | `src/bundle/keyRelease.ts:27,148`, `src/keys.ts` | Passphrase wraps and unwraps the bundle, trusted host only. Keystore passwords travel inside the payload next to each keystore | |
+
+## K. Smaller findings
+
+| ID | Finding | Where | Impact | Verdict | Comments |
+|---|---|---|---|---|---|
+| K1 | `nitro-cli run-enclave` inherits `REMOTE_SIGNER_PASSPHRASE`; the forwarder deletes it only after launch | `src/cli/cmds/start.ts:187` | Low: the enclave cannot use a passphrase | | |
+| K2 | Spec says "the three flags are refused with `passphrase`"; only `--keyRelease.publicKey` exists | `specs/remote-signer/06-cli-api.md` | Doc drift | | |
+| K3 | Spec `LaunchConfig` shows `api.host`; the wire format has only `api.port` | `specs/remote-signer/06-cli-api.md`, `src/forwarder/protocol.ts` | Doc drift | | |
+| K4 | Spec mentions `--tee mock`; it exists only in tests | `specs/remote-signer/06-cli-api.md` | Doc drift | | |
+| K5 | `@aws-sdk/client-dynamodb` is a dependency but is not imported in `src` | `package.json` | Dead dependency | | |
+| K6 | `--history.retention` and port ranges are validated only by the enclave's launch-config parser, not on `--tee none` | `src/forwarder/launchConfig.ts` | A negative retention is accepted on a trusted host | | |
+| K7 | Plaintext `start` has no flag for clock sources or store type; the store is always `file` at `--dataDir` | `src/cli/payloadArgs.ts`, `src/cli/cmds/start.ts` | Feature gap between the two modes | | |
+| K8 | Root `TODO.md` does not exist on this branch; only `specs/remote-signer/TODO.md` | Branch state | `AGENTS.md` on main names the root file as the single tracker | | |
+
+## L. Launch config on the wire (forwarder to enclave)
+
+Sent once over vsock port 5000 at boot. The enclave treats it as hostile: unknown fields refuse, and credential values are never echoed.
+
+| ID | Field | Set from | Limit | Comments |
+|---|---|---|---|---|
+| L1 | `tee` | `--tee` | Must equal the enclave's own `--tee` | |
+| L2 | `bundleUris` | `--bundle` | At most 64, each at most 2048 characters | |
+| L3 | `files[{uri, bytes}]` | Bundle file contents (ciphertext, base64) | 64 MiB each | |
+| L4 | `api.port` | `--port` | Not 0 | |
+| L5 | `metrics.enabled`, `metrics.port` | `--metrics`, `--metrics.port` | Port differs from `api.port` | |
+| L6 | `logLevel` | `--logLevel` | | |
+| L7 | `history.enabled`, `history.retentionDays` | `--history`, `--history.retention` | Range-checked here | |
+| L8 | `credentials` (optional) | IMDS (F3) | All three strings required when present | |
+
+Not sent: `--host` and `--metrics.address` (the forwarder owns the listening addresses), and the `--nitro.*` flags.
+
 ## Notes
 
 <!-- Longer comments here. Quote the row ID. -->
