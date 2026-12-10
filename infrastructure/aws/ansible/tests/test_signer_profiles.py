@@ -34,6 +34,11 @@ class TestSignerProfiles(unittest.TestCase):
         host_trusted = inventory("ha-dynamodb-signer")
         host_trusted["all"]["vars"]["signer_tee"] = "none"
         cases.append((host_trusted, True))
+        other_region = inventory("ha-dynamodb-signer")
+        for suffix, host in zip("bcd", other_region["all"]["children"]["managed_hosts"]["children"]["signers"]["hosts"].values()):
+            host["ansible_aws_ssm_region"] = "eu-west-1"
+            host["availability_zone"] = "eu-west-1" + suffix
+        cases.append((other_region, True))
         invalid_mode = inventory("ha-dynamodb-signer")
         invalid_mode["all"]["vars"]["signer_tee"] = "invalid"
         cases.append((invalid_mode, False))

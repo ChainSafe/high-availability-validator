@@ -50,7 +50,7 @@ else:
             aws.chmod(0o755)
             environment = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"])
             result = subprocess.run(
-                ["ansible-playbook", "-i", "tests/inventory.yml", "maintenance-status.yml", "-e", json.dumps({
+                ["ansible-playbook", "-i", "tests/inventory.yml", "playbooks/maintenance-status.yml", "-e", json.dumps({
                     "maintenance_role_arn": "arn:aws:iam::123456789012:role/Maintenance",
                     "maintenance_document_name": "test-host-status-aaaaaaaaaaaa",
                     "maintenance_document_sha256": "a" * 64,

@@ -17,6 +17,7 @@
       - groups.get('managed_hosts', []) | sort == groups.get('signers', []) | sort
       - groups.get('signers', []) | sort == (['signer-a', 'signer-b', 'signer-c'] if deployment_kind == 'ha-dynamodb-signer' else ['signer-a'])
       - groups.signers | map('extract', hostvars, 'ansible_host') | unique | length == groups.signers | length
+      - groups.signers | map('extract', hostvars, 'availability_zone') | unique | length == groups.signers | length
       - ansible_aws_ssm_bucket_name | length > 0
     fail_msg: Use the Terraform inventory exported by this exact test recipe.
 
@@ -24,9 +25,9 @@
   ansible.builtin.assert:
     that:
       - hostvars[item].ansible_host is match('^i-[0-9a-f]{8,17}$')
-      - hostvars[item].availability_zone == 'us-east-2' ~ item[-1]
+      - hostvars[item].availability_zone is match('^' ~ hostvars[item].ansible_aws_ssm_region ~ '[a-z]$')
       - hostvars[item].private_ip == '10.78.' ~ (['signer-a', 'signer-b', 'signer-c'].index(item) | string) ~ '.10'
-      - hostvars[item].ansible_aws_ssm_region == 'us-east-2'
+      - hostvars[item].ansible_aws_ssm_region == hostvars[groups.signers[0]].ansible_aws_ssm_region
       - deployment_kind != 'single-file-signer' or hostvars[item].data_volume_id is match('^vol-[0-9a-f]{8,17}$')
       - deployment_kind == 'single-file-signer' or hostvars[item].data_volume_id is none
   loop: "{{ groups.signers }}"

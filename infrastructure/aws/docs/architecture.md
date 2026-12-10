@@ -1,0 +1,55 @@
+# AWS trust and availability
+
+## Administrator credentials
+
+All three modules expose `admin_secret_arn` with root-only customer access to the secret and its
+resource policy. An explicit deny of `secretsmanager:*` blocks IAM users, assumed roles, and other
+accounts from retrieving or changing values, moving version stages, deleting or replicating the
+secret, or reading/replacing/deleting its policy. An identity-level administrator grant cannot
+override it. The exception matches the caller's `aws:PrincipalArn`, not an account-level Principal.
+Batch retrieval also requires `GetSecretValue` for each secret, so it cannot bypass the restriction.
+[AWS root principal condition](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html#condition-keys-principalarn),
+[batch authorization](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_BatchGetSecretValue.html)
+
+RDS and Aurora retain AWS-generated passwords and managed rotation. Only the account's exact
+`AWSServiceRoleForRDS` service-linked role is exempted for a fixed set of secret metadata and
+rotation operations. A second deny blocks every other action by that role, including password
+retrieval, policy changes, deletion, and replication. This grants no new service permissions.
+EC2 has no service exception: root populates its empty secret container outside Terraform. Hosts
+receive the matching SCRAM verifier and use local peer authentication for routine administration.
+[RDS service permissions](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonRDSServiceRolePolicy.html)
+
+Terraform rejects a non-root caller for management of these policies. Runs that refresh, apply,
+change, or destroy these combined modules therefore require the account root identity. Terraform
+does not require the password value. For deliberate teardown, Terraform removes the policy before
+deleting the database/secret, allowing RDS to clean up its managed secret after root removes the
+protection. Secret creation and policy attachment are separate AWS operations; unrelated identities
+must not receive secret permissions during that interval.
+
+These are Secrets Manager controls. They do not restrict RDS control-plane APIs or EC2 host-root
+access, so those identities' database reset and lifecycle permissions remain separate concerns.
+Account-level listing and RDS APIs may still expose secret metadata such as its ARN. Live secret
+authorization and managed rotation checks are required before production use.
+
+## Availability boundary
+
+Three AZs are intended to tolerate one AZ failure. They do not cover regional outages or guarantee
+uninterrupted signing. Surviving application capacity, routing, retries, and database failover must
+also work. [AWS AZ isolation](https://docs.aws.amazon.com/whitepapers/latest/aws-fault-isolation-boundaries/availability-zones.html)
+
+The RDS module uses a Multi-AZ **DB cluster**, whose writer and two readers occupy three AZs.
+This differs from an RDS Multi-AZ DB instance with one standby. Aurora uses three compute instances
+across three AZs, backed by Aurora's replicated storage.
+[RDS cluster architecture](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts.html),
+[Aurora availability](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html)
+
+All signing authorizations must use the current writer. Reader endpoints are not slashing-store
+authorities. Three independent writable databases are not an HA signing service. Failover must
+preserve acknowledged authorizations and exclude stale writers. The existing
+[identical-request durability issue](../../../specs/remote-signer/03d-storage-considerations.md#postgresql-identical-request-retry)
+still requires application work and failure testing before production use.
+
+Regional disaster recovery is separate. Aurora Global Database replicates asynchronously across
+regions, so promoting a regional copy may lose recent authorizations. A signer must stop if it
+cannot establish that its authoritative history is complete.
+[Aurora Global Database](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database.html)

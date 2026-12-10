@@ -46,7 +46,10 @@ if (storeConfigFile) {
     "secretAccessKeyFile",
     "slashingTable",
   ]);
-  assert.equal(store.region, "us-east-2");
+  assert(
+    typeof store.region === "string" && /^[a-z]{2}(?:-[a-z]+)+-\d+$/.test(store.region),
+    "Invalid DynamoDB region"
+  );
   assert(/^test-[a-z0-9-]+-slashing$/.test(store.slashingTable));
   assert.equal(store.historyTable, store.slashingTable.replace(/-slashing$/, "-history"));
   assert(/^AKIA[A-Z0-9]{16}$/.test(store.accessKeyId), "Use the dedicated disposable store user's key");

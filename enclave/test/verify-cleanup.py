@@ -4,6 +4,8 @@ import argparse
 import datetime
 import importlib.util
 import json
+import os
+import re
 from pathlib import Path
 
 import boto3
@@ -22,12 +24,16 @@ def main():
     network = json.loads((args.evidence / "network-implicit.json").read_text())
     deployment = next(tag["Value"] for tag in host["Tags"] if tag["Key"] == "Deployment")
     assert deployment.startswith("test-nitro-")
-    session = boto3.Session(profile_name="lodestar-stage", region_name="us-east-2")
+    account = os.environ.get("AWS_EXPECTED_ACCOUNT_ID", "")
+    region = os.environ.get("AWS_REGION", "")
+    assert re.fullmatch(r"[0-9]{12}", account), "Set AWS_EXPECTED_ACCOUNT_ID explicitly"
+    assert re.fullmatch(r"[a-z]{2}(?:-[a-z]+)+-[0-9]+", region), "Set AWS_REGION explicitly"
+    session = boto3.Session(region_name=region)
     config = Config(connect_timeout=10, read_timeout=30, retries={"total_max_attempts": 3, "mode": "standard"})
-    assert session.client("sts", config=config).get_caller_identity()["Account"] == "304817156294"
+    assert session.client("sts", config=config).get_caller_identity()["Account"] == account
     ec2 = session.client("ec2", config=config)
     iam = session.client("iam", config=config)
-    s3 = session.client("s3", endpoint_url="https://s3.us-east-2.amazonaws.com", config=config)
+    s3 = session.client("s3", config=config)
     rows = []
 
     def absent(kind, identity, call, **kwargs):
@@ -86,7 +92,7 @@ def main():
     (args.evidence / "cleanup.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
     if result["ok"]:
         root = Path(__file__).resolve().parents[2]
-        spec = importlib.util.spec_from_file_location("journal", root / "infrastructure/aws/log-terraform.py")
+        spec = importlib.util.spec_from_file_location("journal", root / "infrastructure/aws/tools/log-terraform.py")
         journal = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(journal)
         journal.append(deployment, "cleanup verified", "AWS resources and dependent artifacts", f"{len(rows)} direct checks; evidence={args.evidence}/cleanup.json; host images, archives and temporary runtime files removed with root EBS")

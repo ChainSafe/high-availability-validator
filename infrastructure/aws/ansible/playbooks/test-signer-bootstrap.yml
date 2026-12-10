@@ -1,0 +1,71 @@
+- name: Authorize the manual test bootstrap
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/test-signer-preflight.yml
+      tags: [always]
+
+- name: Prepare the test signer hosts
+  hosts: signers
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Require controller authorization
+      ansible.builtin.assert:
+        that: hostvars['localhost'].test_signer_authorized | default(false)
+      tags: [always]
+    - name: Wait for SSM
+      ansible.builtin.wait_for_connection:
+        timeout: 600
+    - name: Inspect any existing deployment marker before changing the host
+      ansible.builtin.stat:
+        path: /etc/remote-signer-test-deployment
+      register: existing_marker
+    - name: Verify an existing deployment marker
+      when: existing_marker.stat.exists
+      block:
+        - ansible.builtin.slurp:
+            src: /etc/remote-signer-test-deployment
+          register: previous_marker
+        - ansible.builtin.assert:
+            that: previous_marker.content | b64decode | trim == deployment_name
+    - name: Gather host facts
+      ansible.builtin.setup:
+  roles:
+    - host
+  tasks:
+    - name: Prepare Nitro for enclave deployments
+      ansible.builtin.include_role:
+        name: signer
+      when: signer_tee | default('none' if deployment_kind == 'single-file-signer' else 'nitro') == 'nitro'
+    - name: Install the non-TEE container runtime
+      ansible.builtin.dnf:
+        name: docker
+        state: present
+      when: signer_tee | default('none' if deployment_kind == 'single-file-signer' else 'nitro') == 'none'
+    - name: Start Docker without restarting an active service
+      ansible.builtin.systemd_service:
+        name: docker
+        enabled: true
+        state: started
+      when: signer_tee | default('none' if deployment_kind == 'single-file-signer' else 'nitro') == 'none'
+    - name: Record the deployment identity
+      ansible.builtin.copy:
+        content: "{{ deployment_name }}\n"
+        dest: /etc/remote-signer-test-deployment
+        owner: root
+        group: root
+        mode: '0644'
+        force: false
+    - name: Verify the host belongs to this deployment
+      ansible.builtin.slurp:
+        src: /etc/remote-signer-test-deployment
+      register: deployment_marker
+    - ansible.builtin.assert:
+        that: deployment_marker.content | b64decode | trim == deployment_name
+    - name: Report bootstrap scope
+      ansible.builtin.debug:
+        msg: Host prerequisites are ready. Application deployment is a separate manual step.

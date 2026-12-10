@@ -1,0 +1,3 @@
+- ansible.builtin.import_playbook: ../../ansible/playbooks/test-signer-bootstrap.yml
+  vars:
+    expected_deployment_kind: single-file-signer

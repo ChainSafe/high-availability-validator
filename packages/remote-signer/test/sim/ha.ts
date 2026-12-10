@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import {execFile, execFileSync, spawn} from "node:child_process";
+import {execFile, spawn} from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import {setTimeout} from "node:timers/promises";
-import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
-import {aws, readStateBackend} from "./aws.js";
+import {logCloudEvent as appendCloudEvent, aws, inventoryPath, readAwsTarget} from "./aws.js";
 import {type Fixture, createClient} from "./utils.js";
 
 const exec = promisify(execFile);
@@ -20,39 +19,27 @@ export type HaDeployment = {
 };
 
 export function logCloudEvent(action: string, resource: string, identity: string): void {
-  const directory = fileURLToPath(new URL("../../../../infrastructure/aws/", import.meta.url));
-  execFileSync(
-    "python3",
-    [
-      "-c",
-      `import importlib.util, json, sys
-spec = importlib.util.spec_from_file_location("journal", "log-terraform.py")
-journal = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(journal)
-journal.append("ha-dynamodb-signer", *json.load(sys.stdin))
-`,
-    ],
-    {cwd: directory, input: JSON.stringify([action, resource, identity]), stdio: ["pipe", "pipe", "pipe"]}
-  );
+  appendCloudEvent("ha-dynamodb-signer", action, resource, identity);
 }
 
 export async function haDeployment(): Promise<HaDeployment> {
   const directory = process.env.SIM_DEPLOYMENT_DIR;
-  assert(directory && path.isAbsolute(directory), "Set SIM_DEPLOYMENT_DIR to the deployed HA admin directory");
-  assert(process.env.AWS_PROFILE, "Set AWS_PROFILE explicitly");
-  const inventory = JSON.parse(fs.readFileSync(path.join(directory, "inventory.json"), "utf8"));
+  assert(directory && path.isAbsolute(directory), "Set SIM_DEPLOYMENT_DIR to the deployed HA Terraform root");
+  const {account, region} = readAwsTarget();
+  const inventory = JSON.parse(fs.readFileSync(inventoryPath(), "utf8"));
   const variables = inventory.all.vars;
   assert.equal(variables.deployment_kind, "ha-dynamodb-signer");
   assert.equal(variables.signer_tee, "none");
   assert(/^test-[a-z0-9-]+$/.test(variables.deployment_name));
   const identity = JSON.parse(await aws(["sts", "get-caller-identity"]));
-  assert.equal(identity.Account, readStateBackend(directory).account);
+  assert.equal(identity.Account, account);
   assert.equal(variables.bootstrap_admin_role_arn.split(":")[4], identity.Account);
   assert(
     identity.Arn.startsWith(
       `arn:aws:sts::${identity.Account}:assumed-role/${variables.bootstrap_admin_role_arn.split("/").at(-1)}/`
     )
   );
+  logCloudEvent("verify target", "AWS installation", identity.Account);
   const hosts = inventory.all.children.managed_hosts.children.signers.hosts;
   assert.deepEqual(Object.keys(hosts).sort(), ["signer-a", "signer-b", "signer-c"]);
   const ids = Object.keys(hosts)
@@ -68,7 +55,7 @@ export async function haDeployment(): Promise<HaDeployment> {
   assert.equal(outputs.application_config.value.store.slashing_table, variables.signer_slashing_table);
   assert.equal(outputs.application_config.value.store.history_table, variables.signer_history_table);
   const targetGroup: string = outputs.target_group_arn.value;
-  assert(targetGroup.startsWith(`arn:aws:elasticloadbalancing:us-east-2:${identity.Account}:targetgroup/`));
+  assert(targetGroup.startsWith(`arn:aws:elasticloadbalancing:${region}:${identity.Account}:targetgroup/`));
   const described = JSON.parse(await aws(["ec2", "describe-instances", "--instance-ids", ...ids]));
   const instances = described.Reservations.flatMap((r: {Instances: Record<string, unknown>[]}) => r.Instances);
   assert.equal(instances.length, 3);
@@ -124,7 +111,7 @@ export async function openReplica(
   });
   const port = (reservation.address() as net.AddressInfo).port;
   await new Promise<void>((resolve, reject) => reservation.close((error) => (error ? reject(error) : resolve())));
-  assert(process.env.AWS_PROFILE, "Set AWS_PROFILE explicitly");
+  const {region} = readAwsTarget();
   const child = spawn(
     "aws",
     [
@@ -136,10 +123,8 @@ export async function openReplica(
       "AWS-StartPortForwardingSession",
       "--parameters",
       JSON.stringify({portNumber: ["9000"], localPortNumber: [String(port)]}),
-      "--profile",
-      process.env.AWS_PROFILE,
       "--region",
-      "us-east-2",
+      region,
     ],
     {stdio: "pipe", detached: true}
   );

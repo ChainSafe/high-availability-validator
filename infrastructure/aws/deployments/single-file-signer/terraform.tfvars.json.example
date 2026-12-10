@@ -1,0 +1,10 @@
+{
+  "name": "test-single-file",
+  "region": "us-east-2",
+  "availability_zones": [
+    "us-east-2a"
+  ],
+  "ami_id": "ami-REPLACE_WITH_REVIEWED_ARM64_IMAGE",
+  "bootstrap_admin_role_arn": "arn:aws:iam::123456789012:role/InfrastructureAdmin",
+  "runtime_directory": "/absolute/private/installation/runtime"
+}

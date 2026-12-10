@@ -3,13 +3,13 @@
 One disposable `m7g.xlarge` in `us-east-2a`, intended to colocate PostgreSQL and the signer. This
 phase provisions infrastructure and bootstraps PostgreSQL plus Nitro prerequisites. It does not yet
 run the signer application, launch an EIF/forwarder, or exercise enclave key release. Application
-work is described in the [separate-branch prompt](./APPLICATION-HANDOFF.md).
+work is described in the [root task tracker](../../../../TODO.md).
 
 | Entry point | Current scope |
 | --- | --- |
-| [admin](./admin/README.md) | Create resources, prepare database runtime material, manually bootstrap, check readiness, and clean up |
-| [secrets-uploader](./secrets-uploader/README.md) | Application publication/approval contract for the integration branch |
-| [devops](./devops/README.md) | Subsequent approved software upgrade contract; no initial deployment |
+| [admin](OPERATIONS.md) | Create resources, prepare database runtime material, manually bootstrap, check readiness, and clean up |
+| [secrets-uploader](SECRETS.md) | Application publication/approval contract for the integration branch |
+| [devops](MAINTENANCE.md) | Subsequent approved software upgrade contract; no initial deployment |
 
 The deployment creates its own VPC, subnet, internet gateway, route, security group, public Elastic
 IP, EC2 instance/profile, encrypted 100 GiB gp3 database disk, temporary Ansible transfer bucket,

@@ -8,8 +8,8 @@ Each recipe owns its own VPC, public routes, Elastic IPs, SSM transfer bucket an
 Use only disposable test keys/data: destroy removes application storage owned by the recipe.
 The shared S3 Terraform state bucket and state versions remain.
 
-[Admin setup and cleanup](./admin/README.md) · [Secrets uploader](./secrets-uploader/README.md) ·
-[DevOps](./devops/README.md).
+[Admin setup and cleanup](OPERATIONS.md) · [Secrets uploader](SECRETS.md) ·
+[DevOps](MAINTENANCE.md).
 
 For the current non-TEE application test, follow the [host-trusted runbook](./HOST-TRUSTED.md).
 It launches real signers using password-encrypted bundles, without waiting for Nitro/KMS delivery.
@@ -27,7 +27,7 @@ Signing, public-key listing and attestation routes are protected when auth is co
 
 Bootstrap installs Nitro prerequisites, but does not launch a signer. The application branch
 must supply the Arm64 parent/EIF, approved key release, bundle-held store credentials, and DynamoDB wiring;
-see the [concise handoff and interface contract](../DYNAMODB-HANDOFF.md).
+see the [concise handoff and interface contract](../../docs/application-contract.md).
 Host IAM roles have no table permissions. A separate store-only IAM user's credentials are held
 inside the encrypted bundle. In host-trusted mode the running application and administrators can
 read them. The infrastructure administrator still controls the tables. SSE at rest alone does

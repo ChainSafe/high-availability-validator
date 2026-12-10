@@ -1,5 +1,8 @@
 # Three host-trusted signers with DynamoDB
 
+First follow the [common setup](../../docs/deployment.md#inputs-and-prerequisites), which defines
+`INSTALL_DIR`, `AWS_REGION`, `AWS_RESOURCE_LOG` and the private variable/backend files.
+
 This path tests Terraform, SSM/Ansible, the actual signer API, TCP load balancing, and the regional
 DynamoDB adapter before Nitro is ready. It trusts the host administrators with the keys and
 store credentials. Use only fresh, unregistered Hoodi keys. All hosts receive the same encrypted
@@ -8,31 +11,30 @@ permissions, while only the bundle's separate store user has table permissions.
 
 ## Provision
 
-Configure ignored `backend.hcl` using the [state guide](../terraform-state/README.md).
-From `admin/`, set `AWS_PROFILE=your-stage-profile`, and create ignored `terraform.tfvars` with
+Configure ignored `backend.hcl` using the [state guide](../../bootstrap/terraform-state/README.md).
+In the private variable file, set
 `tee = "none"`, a unique `test-` prefixed `name`, a reviewed AL2023 Arm64 `ami_id`, and the exact
 `bootstrap_admin_role_arn`. No enclave measurements or KMS key are required. Do not reuse the
 name or state of a running Nitro deployment.
 
 ```sh
-terraform init -backend-config=backend.hcl -backend-config="key=deployments/ha-dynamodb-signer/INSTALLATION_NAME.tfstate"
-terraform plan -out=test.tfplan
-python3 ../../../log-terraform.py test.tfplan
-# Reconcile implicit NLB interfaces/public addresses and its service-linked role; commit the log.
-terraform output -json ansible_inventory > inventory.json
-terraform output -json application_config > application-config.json
-ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook -i inventory.json bootstrap.yml
+terraform init -backend-config="$INSTALL_DIR/backend.hcl"
+terraform plan -var-file="$INSTALL_DIR/terraform.tfvars.json" -out="$INSTALL_DIR/test.tfplan"
+python3 ../../tools/log-terraform.py "$INSTALL_DIR/test.tfplan"
+# Reconcile implicit NLB interfaces/public addresses and its service-linked role; archive the lifecycle records.
+terraform output -json ansible_inventory > "$INSTALL_DIR/inventory.json"
+terraform output -json application_config > "$INSTALL_DIR/application-config.json"
+ANSIBLE_CONFIG=../../ansible/ansible.cfg ansible-playbook -i "$INSTALL_DIR/inventory.json" bootstrap.yml
 ```
 
-There are three `t4g.micro` hosts, one in each Ohio AZ, with encrypted 8 GiB root disks and no
+There are three `t4g.micro` hosts, one in each selected AZ, with encrypted 8 GiB root disks and no
 data disk. DynamoDB holds durable signing state. CPU credits use standard mode. No NAT gateway,
 enclave allocator or KMS key is created in this mode. There is no automatic cleanup timer.
 
 ## Prepare application material
 
 Build the `remote-signer` Docker target for `linux/arm64` from the tested source. Publish it to
-`terraform output -raw image_repository_url`, record the image digest in the resource log, and
-commit. Deployment requires the exact digest, not a mutable tag. Docker Hub's official-image
+`terraform output -raw image_repository_url`, record the image digest in the private resource journal. Deployment requires the exact digest, not a mutable tag. Docker Hub's official-image
 mirror at `public.ecr.aws/docker/library/node` can use the same reviewed base-image digest.
 
 Initialize only the new slashing table using the CLI's `dynamodb meta-json --network hoodi
@@ -51,11 +53,11 @@ Generate the fresh bundle with `prepare.ts ENDPOINT RUNTIME_DIRECTORY STORE_CONF
 the NLB HTTPS endpoint. This configuration is for fresh AWS test tables only; custom endpoints
 and certificate authorities are rejected by the deployment contract check.
 
-Create `runtime/application.yml` with the pinned `signer_image: REPOSITORY@sha256:DIGEST`, then:
+Create `$SIM_RUNTIME/application.yml` with the pinned `signer_image: REPOSITORY@sha256:DIGEST`, then:
 
 ```sh
-ANSIBLE_CONFIG=../../../ansible/ansible.cfg ansible-playbook \
-  -i inventory.json deploy.yml -e @runtime/application.yml
+ANSIBLE_CONFIG=../../ansible/ansible.cfg ansible-playbook \
+  -i "$INSTALL_DIR/inventory.json" deploy.yml -e "@$SIM_RUNTIME/application.yml"
 ```
 
 Ansible checks the bundle against the exact table names, region, TLS and signing token before
@@ -67,15 +69,15 @@ local files and must not be included in Ansible output, test results or Git.
 Wait for all three NLB targets to be healthy, then run the committed simulation suites. The
 baseline API suite is shared with the file recipe and verifies signatures over the NLB. HA
 checks use SSM port forwarding to verify each exact replica, preserving TLS certificate checks;
-they do not open another public ingress port. Keep generated results outside Git and commit the
-required resource-log changes. Summarize validation in the PR description.
+they do not open another public ingress port. Keep generated results outside Git and archive the
+private resource-log changes. Summarize validation in the PR description.
 Run bounded performance tests only after functional and persistence checks pass. Short tests on
 burstable hosts do not establish production capacity or a sustained signing SLA.
 
 ## Cleanup
 
 Stop all three services using `shutdown.yml`. Delete the store user's access key and log that
-deletion. Apply a reviewed plan with `deletion_protection_enabled=false`, commit its log, then
+deletion. Apply a reviewed plan with `deletion_protection_enabled=false`, archive its lifecycle records, then
 apply a reviewed destroy plan through `log-terraform.py`. Record the removal of ECR images,
 temporary SSM transfer objects and implicit NLB resources. Verify resources by their exact IDs
 before recording successful cleanup. Keep creation entries and the final empty remote state.

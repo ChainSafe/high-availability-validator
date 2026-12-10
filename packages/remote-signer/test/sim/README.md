@@ -7,14 +7,23 @@ Ethereum network. Use only the fresh fixture produced by `prepare.ts`.
 
 The separate opt-in `terraformState.test.ts` suite checks the live shared S3 state foundation,
 including competing Terraform locks. It needs no signer fixture; see the
-[state deployment workflow](../../../../infrastructure/aws/deployments/terraform-state/README.md#live-validation).
+[state deployment workflow](../../../../infrastructure/aws/bootstrap/terraform-state/README.md#live-validation).
+
+
+AWS host suites require `AWS_REGION`, `AWS_EXPECTED_ACCOUNT_ID`, an absolute `SIM_INVENTORY` JSON
+path, `SIM_DEPLOYMENT_DIR` pointing to the Terraform recipe root, and a private `AWS_RESOURCE_LOG`
+JSONL path. `SIM_RUNTIME` selects the fixture and output directory. Credentials use the normal AWS
+chain, including an operator's optional `AWS_PROFILE`; no profile name or state backend is assumed.
+Set `TF_DATA_DIR` to the installation's initialization directory when it is outside the recipe.
+The account pin is checked against STS before disruptive host tests. Inventory role/resource checks
+remain in place. Neither suite reads Terraform's internal backend metadata or writes a Git-tracked log.
 
 ## HA DynamoDB on trusted hosts
 
 Use the [three-host runbook](../../../../infrastructure/aws/deployments/ha-dynamodb-signer/HOST-TRUSTED.md)
 to provision `tee = "none"`, initialize fresh tables, and prepare a bundle with the optional
-third `prepare.ts` argument. Set `SIM_DEPLOYMENT_DIR` to that installation's admin directory,
-`SIM_RUNTIME` to its fixture, and `AWS_PROFILE=your-stage-profile`. Activate the Ansible virtual
+third `prepare.ts` argument. Set `SIM_DEPLOYMENT_DIR` to that installation's Terraform root,
+`SIM_RUNTIME` to its fixture, and your own AWS credentials. Activate the Ansible virtual
 environment, put `session-manager-plugin` on PATH, and set `TERRAFORM` if needed.
 
 ```sh
@@ -33,7 +42,7 @@ Store outages reject both accepted retries and conflicting requests. Three host-
 using DynamoDB have no signer voting quorum: one remaining healthy signer can continue.
 
 The suite restores its firewall rules and services and closes its test sessions in cleanup.
-It appends session creation/termination and reboot events to the resource log; commit that log
+It appends session creation/termination and reboot events to `AWS_RESOURCE_LOG`; archive that private journal
 after the run. Keep `ha-results.json` in the ignored runtime directory or private artifact storage.
 Do not commit run output. NLB convergence timings include SSM control latency and are observations, not
 an availability SLA. SSM tunnels validate replica correctness; use the public NLB path for the
@@ -45,15 +54,19 @@ From the repository root, install dependencies and build the application:
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter './packages/*' build
-export AWS_PROFILE=your-stage-profile
+export AWS_PROFILE=your-profile
+export AWS_REGION=us-east-2
+export AWS_EXPECTED_ACCOUNT_ID=123456789012
 export SIM_DEPLOYMENT_DIR="$PWD/infrastructure/aws/deployments/single-file-signer/admin"
-export SIM_RUNTIME="$SIM_DEPLOYMENT_DIR/runtime"
+export SIM_INVENTORY=/absolute/private/installation/inventory.json
+export SIM_RUNTIME=/absolute/private/installation/runtime
+export AWS_RESOURCE_LOG=/absolute/private/installation/resource-events.jsonl
 ```
 
 For AWS lifecycle tests, activate the deployment's Ansible virtual environment first. On macOS
 also set `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` as documented in its controller setup.
 
-Follow the deployment README to provision and bootstrap a host, using its resource-journaling
+Follow the deployment README to provision and bootstrap a host, using the optional resource-journaling
 wrapper. Prepare the runtime after its endpoint exists and before creating `runtime/application.yml`:
 
 ```sh
@@ -141,5 +154,4 @@ files after successful cleanup; preserve the lifecycle log permanently.
 
 Commit test cases, helpers and run instructions. Generated JSON, TAP, transcripts, host inventories
 and benchmark reports are runtime artifacts and must not be committed. Summarize relevant validation
-in the PR description. The separately required [resource lifecycle log](../../../../infrastructure/aws/RESOURCE-LOG.md)
-remains committed with [account details redacted](../../../../infrastructure/aws/PUBLICATION.md).
+in the PR description. Lifecycle events go to the explicitly selected private `AWS_RESOURCE_LOG`, independent of source control.

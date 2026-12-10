@@ -5,8 +5,8 @@ This non-TEE test uses On-Demand `t4g.micro` (Arm64/Graviton2, two vCPUs, 1 GiB 
 Each recipe owns its own VPC, public routes, Elastic IPs, SSM transfer bucket and Terraform state.
 Use only disposable test keys/data: destroy removes all storage owned by the recipe.
 
-[Admin setup and cleanup](./admin/README.md) · [Secrets uploader](./secrets-uploader/README.md) ·
-[DevOps](./devops/README.md).
+[Admin setup and cleanup](OPERATIONS.md) · [Secrets uploader](SECRETS.md) ·
+[DevOps](MAINTENANCE.md).
 
 Terraform provisions infrastructure only. Ansible bootstrap is invoked manually, is restricted to
 admin/root, and preserves existing files and services on reruns. There is no public SSH or metrics

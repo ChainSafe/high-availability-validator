@@ -1,4 +1,5 @@
-# Copy to a deployment's admin/backend.hcl (ignored by Git), then fill in real values.
-# Keep bucket/account consistent with the state foundation's private terraform.tfvars.json.
+# Supply this operator-owned file with terraform init -backend-config=/absolute/path/backend.hcl.
 bucket              = "replace-with-your-existing-state-bucket"
+region              = "us-east-2"
+key                 = "deployments/RECIPE/INSTALLATION.tfstate"
 allowed_account_ids = ["123456789012"]

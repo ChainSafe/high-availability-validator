@@ -86,7 +86,7 @@
       register: docker_credentials
     - name: Obtain a registry token with the instance role
       ansible.builtin.command:
-        argv: [aws, ecr, get-login-password, --region, us-east-2]
+        argv: [aws, ecr, get-login-password, --region, "{{ ansible_aws_ssm_region }}"]
       register: registry_token
       changed_when: false
       no_log: true
@@ -137,6 +137,7 @@
       - /validate-bundle.mjs
       - "{{ signer_slashing_table }}"
       - "{{ signer_history_table }}"
+      - "{{ ansible_aws_ssm_region }}"
   changed_when: false
   no_log: true
   when: not ansible_check_mode

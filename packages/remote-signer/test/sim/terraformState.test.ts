@@ -1,43 +1,39 @@
 import assert from "node:assert/strict";
 import {execFile, spawn} from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import {test} from "node:test";
 import {setTimeout} from "node:timers/promises";
-import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
-import {aws, readStateBackend} from "./aws.js";
+import {aws, logCloudEvent, readAwsTarget} from "./aws.js";
 
 const exec = promisify(execFile);
-const directory = fileURLToPath(
-  new URL("../../../../infrastructure/aws/deployments/terraform-state/admin/", import.meta.url)
-);
-const key = "bootstrap/terraform-state.tfstate";
 const terraform = process.env.TERRAFORM ?? "terraform";
 
 test("live Terraform state encryption, versioning and exclusive locking", {
   skip: process.env.SIM_TERRAFORM_STATE !== "1",
   timeout: 180000,
 }, async () => {
-  assert(process.env.AWS_PROFILE, "Set AWS_PROFILE explicitly");
-  assert(
-    !process.env.TF_DATA_DIR && !process.env.TF_WORKSPACE,
-    "Use the foundation's default data directory/workspace"
-  );
-  const backend = readStateBackend(directory);
-  const {bucket, account} = backend;
-  assert.equal(backend.key, key);
-  const settings = JSON.parse(fs.readFileSync(path.join(directory, "terraform.tfvars.json"), "utf8"));
-  assert.equal(settings.aws_account_id, account);
-  assert.equal(settings.state_bucket_name, bucket);
-  const role: string = settings.bootstrap_admin_role_arn;
-  assert(role.startsWith(`arn:aws:iam::${account}:role/`));
+  const directory = process.env.SIM_STATE_DIR;
+  const variables = process.env.SIM_STATE_VARS;
+  const key = process.env.SIM_STATE_KEY;
+  assert(directory && path.isAbsolute(directory), "Set SIM_STATE_DIR to the initialized state-bucket Terraform root");
+  assert(variables && path.isAbsolute(variables), "Set SIM_STATE_VARS to its private Terraform variable file");
+  assert(key, "Set SIM_STATE_KEY to the exact existing state object key");
+  const {account, region} = readAwsTarget();
+  const run = (args: string[]) => exec(terraform, args, {cwd: directory, timeout: 60000, maxBuffer: 2 * 1024 * 1024});
+  const outputs = JSON.parse((await run(["output", "-json"])).stdout);
+  const bucket: string = outputs.bucket_name.value;
+  assert(typeof bucket === "string" && bucket.length > 0);
+  assert.equal(outputs.region.value, region);
+  const administrators: string[] = outputs.administrator_arns.value;
+  const roles = administrators.filter((arn) => arn.startsWith(`arn:aws:iam::${account}:role/`));
+  assert.equal(roles.length, 1, "Expected the state foundation's single administrator role");
+  const role = roles[0];
   const caller = JSON.parse(await aws(["sts", "get-caller-identity"]));
   assert.equal(caller.Account, account);
   assert(caller.Arn.startsWith(`arn:aws:sts::${account}:assumed-role/${role.split("/").at(-1)}/`));
   const s3 = async (operation: string, args: string[] = []) =>
-    JSON.parse(await aws(["s3api", operation, "--bucket", bucket, ...args]));
-  const run = (args: string[]) => exec(terraform, args, {cwd: directory, timeout: 60000, maxBuffer: 2 * 1024 * 1024});
+    JSON.parse(await aws(["s3api", operation, "--bucket", bucket, "--expected-bucket-owner", account, ...args]));
   assert.equal((await s3("get-bucket-versioning")).Status, "Enabled");
   const blocked = (await s3("get-public-access-block")).PublicAccessBlockConfiguration;
   assert.deepEqual(blocked, {
@@ -63,10 +59,13 @@ test("live Terraform state encryption, versioning and exclusive locking", {
   assert(head.VersionId && head.VersionId !== "null");
   const before = JSON.parse((await run(["state", "pull"])).stdout);
   assert.equal(before.resources.length, 6);
-  const started = new Date().toISOString();
+  logCloudEvent("terraform-state", "begin", "state lock verification", `s3://${bucket}/${key}`);
   try {
     // Console holds a real Terraform state lock while waiting for input. No apply is performed.
-    const holder = spawn(terraform, ["console", "-no-color"], {cwd: directory, stdio: "pipe"});
+    const holder = spawn(terraform, ["console", "-no-color", `-var-file=${variables}`], {
+      cwd: directory,
+      stdio: "pipe",
+    });
     let errors = "";
     holder.stderr.on("data", (chunk: Buffer) => {
       errors += chunk.toString();
@@ -95,7 +94,7 @@ test("live Terraform state encryption, versioning and exclusive locking", {
       }
       assert(acquired, "Terraform console did not acquire its lock");
       await assert.rejects(
-        run(["plan", "-input=false", "-no-color", "-lock-timeout=2s"]),
+        run(["plan", `-var-file=${variables}`, "-input=false", "-no-color", "-lock-timeout=2s"]),
         /Error acquiring the state lock/
       );
     } finally {
@@ -108,7 +107,14 @@ test("live Terraform state encryption, versioning and exclusive locking", {
       }
     }
     await assert.rejects(s3("head-object", ["--key", `${key}.tflock`]), /404/);
-    const plan = await run(["plan", "-input=false", "-no-color", "-detailed-exitcode", "-lock-timeout=5s"]);
+    const plan = await run([
+      "plan",
+      `-var-file=${variables}`,
+      "-input=false",
+      "-no-color",
+      "-detailed-exitcode",
+      "-lock-timeout=5s",
+    ]);
     assert.match(plan.stdout, /No changes/);
     const after = JSON.parse((await run(["state", "pull"])).stdout);
     assert.deepEqual(after, before, "Read-only lock checks must preserve the remote state");
@@ -125,20 +131,11 @@ test("live Terraform state encryption, versioning and exclusive locking", {
       })
     );
   } finally {
-    // Log temporary S3 object versions without exposing state bodies or credentials.
-    await exec(
-      "python3",
-      [
-        "-c",
-        `import datetime, importlib.util, sys
-spec = importlib.util.spec_from_file_location("journal", "../../../log-terraform.py")
-journal = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(journal)
-journal.record_backend_objects("terraform-state", datetime.datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00")))
-`,
-        started,
-      ],
-      {cwd: directory, timeout: 60000}
+    logCloudEvent(
+      "terraform-state",
+      "end",
+      "state lock verification",
+      `s3://${bucket}/${key}; inspect lock on failure`
     );
   }
 });

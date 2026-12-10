@@ -8,6 +8,7 @@ import base64
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 
 import boto3
@@ -24,6 +25,8 @@ def module(name, filename):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--account-id", required=True)
+    parser.add_argument("--region", required=True)
     parser.add_argument("--cid", type=int, default=16)
     parser.add_argument("--key", required=True)
     parser.add_argument("--parent-role", required=True)
@@ -41,10 +44,11 @@ def main():
     for variable in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE"):
         assert not os.environ.get(variable), "Run with the instance role, without credential overrides"
     config = Config(connect_timeout=10, read_timeout=30, retries={"total_max_attempts": 3, "mode": "standard"})
-    session = boto3.Session(region_name="us-east-2")
+    assert re.fullmatch(r"[0-9]{12}", args.account_id), "Invalid expected account"
+    session = boto3.Session(region_name=args.region)
     identity = session.client("sts", config=config).get_caller_identity()
-    assert identity["Account"] == "304817156294"
-    assert identity["Arn"].startswith(f"arn:aws:sts::304817156294:assumed-role/{args.parent_role}/")
+    assert identity["Account"] == args.account_id
+    assert identity["Arn"].startswith(f"arn:aws:sts::{args.account_id}:assumed-role/{args.parent_role}/")
     nonce = os.urandom(32)
     evidence = checks.snapshot(args.cid, "/kms/recipient?nonce=" + nonce.hex())
     checks.save(args.output, "recipient.json", evidence)

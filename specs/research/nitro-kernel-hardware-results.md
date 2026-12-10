@@ -15,7 +15,7 @@ identities. Raw command captures and test logs are not part of the retained repo
 
 | Input | Recorded value |
 | --- | --- |
-| AWS | Profile `lodestar-stage`; account `304817156294`; `us-east-2`, AZ `us-east-2a`; caller identity checked before mutation |
+| AWS | Operator-owned test account; `us-east-2`, AZ `us-east-2a`; caller identity checked before mutation |
 | Worktree base | `b863d591a52cce07cda82cb622e6ba576871461b`; branch `test/nitro-kernel-hardware` |
 | Kernel CI | [Run 45577882117](https://github.com/ChainSafe/high-availability-validator/actions/runs/45577882117); merge-test checkout `80a491bf7801a2ed8f37c4d06ea5d99d281544ce`, PR head `442570d67cdc3afaf7653e566b1f723c920c5273` |
 | Kernel inputs | Linux 6.12.119; GCC 14.2.0; binutils 2.44; `SOURCE_DATE_EPOCH=1795392000`; Debian snapshot `20261124T000000Z`. Source signature and independent kernel rebuilds checked by the CI run; exact source/toolchain digests below |
@@ -194,9 +194,9 @@ immediately after use. No image was published to ECR.
 
 | Host | Direct verification | Retained test KMS key | AWS scheduled deletion (UTC) |
 | --- | --- | --- | --- |
-| x86 | 21 checks passed | arn:aws:kms:us-east-2:304817156294:key/5d39bac3-7bb1-4d5d-9235-f2aa6ac722e6 | 2026-12-02T11:16:40.625000+00:00 |
-| g3 | 21 checks passed | arn:aws:kms:us-east-2:304817156294:key/5a0cfe60-dbc9-49bf-bbd1-3365908c011f | 2026-12-02T11:17:35.701000+00:00 |
-| g4 | 21 checks passed | arn:aws:kms:us-east-2:304817156294:key/347ba783-ece8-4519-879e-c45db2f38b2c | 2026-12-02T11:18:30.085000+00:00 |
+| x86 | 21 checks passed | Identifier retained in the private lifecycle journal | 2026-12-02T11:16:40.625000+00:00 |
+| g3 | 21 checks passed | Identifier retained in the private lifecycle journal | 2026-12-02T11:17:35.701000+00:00 |
+| g4 | 21 checks passed | Identifier retained in the private lifecycle journal | 2026-12-02T11:18:30.085000+00:00 |
 
 At teardown on 2026-11-25, the keys were disabled in `PendingDeletion`; the
 mandatory seven-day waiting period prevented immediate erasure. The scheduled
@@ -204,7 +204,8 @@ dates above do not assert a later deletion check. SSM command history is service
 30 days (through 2026-12-25); existing account audit history is unchanged
 ([AWS retention documentation](https://docs.aws.amazon.com/systems-manager/latest/userguide/running-commands.html)).
 No new audit-log infrastructure was created. Creation, partial-failure and deletion
-history remains in the append-only [resource log](../../infrastructure/aws/RESOURCE-LOG.md).
+history is retained in the operator's private lifecycle records; the public
+[journal tooling](../../infrastructure/aws/tools/README.md) documents the recording format.
 
 ## Maintainer next steps
 

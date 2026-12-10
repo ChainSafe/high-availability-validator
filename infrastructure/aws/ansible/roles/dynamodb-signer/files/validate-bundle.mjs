@@ -4,7 +4,7 @@ import {loadBundles} from "/usr/app/packages/remote-signer/lib/bundle/index.js";
 try {
   const config = await loadBundles({uris: ["/bundle.json"], tee: "none", hostTrusted: true});
   if (
-    config.store.type !== "dynamodb" || config.store.region !== "us-east-2" ||
+    config.store.type !== "dynamodb" || !process.argv[4] || config.store.region !== process.argv[4] ||
     config.store.slashingTable !== process.argv[2] || config.store.historyTable !== process.argv[3] ||
     config.store.endpoint !== undefined || config.store.ca !== undefined ||
     !config.api.tls || !config.api.auth?.signing?.length
