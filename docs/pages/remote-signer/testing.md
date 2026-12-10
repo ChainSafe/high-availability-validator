@@ -4,14 +4,15 @@ The signer has one rule above all others: a failure may cost a signature, it mus
 
 ## Layers
 
-| Layer       | What runs                                                                                                         | Where                                                          |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Unit        | Functions and classes in isolation, plus the whole signer in-process over real HTTP and HTTPS                     | `packages/*/test/unit`                                         |
-| End to end  | The built executable as a child process, driven over its API                                                      | `packages/remote-signer/test/e2e-mainnet/remoteSigner.test.ts` |
-| Hardening   | The same executable under hostile clients, a damaged store, crashes                                               | `packages/remote-signer/test/e2e-mainnet/hardening.test.ts`    |
-| Devnet      | Two signers holding all 256 validator keys of a private network, with lodestar beacon nodes and validator clients | `kurtosis/`                                                    |
-| Adversarial | A rogue client attacking the devnet's signers, then an audit of everything they signed                            | `kurtosis/adversarial/`                                        |
-| Load        | 8,000 keys in one signer                                                                                          | `packages/remote-signer/test/perf/loadTest.mjs`                |
+| Layer       | What runs                                                                                                         | Where                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Unit        | Functions and classes in isolation, plus the whole signer in-process over real HTTP and HTTPS                     | `packages/*/test/unit`                                          |
+| End to end  | The built executable as a child process, driven over its API                                                      | `packages/remote-signer/test/e2e-mainnet/remoteSigner.test.ts`  |
+| Hardening   | The same executable under hostile clients, a damaged store, crashes                                               | `packages/remote-signer/test/e2e-mainnet/hardening.test.ts`     |
+| Devnet      | Two signers holding all 256 validator keys of a private network, with lodestar beacon nodes and validator clients | `kurtosis/`                                                     |
+| Adversarial | A rogue client attacking the devnet's signers, then an audit of everything they signed                            | `kurtosis/adversarial/`                                         |
+| Load        | 8,000 keys in one signer                                                                                          | `packages/remote-signer/test/perf/loadTest.mjs`                 |
+| DynamoDB    | The signer on a [DynamoDB store](./dynamodb-store.md), against DynamoDB Local. Only when its address is given.    | `packages/remote-signer/test/e2e-mainnet/dynamodbStore.test.ts` |
 
 ```bash
 pnpm test:unit
@@ -40,6 +41,7 @@ pnpm --filter "./packages/*" build && pnpm vitest run --project e2e-mainnet pack
 | The rogue client racing the honest validator client: whoever is first is signed, the other is refused | Adversarial. Where the rogue won, the honest client logged a refusal and carried on.                                                     |
 | Refusals hold after a clean restart and after `kill -9`                                               | End to end, hardening, devnet                                                                                                            |
 | A data directory of another network is refused at start                                               | End to end                                                                                                                               |
+| Two signers on one DynamoDB store: of 20 conflicting attestations or blocks exactly one is signed     | DynamoDB Local. Not yet run against the DynamoDB service.                                                                                |
 
 ### The audit
 

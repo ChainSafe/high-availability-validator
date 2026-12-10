@@ -25,6 +25,7 @@ const sidebars: SidebarsConfig = {
             "remote-signer/security",
             "remote-signer/validator-client",
             "remote-signer/slashing-protection",
+            "remote-signer/dynamodb-store",
             "remote-signer/metrics",
             "remote-signer/kurtosis",
             "remote-signer/testing",

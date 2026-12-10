@@ -3,9 +3,10 @@ import fs from "node:fs";
 import {CliCommand, CliCommandOptions} from "@lodestar/utils";
 import {hashToken} from "../../api/auth.js";
 import {PassphraseKeyRelease, createBundle, parseBundleFile} from "../../bundle/index.js";
-import {validateClock} from "../../bundle/payload.js";
+import {validateClock, validatePayload} from "../../bundle/payload.js";
 import {bundleUriToPath} from "../../bundle/secretSource.js";
-import {BundlePayload} from "../../bundle/types.js";
+import {BundlePayload, StorePayload} from "../../bundle/types.js";
+import {readPasswordFile} from "../../keys.js";
 import {PayloadArgs, payloadFromArgs, payloadOptions} from "../payloadArgs.js";
 
 type BundleCreateArgs = PayloadArgs & {
@@ -14,9 +15,29 @@ type BundleCreateArgs = PayloadArgs & {
   "keyRelease.type": string;
   "store.type"?: string;
   "store.dir"?: string;
+  "store.region"?: string;
+  "store.slashingTable"?: string;
+  "store.historyTable"?: string;
+  "store.endpoint"?: string;
+  "store.ca"?: string;
+  "store.accessKeyId"?: string;
+  "store.secretAccessKeyFile"?: string;
+  "store.sessionTokenFile"?: string;
   "clock.sources"?: string;
   "api.generateTokens": boolean;
 };
+
+/** Flags that only describe a DynamoDB store */
+const DYNAMODB_ARGS = [
+  "store.region",
+  "store.slashingTable",
+  "store.historyTable",
+  "store.endpoint",
+  "store.ca",
+  "store.accessKeyId",
+  "store.secretAccessKeyFile",
+  "store.sessionTokenFile",
+] as const;
 
 const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
   ...payloadOptions,
@@ -32,10 +53,44 @@ const bundleCreateOptions: CliCommandOptions<BundleCreateArgs> = {
   "store.type": {
     description: "Slashing store backend. memory keeps nothing across a restart: tests only",
     type: "string",
-    choices: ["file", "memory"],
+    choices: ["file", "dynamodb", "memory"],
     group: "store",
   },
   "store.dir": {description: "Directory of the file store, on the signer machine", type: "string", group: "store"},
+  "store.region": {description: "dynamodb: AWS Region of the tables, e.g. eu-west-1", type: "string", group: "store"},
+  "store.slashingTable": {description: "dynamodb: table of the slashing records", type: "string", group: "store"},
+  "store.historyTable": {
+    description: "dynamodb: table of the signing history. Always another table than the slashing records'",
+    type: "string",
+    group: "store",
+  },
+  "store.endpoint": {
+    description:
+      "dynamodb: https://host[:port] of a VPC endpoint or of DynamoDB Local. Default: the public endpoint of the Region",
+    type: "string",
+    group: "store",
+  },
+  "store.ca": {
+    description:
+      "dynamodb: PEM file of the root certificates trusted for the endpoint. Default: the roots built into Node.js",
+    type: "string",
+    group: "store",
+  },
+  "store.accessKeyId": {
+    description: "dynamodb: ID of the access key the signer uses for the tables",
+    type: "string",
+    group: "store",
+  },
+  "store.secretAccessKeyFile": {
+    description: "dynamodb: file with the secret of that access key, on one line",
+    type: "string",
+    group: "store",
+  },
+  "store.sessionTokenFile": {
+    description: "dynamodb: file with the session token, when the access key is a temporary one",
+    type: "string",
+    group: "store",
+  },
   "clock.sources": {
     description:
       "JSON file: an array of 4 to 16 NTS time sources, {operator, host, port?, ntpServers?, ca?}, one per organisation. " +
@@ -67,14 +122,8 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
   handler: async (args) => {
     const payload: BundlePayload = payloadFromArgs(args);
 
-    if (args["store.type"] === "file") {
-      if (args["store.dir"] === undefined) throw new Error("--store.dir is required with --store.type file");
-      payload.store = {type: "file", dir: args["store.dir"]};
-    } else if (args["store.type"] === "memory") {
-      payload.store = {type: "memory"};
-    } else if (args["store.dir"] !== undefined) {
-      throw new Error("--store.dir needs --store.type file");
-    }
+    const store = storeFromArgs(args);
+    if (store !== undefined) payload.store = store;
 
     if (args["clock.sources"] !== undefined) {
       let sources: unknown;
@@ -119,6 +168,57 @@ export const bundleCreate: CliCommand<BundleCreateArgs, Record<never, never>, {s
     return tokens;
   },
 };
+
+function storeFromArgs(args: BundleCreateArgs): StorePayload | undefined {
+  const type = args["store.type"];
+  if (type !== "file" && args["store.dir"] !== undefined) throw new Error("--store.dir needs --store.type file");
+  const dynamoDbArgs = DYNAMODB_ARGS.filter((name) => args[name] !== undefined);
+  if (type !== "dynamodb" && dynamoDbArgs.length > 0) {
+    throw new Error(`${dynamoDbArgs.map((name) => `--${name}`).join(", ")} need --store.type dynamodb`);
+  }
+
+  switch (type) {
+    case undefined:
+      return undefined;
+    case "memory":
+      return {type: "memory"};
+    case "file":
+      if (args["store.dir"] === undefined) throw new Error("--store.dir is required with --store.type file");
+      return {type: "file", dir: args["store.dir"]};
+    case "dynamodb": {
+      for (const name of [
+        "store.region",
+        "store.slashingTable",
+        "store.historyTable",
+        "store.accessKeyId",
+        "store.secretAccessKeyFile",
+      ] as const) {
+        if (args[name] === undefined) throw new Error(`--${name} is required with --store.type dynamodb`);
+      }
+      const caFile = args["store.ca"];
+      const sessionTokenFile = args["store.sessionTokenFile"];
+      const store = {
+        type: "dynamodb",
+        region: args["store.region"],
+        slashingTable: args["store.slashingTable"],
+        historyTable: args["store.historyTable"],
+        endpoint: args["store.endpoint"],
+        ca: caFile === undefined ? undefined : fs.readFileSync(caFile, "utf8"),
+        credentials: {
+          accessKeyId: args["store.accessKeyId"],
+          // The secret is never a flag: flags show in the process list and the shell history
+          secretAccessKey: readPasswordFile(args["store.secretAccessKeyFile"] as string),
+          sessionToken: sessionTokenFile === undefined ? undefined : readPasswordFile(sessionTokenFile),
+        },
+      };
+      // Same checks the signer runs after decryption: a bad value fails here, not at boot.
+      // JSON drops the undefined fields.
+      return validatePayload({store: JSON.parse(JSON.stringify(store))}).store;
+    }
+    default:
+      throw new Error(`Unknown --store.type ${type}`);
+  }
+}
 
 type BundleInspectArgs = {bundle: string};
 

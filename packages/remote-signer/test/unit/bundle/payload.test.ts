@@ -96,6 +96,110 @@ describe("validatePayload", () => {
   });
 });
 
+describe("validatePayload, dynamodb store", () => {
+  const credentials = {
+    accessKeyId: "AKIATESTSIGNERSTORE0",
+    secretAccessKey: "test/Secret+Access/Key0123456789abcdefgh",
+  };
+  const store = {
+    type: "dynamodb",
+    region: "eu-west-1",
+    slashingTable: "remote-signer-slashing",
+    historyTable: "remote-signer-history",
+    credentials,
+  };
+
+  it("accepts the smallest and the fullest store", () => {
+    expect(validatePayload({store}).store).toEqual(store);
+    const full = {
+      ...store,
+      endpoint: "https://vpce-0123-abcd.dynamodb.eu-west-1.vpce.amazonaws.com",
+      ca: PEM_CERT,
+      credentials: {...credentials, sessionToken: "IQoJb3JpZ2luX2Vj//token+with/base64=="},
+    };
+    expect(validatePayload({store: full}).store).toEqual(full);
+  });
+
+  it("stores one form of an endpoint, so that two bundles naming the same server agree", () => {
+    const endpointOf = (endpoint: string): unknown =>
+      (validatePayload({store: {...store, endpoint}}).store as {endpoint?: string}).endpoint;
+    expect(endpointOf("https://DynamoDB.eu-west-1.amazonaws.com:443/")).toBe(
+      "https://dynamodb.eu-west-1.amazonaws.com"
+    );
+    expect(endpointOf("http://127.0.0.1:8000")).toBe("http://127.0.0.1:8000");
+    expect(endpointOf("https://[::1]:8443")).toBe("https://[::1]:8443");
+  });
+
+  it.each([
+    ["no region", {...store, region: undefined}, "store.region"],
+    ["a region that is a host name", {...store, region: "evil.example.org"}, "store.region"],
+    ["an uppercase region", {...store, region: "EU-WEST-1"}, "store.region"],
+    ["no table", {...store, slashingTable: undefined}, "store.slashingTable"],
+    [
+      "a table ARN",
+      {...store, slashingTable: "arn:aws:dynamodb:eu-west-1:111122223333:table/t"},
+      "store.slashingTable",
+    ],
+    ["a two-letter table", {...store, slashingTable: "ab"}, "store.slashingTable"],
+    ["no history table", {...store, historyTable: undefined}, "store.historyTable"],
+    ["a history table with a slash", {...store, historyTable: "a/b"}, "store.historyTable"],
+    [
+      "one table for records and history",
+      {...store, historyTable: store.slashingTable},
+      "store.historyTable must be another table than store.slashingTable",
+    ],
+    [
+      "two names that differ in letter case only",
+      {...store, historyTable: store.slashingTable.toUpperCase()},
+      "store.historyTable must be another table than store.slashingTable",
+    ],
+    ["an endpoint without a scheme", {...store, endpoint: "dynamodb.eu-west-1.amazonaws.com"}, "store.endpoint"],
+    ["an endpoint of another scheme", {...store, endpoint: "ftp://example.org"}, "store.endpoint"],
+    ["an endpoint with a path", {...store, endpoint: "https://example.org/prefix"}, "store.endpoint"],
+    ["an endpoint with a query", {...store, endpoint: "https://example.org/?x=1"}, "store.endpoint"],
+    ["an endpoint with an empty query", {...store, endpoint: "https://example.org?"}, "store.endpoint"],
+    ["an endpoint with a user name", {...store, endpoint: "https://user:pw@example.org"}, "store.endpoint"],
+    ["an endpoint that is not a string", {...store, endpoint: 8000}, "store.endpoint"],
+    ["roots that are not PEM", {...store, ca: "not a certificate"}, "store.ca"],
+    [
+      "roots for a plaintext endpoint",
+      {...store, endpoint: "http://127.0.0.1:8000", ca: PEM_CERT},
+      "store.ca needs an https",
+    ],
+    ["no credentials", {...store, credentials: undefined}, "store.credentials must be an object"],
+    ["a short access key ID", {...store, credentials: {...credentials, accessKeyId: "AKIA"}}, "accessKeyId"],
+    ["no secret access key", {...store, credentials: {accessKeyId: credentials.accessKeyId}}, "secretAccessKey"],
+    [
+      "a secret with a line break",
+      {...store, credentials: {...credentials, secretAccessKey: "a\nb"}},
+      "secretAccessKey",
+    ],
+    ["an empty session token", {...store, credentials: {...credentials, sessionToken: ""}}, "sessionToken"],
+    ["an unknown credentials field", {...store, credentials: {...credentials, profile: "x"}}, "unknown field: profile"],
+    ["an unknown store field", {...store, tls: false}, "unknown field: tls"],
+  ])("rejects %s", (_name, value, message) => {
+    expect(() => validatePayload({store: value})).toThrow(message);
+  });
+
+  it("never puts a credential in an error message", () => {
+    const secret = "S3cret With A Space";
+    for (const bad of [
+      {...store, credentials: {...credentials, secretAccessKey: secret}},
+      {...store, credentials: {...credentials, sessionToken: secret}},
+      {...store, credentials: {...credentials, accessKeyId: secret}},
+      {...store, endpoint: `https://user:${secret}@example.org`},
+    ]) {
+      try {
+        validatePayload({store: bad});
+        expect.unreachable();
+      } catch (e) {
+        expect((e as Error).message).not.toContain(secret);
+        expect((e as Error).message).not.toContain("S3cret");
+      }
+    }
+  });
+});
+
 describe("canonicalJson", () => {
   it("ignores key order at every depth", () => {
     expect(canonicalJson({a: 1, b: {c: [1, {d: 2, e: 3}], f: 4}})).toBe(

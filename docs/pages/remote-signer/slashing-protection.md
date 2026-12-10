@@ -27,11 +27,12 @@ Other message types (randao, sync committee, aggregation, registrations) are not
 
 ## Where the records are
 
-| Mode                              | Location                                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------------------------- |
-| Plaintext                         | `<dataDir>/slashing/`                                                                       |
-| Bundle with `--store.type file`   | `<store.dir>/slashing/`                                                                     |
-| Bundle with `--store.type memory` | Memory only. Lost at exit. Tests only: `start` refuses it without `--dangerously-insecure`. |
+| Mode                                | Location                                                                                    |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| Plaintext                           | `<dataDir>/slashing/`                                                                       |
+| Bundle with `--store.type file`     | `<store.dir>/slashing/`                                                                     |
+| Bundle with `--store.type memory`   | Memory only. Lost at exit. Tests only: `start` refuses it without `--dangerously-insecure`. |
+| Bundle with `--store.type dynamodb` | The slashing table of a [DynamoDB store](./dynamodb-store.md)                               |
 
 ## Rules
 

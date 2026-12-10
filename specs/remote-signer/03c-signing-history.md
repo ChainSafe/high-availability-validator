@@ -111,12 +111,12 @@ interface IHistoryStore {
 - `remove` of a missing name is not an error. `read` of a missing name throws.
 - Names compare by byte value in every backend (`COLLATE "C"` in `postgres`).
 - `s3`: general purpose buckets only; directory buckets do not list in key order.
-- `dynamodb`: history item `pk` = `history`, `sk` = name, `d` = value. A segment above the 400 KB item limit is rejected by `append`. Open: a long store outage merges up to `HISTORY_BUFFER_MAX` entries of one epoch into one segment, which can exceed that limit; needs a cap on entries per segment.
+- `dynamodb`: history item `pk` = `history`, `sk` = name, `d` = value, in the history table. Every segment is under one partition key value; a layout made for a table of its own would spread them (for example `pk` = epoch). Not changed: it is the store class's layout. A segment above the 400 KB item limit is rejected by `append`. Open: a long store outage merges up to `HISTORY_BUFFER_MAX` entries of one epoch into one segment, which can exceed that limit; needs a cap on entries per segment.
 - `postgres`: table `signing_history(name text COLLATE "C" PRIMARY KEY, value bytea)`.
 
 `seq` selection does not race: an `instanceId` belongs to one signer process, and that process runs one flush at a time. The create-only write is the backstop: if an append that timed out lands late on the same name, the newer append fails and is retried at the next flush.
 
-`Signer` receives a connected `IHistoryStore`, or none to disable history (02). The remote signer uses the same store and credentials as `ISlashingStore`. Recommended access policy for the signer's credential: delete allowed only under `history/`.
+`Signer` receives a connected `IHistoryStore`, or none to disable history (02). The remote signer uses the same store and credentials as `ISlashingStore`. Recommended access policy for the signer's credential: delete allowed only under `history/`. `dynamodb`: the history has a table of its own, never the records' table (03); the policy of 06 "DynamoDB store" allows `Query` and `DeleteItem` on that table only.
 
 ## Reading and export
 

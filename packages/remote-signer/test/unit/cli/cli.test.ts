@@ -250,4 +250,43 @@ describe("cli", () => {
       await expect(run(["bundle", "create", "--out", out, "--nope"])).rejects.toThrow("Unknown argument");
     });
   });
+
+  describe("dynamodb", () => {
+    /** Runs a command and returns what it wrote to standard output, parsed */
+    async function printed(argv: string[]): Promise<any> {
+      const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+      try {
+        await run(argv);
+        return JSON.parse(write.mock.calls.map(([chunk]) => String(chunk)).join(""));
+      } finally {
+        write.mockRestore();
+      }
+    }
+
+    it("meta-json prints the network binding as input for aws dynamodb put-item", async () => {
+      const argv = ["dynamodb", "meta-json", "--slashingTable", "remote-signer-slashing"];
+      const item = await printed([...argv, "--genesisValidatorsRoot", GVR_HEX]);
+      expect(item.TableName).toBe("remote-signer-slashing");
+      expect(item.ConditionExpression).toBe("attribute_not_exists(pk)");
+      expect(item.Item.pk).toEqual({S: "meta"});
+      expect(item.Item.sk).toEqual({S: "record"});
+      expect(item.Item.v).toEqual({N: "1"});
+      // The record names the network, as base64 of its JSON
+      expect(JSON.parse(Buffer.from(item.Item.d.B, "base64").toString())).toEqual({
+        version: 1,
+        genesisValidatorsRoot: GVR_HEX,
+      });
+
+      const hoodi = await printed([...argv, "--network", "hoodi"]);
+      expect(hoodi.Item.d.B).not.toBe(item.Item.d.B);
+      await expect(run(argv)).rejects.toThrow(
+        "Exactly one of --network, --genesisValidatorsRoot and --genesisStateFile"
+      );
+      await expect(run([...argv, "--genesisValidatorsRoot", "0x1234"])).rejects.toThrow("32 bytes");
+      // The binding belongs to the slashing table: there is no flag to put it in the other
+      await expect(run(["dynamodb", "meta-json", "--historyTable", "x-history", "--network", "hoodi"])).rejects.toThrow(
+        /slashingTable|Unknown argument/
+      );
+    });
+  });
 });
