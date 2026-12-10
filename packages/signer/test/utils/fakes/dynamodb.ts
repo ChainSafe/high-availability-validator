@@ -106,6 +106,34 @@ export class FakeDynamoDb extends FakeAwsService {
   }
 }
 
+/**
+ * Several tables behind one client, for a store that keeps its tables apart. Each table is a
+ * `FakeDynamoDb`; a request for another table gets `ResourceNotFoundException`.
+ */
+export class FakeDynamoDbTables extends FakeAwsService {
+  readonly tables: Map<string, FakeDynamoDb>;
+
+  constructor(...tableNames: string[]) {
+    super();
+    this.tables = new Map(tableNames.map((name) => [name, new FakeDynamoDb(name)]));
+  }
+
+  table(name: string): FakeDynamoDb {
+    const table = this.tables.get(name);
+    if (table === undefined) throw new Error(`No fake table ${name}`);
+    return table;
+  }
+
+  protected async respond(request: FakeHttpRequest): Promise<FakeHttpResponse> {
+    // The body can be read once: read it here and hand the bytes on
+    const body = await requestBytes(request.body);
+    const table = this.tables.get(JSON.parse(new TextDecoder().decode(body)).TableName);
+    if (table === undefined) return jsonError("ResourceNotFoundException");
+    table.nowMs = this.nowMs;
+    return (await table.handle({...request, body})).response;
+  }
+}
+
 function idOf(key: Item): string {
   return `${key.pk.S}\u0000${key.sk.S}`;
 }
