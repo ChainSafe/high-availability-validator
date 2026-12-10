@@ -6,6 +6,8 @@ import {NonePlatform} from "../../../src/platform/none.js";
 import {fakeTimeSources} from "../../utils/clock.js";
 import {testLogger} from "../../utils/node.js";
 
+// The test that waits for a retry in real time is in test/e2e-mainnet/node/clock.test.ts
+
 const platform = new NonePlatform();
 /** What a TEE's platform says of itself: its host is not trusted */
 const enclave = Object.assign(new NonePlatform(), {name: "nitro", hostTrusted: false});
@@ -126,23 +128,6 @@ describe("createClock", () => {
     await expect(starting).rejects.toThrow(
       `${OPERATORS[0]}: no route; ${OPERATORS[1]}: no reply; ${OPERATORS[2]}: no reply; ${OPERATORS[3]}: answered`
     );
-  });
-
-  it("tries again when the first round has no quorum", async () => {
-    const fake = fakeTimeSources(
-      Object.fromEntries(OPERATORS.slice(0, 3).map((operator) => [operator, {silent: true}]))
-    );
-    const starting = createClock({
-      platform: enclave,
-      logger: testLogger,
-      createTimeSource: fake.create,
-      startRetryMs: 50,
-    });
-    setTimeout(() => {
-      fake.operators = {};
-    }, 20);
-    clock = await starting;
-    expect(() => clock?.clock.nowIntervalMs()).not.toThrow();
   });
 
   it("refuses to start when the operators disagree", async () => {

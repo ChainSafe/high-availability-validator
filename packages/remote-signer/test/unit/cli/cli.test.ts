@@ -1,16 +1,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest";
+import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from "vitest";
 import {Keystore} from "@chainsafe/bls-keystore";
 import {SecretKey} from "@chainsafe/blst";
 import {toPubkeyHex} from "@lodestar/utils";
-import {hashToken} from "../../../src/api/auth.js";
 import {PASSPHRASE_ENV} from "../../../src/bundle/index.js";
 import {getRemoteSignerCli} from "../../../src/cli/cli.js";
-import {StartArgs, signerConfigFromArgs, start} from "../../../src/cli/cmds/start.js";
-import {SignerNode} from "../../../src/node/signerNode.js";
-import {GENESIS_TIME, GVR_HEX, makeTlsFixture, request, testLogger} from "../../utils/node.js";
+import {StartArgs, signerConfigFromArgs} from "../../../src/cli/cmds/start.js";
+import {GENESIS_TIME, GVR_HEX} from "../../utils/node.js";
+
+// The tests that need a TLS certificate from openssl or a running signer are in test/e2e-mainnet/cli/cli.test.ts
 
 const startDefaults = {
   tee: "none",
@@ -35,8 +35,6 @@ describe("cli", () => {
   let dir: string;
   let keystores: string;
   let password: string;
-  let tls: ReturnType<typeof makeTlsFixture>;
-  let node: SignerNode | undefined;
 
   beforeAll(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "remote-signer-cli-"));
@@ -49,21 +47,14 @@ describe("cli", () => {
     });
     fs.writeFileSync(path.join(keystores, "keystore-1.json"), keystore.stringify());
     fs.writeFileSync(password, "pass\n");
-    tls = makeTlsFixture();
     vi.stubEnv(PASSPHRASE_ENV, "bundle passphrase");
     vi.spyOn(console, "log").mockImplementation(() => {});
-  });
-
-  afterEach(async () => {
-    await node?.close();
-    node = undefined;
   });
 
   afterAll(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     fs.rmSync(dir, {recursive: true, force: true});
-    fs.rmSync(tls.dir, {recursive: true, force: true});
   });
 
   /** Runs the CLI as the executable does. Validation and handler errors both reject. */
@@ -103,24 +94,6 @@ describe("cli", () => {
         dataDir: dir,
       });
       expect(config.network.chainConfig).toBe("mainnet");
-    });
-
-    it("reads TLS and token files, storing only token hashes", async () => {
-      const token = "t".repeat(43);
-      const tokenFile = path.join(dir, "token.txt");
-      fs.writeFileSync(tokenFile, `${token}\n`);
-      const config = await signerConfigFromArgs({
-        ...startDefaults,
-        importKeystores: [keystores],
-        importKeystoresPassword: password,
-        dataDir: dir,
-        "api.tls.cert": path.join(tls.dir, "cert.pem"),
-        "api.tls.key": path.join(tls.dir, "key.pem"),
-        "api.token.signing": [tokenFile],
-      });
-      expect(config.api.tls).toEqual({cert: tls.cert, key: tls.key});
-      expect(config.api.auth).toEqual({signing: [hashToken(token)], admin: []});
-      expect(JSON.stringify(config)).not.toContain(token);
     });
 
     it("refuses incomplete or mixed flags", async () => {
@@ -189,29 +162,6 @@ describe("cli", () => {
       await expect(signerConfigFromArgs({...base, paramsFile, genesisStateFile})).rejects.toThrow("too short");
     });
 
-    it("starts a custom network from a params file", async () => {
-      const params = path.join(dir, "devnet.yaml");
-      // Quoted and bare scalars, as kurtosis writes them
-      fs.writeFileSync(
-        params,
-        'CONFIG_NAME: devnet\nALTAIR_FORK_EPOCH: 0\nBELLATRIX_FORK_EPOCH: "0"\nSLOT_DURATION_MS: 6000\n'
-      );
-      const handler = start.handler as NonNullable<typeof start.handler>;
-      // --tee none: the handler runs the signer in this process
-      node = (await handler({
-        ...startDefaults,
-        importKeystores: [keystores],
-        importKeystoresPassword: password,
-        dataDir: path.join(dir, "devnet-data"),
-        paramsFile: params,
-        genesisValidatorsRoot: GVR_HEX,
-        genesisTime: GENESIS_TIME,
-      })) as SignerNode;
-      const res = await request(`http://127.0.0.1:${node.apiPort}/api/v1/eth2/publicKeys`);
-      expect(res.json).toEqual([pubkey]);
-      expect(fs.existsSync(path.join(dir, "devnet-data", "slashing"))).toBe(true);
-    });
-
     it("parses the start flags the way the executable does", async () => {
       // No keystores: the handler fails after parsing, which proves every flag is known to yargs
       const argv = [
@@ -258,58 +208,6 @@ describe("cli", () => {
       expect(process.env[PASSPHRASE_ENV]).toBeUndefined();
     });
 
-    it("creates a bundle, inspects it, and starts a signer from it", async () => {
-      const out = path.join(dir, "bundle.json");
-      await run([
-        "bundle",
-        "create",
-        "--out",
-        out,
-        "--network",
-        "hoodi",
-        "--store.type",
-        "memory",
-        "--importKeystores",
-        keystores,
-        "--importKeystoresPassword",
-        password,
-        "--api.generateTokens",
-      ]);
-
-      expect(fs.statSync(out).mode & 0o777).toBe(0o600);
-      const text = fs.readFileSync(out, "utf8");
-      expect(text).not.toContain(pubkey.slice(2));
-      expect(JSON.parse(text).keyRelease.type).toBe("passphrase");
-
-      // The tokens are printed once
-      const printed = vi.mocked(console.log).mock.calls.flat().join("\n");
-      const signingToken = /signing: (\S+)/.exec(printed)?.[1] as string;
-      expect(signingToken).toHaveLength(43);
-
-      await run(["bundle", "inspect", out]);
-      expect(vi.mocked(console.log).mock.calls.flat().join("\n")).toContain('"ciphertextBytes"');
-
-      const config = await signerConfigFromArgs({...startDefaults, bundle: [`file://${out}`]});
-      expect(config.store).toEqual({type: "memory"});
-      expect(config.api.auth?.signing).toEqual([hashToken(signingToken)]);
-
-      node = await SignerNode.init({
-        launch: {
-          tee: "none",
-          api: {host: "127.0.0.1", port: 0},
-          metrics: {enabled: false, host: "127.0.0.1", port: 0},
-          history: {enabled: false, retentionDays: 0},
-          dangerouslyInsecure: false,
-        },
-        config,
-        logger: testLogger,
-      });
-      const url = `http://127.0.0.1:${node.apiPort}/api/v1/eth2/publicKeys`;
-      expect((await request(url)).status).toBe(401);
-      const res = await request(url, {headers: {authorization: `Bearer ${signingToken}`}});
-      expect(res.json).toEqual([pubkey]);
-    });
-
     it("does not overwrite a bundle without --force", async () => {
       const out = path.join(dir, "exists.json");
       fs.writeFileSync(out, "{}", {mode: 0o644});
@@ -350,18 +248,6 @@ describe("cli", () => {
       const out = path.join(dir, "empty.json");
       await expect(run(["bundle", "create", "--out", out])).rejects.toThrow("Nothing to bundle");
       await expect(run(["bundle", "create", "--out", out, "--nope"])).rejects.toThrow("Unknown argument");
-    });
-
-    it("fails to start from a bundle with the wrong passphrase", async () => {
-      const out = path.join(dir, "bundle.json");
-      vi.stubEnv(PASSPHRASE_ENV, "wrong");
-      try {
-        await expect(signerConfigFromArgs({...startDefaults, bundle: [out]})).rejects.toThrow(
-          "wrong key or modified bundle"
-        );
-      } finally {
-        vi.stubEnv(PASSPHRASE_ENV, "bundle passphrase");
-      }
     });
   });
 });

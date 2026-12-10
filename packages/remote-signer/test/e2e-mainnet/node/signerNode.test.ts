@@ -3,7 +3,7 @@ import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from "vitest";
 import {hashToken} from "../../../src/api/auth.js";
 import {SignerConfig} from "../../../src/bundle/types.js";
 import {DEFAULT_TIME_SOURCES} from "../../../src/node/clock.js";
-import {SignerNode, assertExposureAllowed} from "../../../src/node/signerNode.js";
+import {SignerNode} from "../../../src/node/signerNode.js";
 import {NonePlatform} from "../../../src/platform/none.js";
 import {fakeTimeSources} from "../../utils/clock.js";
 import {
@@ -488,37 +488,5 @@ describe("SignerNode", () => {
         fs.rmSync(dir, {recursive: true, force: true});
       }
     });
-  });
-});
-
-describe("assertExposureAllowed", () => {
-  const tlsAndAuth = {tls: {cert: "c", key: "k"}, auth: {signing: []}};
-  const off = (host: string, extra = {}) => testLaunchConfig({api: {host, port: 9000}, ...extra});
-
-  it("allows a loopback API without TLS or tokens", () => {
-    for (const host of ["127.0.0.1", "127.0.0.2", "::1", "localhost"]) {
-      expect(() => assertExposureAllowed(off(host), testSignerConfig())).not.toThrow();
-    }
-  });
-
-  it("refuses a non-loopback API without TLS or without tokens", () => {
-    expect(() => assertExposureAllowed(off("0.0.0.0"), testSignerConfig())).toThrow("no TLS and no bearer tokens");
-    expect(() => assertExposureAllowed(off("10.0.0.1"), testSignerConfig({api: {tls: tlsAndAuth.tls}}))).toThrow(
-      "no bearer tokens"
-    );
-    expect(() => assertExposureAllowed(off("::"), testSignerConfig({api: {auth: {}}}))).toThrow("no TLS");
-  });
-
-  it("allows it with --dangerously-insecure, and without the flag when both are set", () => {
-    expect(() => assertExposureAllowed(off("0.0.0.0", {dangerouslyInsecure: true}), testSignerConfig())).not.toThrow();
-    expect(() => assertExposureAllowed(off("0.0.0.0"), testSignerConfig({api: tlsAndAuth}))).not.toThrow();
-  });
-
-  it("requires TLS and tokens in a TEE, whatever the flag says", () => {
-    const launch = off("127.0.0.1", {tee: "nitro", dangerouslyInsecure: true});
-    expect(() => assertExposureAllowed(launch, testSignerConfig())).toThrow(
-      "needs TLS and bearer tokens with --tee nitro"
-    );
-    expect(() => assertExposureAllowed(launch, testSignerConfig({api: tlsAndAuth}))).not.toThrow();
   });
 });

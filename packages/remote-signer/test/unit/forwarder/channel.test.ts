@@ -3,6 +3,8 @@ import {finished} from "node:stream/promises";
 import {describe, expect, it} from "vitest";
 import {bridge} from "../../../src/forwarder/channel.js";
 
+// The test that waits on a slow writer in real time is in test/e2e-mainnet/forwarder/channel.test.ts
+
 /** A stream the test feeds by hand; each write takes `writeMs` to complete, as towards a slow reader */
 function testStream(writeMs = 0): {stream: Duplex; written: string[]} {
   const written: string[] = [];
@@ -35,26 +37,6 @@ describe("bridge", () => {
     b.stream.push(null);
     await finished(a.stream);
     expect(a.written).toEqual(["reply"]);
-  });
-
-  it("delivers what is still being written when the other side has closed", async () => {
-    const a = testStream(100);
-    const b = testStream();
-    bridge(a.stream, b.stream);
-    // `a` ends its side first; then `b` answers and ends. `b` is finished both ways and closes
-    // at once, while `a` is still writing the answer.
-    a.stream.push(null);
-    await expect.poll(() => b.stream.writableFinished).toBe(true);
-    b.stream.push("one");
-    b.stream.push("two");
-    b.stream.push(null);
-    await expect.poll(() => b.stream.closed, {interval: 5}).toBe(true);
-    expect(a.stream.writableFinished).toBe(false);
-
-    await finished(a.stream);
-    expect(a.written).toEqual(["one", "two"]);
-    expect(a.stream.writableFinished).toBe(true);
-    await expect.poll(() => a.stream.closed).toBe(true);
   });
 
   it("destroys both when one closes before it has ended both ways", async () => {
