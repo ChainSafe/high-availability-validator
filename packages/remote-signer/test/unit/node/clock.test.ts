@@ -1,12 +1,10 @@
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {QuorumClock, SystemClock} from "@lodestar/clock";
 import {ClockPayload} from "../../../src/bundle/types.js";
 import {DEFAULT_TIME_SOURCES, NodeClock, createClock} from "../../../src/node/clock.js";
 import {NonePlatform} from "../../../src/platform/none.js";
 import {fakeTimeSources} from "../../utils/clock.js";
 import {testLogger} from "../../utils/node.js";
-
-// The test that waits for a retry in real time is in test/e2e-mainnet/node/clock.test.ts
 
 const platform = new NonePlatform();
 /** What a TEE's platform says of itself: its host is not trusted */
@@ -19,6 +17,7 @@ describe("createClock", () => {
   afterEach(async () => {
     await clock?.close();
     clock = undefined;
+    vi.useRealTimers();
   });
 
   it("uses the host clock on a trusted host that names no time sources", async () => {
@@ -128,6 +127,26 @@ describe("createClock", () => {
     await expect(starting).rejects.toThrow(
       `${OPERATORS[0]}: no route; ${OPERATORS[1]}: no reply; ${OPERATORS[2]}: no reply; ${OPERATORS[3]}: answered`
     );
+  });
+
+  it("tries again when the first round has no quorum", async () => {
+    // Only the timers are fake: the fake operators answer from this machine's clock
+    vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"]});
+    const fake = fakeTimeSources(
+      Object.fromEntries(OPERATORS.slice(0, 3).map((operator) => [operator, {silent: true}]))
+    );
+    const starting = createClock({
+      platform: enclave,
+      logger: testLogger,
+      createTimeSource: fake.create,
+      startRetryMs: 50,
+    });
+    setTimeout(() => {
+      fake.operators = {};
+    }, 20);
+    await vi.advanceTimersByTimeAsync(50);
+    clock = await starting;
+    expect(() => clock?.clock.nowIntervalMs()).not.toThrow();
   });
 
   it("refuses to start when the operators disagree", async () => {

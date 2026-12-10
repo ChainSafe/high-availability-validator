@@ -4,8 +4,7 @@ import {describe, expect, it, vi} from "vitest";
 import {NitroCli, NitroLauncher, isRunning, parseEnclaveId} from "../../../src/forwarder/launcher.js";
 import {ChildProcessLauncher} from "../../utils/mock/childProcessLauncher.js";
 
-// The tests that start a real child process or wait out a grace period in real time are in
-// test/e2e-mainnet/forwarder/launcher.test.ts
+// The tests that start a real child process are in test/e2e-mainnet/forwarder/launcher.test.ts
 
 const ENCLAVE_ID = "i-abc12345def67890a-enc9876abcd543210ef12";
 // As printed by nitro-cli (AWS Nitro Enclaves user guide, `nitro-cli run-enclave`)
@@ -79,6 +78,52 @@ describe("NitroLauncher", () => {
     await launched.stop();
     expect(await launched.exited).toBe(0);
     expect(calls).toContainEqual(["terminate-enclave", "--enclave-id", ENCLAVE_ID]);
+  });
+
+  it("does not terminate an enclave that stops by itself within the grace period", async () => {
+    vi.useFakeTimers();
+    try {
+      const calls: string[][] = [];
+      let stopping = false;
+      const cli: NitroCli = async (args) => {
+        calls.push(args);
+        if (args[0] === "run-enclave") return RUN_OUTPUT;
+        // The signer exits a little after it was asked to: its `init` reboots the enclave
+        return stopping ? "[]" : describeOutput("RUNNING");
+      };
+      const launched = await new NitroLauncher(launchOptions, cli).start();
+      setTimeout(() => {
+        stopping = true;
+      }, 30);
+      const stopped = launched.stop(5000);
+      await vi.advanceTimersByTimeAsync(5000);
+      await stopped;
+      expect(await launched.exited).toBe(0);
+      expect(calls.some((args) => args[0] === "terminate-enclave")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("terminates an enclave that is still running after the grace period", async () => {
+    vi.useFakeTimers();
+    try {
+      const calls: string[][] = [];
+      const cli: NitroCli = async (args) => {
+        calls.push(args);
+        return args[0] === "run-enclave" ? RUN_OUTPUT : describeOutput("RUNNING");
+      };
+      const launched = await new NitroLauncher(launchOptions, cli).start();
+      const started = Date.now();
+      const stopped = launched.stop(60);
+      await vi.advanceTimersByTimeAsync(60);
+      await stopped;
+      expect(Date.now() - started).toBeGreaterThanOrEqual(50);
+      expect(await launched.exited).toBe(0);
+      expect(calls).toContainEqual(["terminate-enclave", "--enclave-id", ENCLAVE_ID]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports a clean stop when the enclave ended by itself just before terminate-enclave", async () => {
