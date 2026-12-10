@@ -61,6 +61,30 @@ authority. Ordinary replication does not tolerate arbitrary malicious behavior. 
 Multi-AZ placement covers different failures than multi-region placement. Neither establishes independent
 administration. One account or deployment credential may control every replica.
 
+### Regional vs. Availability Zone failure modes
+
+Availability Zones within an AWS region provide physical isolation (independent facilities, flood plains,
+power substations, and fiber entrances 10–60 miles apart), tolerating localized hardware or facility losses.
+However, AZs share regional control planes, internal DNS, authentication fabrics (IAM/STS), and foundational
+services (such as DynamoDB, S3, or Kinesis).
+
+Historically, major cloud disruptions are rarely confined to a single physical AZ; cascading logical,
+control-plane, or routing failures routinely cause whole-region degradation across all AZs simultaneously
+(for example, US-East-1 disruptions in 2011, 2017, 2020, and 2021). Severe regional incidents occur roughly
+once every 1–3 years (more frequently in high-density regions like US-East-1 than mature secondary regions
+like US-West-2 or EU-Central-1).
+
+Implications for signing safety:
+
+- **Multi-AZ blast radius**: Multi-AZ protects against physical host or data-center outages, but collapses
+  under a regional control-plane or internal network partition.
+- **Cross-region failover hazards**: Asynchronous cross-region replication risks conflicting authorization
+  (split-brain double-signing) during a partition. Synchronous cross-region consensus introduces prohibitive
+  WAN latency (50–100 ms) and stops progress if cross-region links degrade.
+- **Safety over liveness**: A whole-region outage must result in an immediate, fail-closed signing pause.
+  Inactivity leak penalties are negligible compared to double-signing slashing. Cross-region failover must
+  never occur without provable, single-authority lease handover.
+
 ## Threat model
 
 | Attack | Failure | Required protection or boundary |
