@@ -6,7 +6,7 @@ Reviewed against PR #3 (`be03c22`), primary specifications, implementation docum
 
 Use authenticated NTP (NTS) from **five independently operated sources**, with a fixed allowance of **one faulty operator**, and expose an **interval containing time**. Serve its midpoint only while the interval's radius is at most **1000 ms**. Use conservative interval endpoints for signing. HTTPS `Date`, store time, and platform time are separate cross-checks; agreement between them is useful evidence, but does not create a precision guarantee.
 
-The guarantee is conditional: at most one selected operator lies or violates its advertised error bound; the other sources' intervals contain UTC; cryptographic verification is correct; and the local elapsed counter has a verified rate bound and advances during relevant pauses. This is an error budget, not a measured probability such as “99.99% confidence”. An adversary can always deny time by withholding traffic.
+The guarantee is conditional: at most one selected operator lies or violates its advertised error bound; the other sources' intervals contain UTC; cryptographic verification is correct; and the local elapsed counter satisfies the platform's accepted rate and progress assumptions. For Nitro these are accepted through the provider trust decision below; other platforms retain their qualification requirements. This is an error budget, not a measured probability such as “99.99% confidence”. An adversary can always deny time by withholding traffic.
 
 **Built in this PR:** a separate [`@lodestar/clock`](../../packages/clock/README.md) package with asynchronous startup/background synchronization and synchronous reads; interval quorum and exchange-bound calculation; sample ageing, timeout, retry, shutdown and continuity checks; clock status; corrected store sampling; one `Clock` interface for Guarded and Slashable signing, with `SystemClock` for trusted hosts; adversarial tests. `QuorumClock` is transport independent and takes trusted `TimeSource` adapters. It has no dependency on Ethereum, stores or the signer.
 
@@ -14,13 +14,40 @@ The guarantee is conditional: at most one selected operator lies or violates its
 
 **Built 2026-11-23, in the application:** `QuorumClock` in the application (`node/clock.ts`), on one `NtsTimeSource` per operator through the platform's `dial` and `dialDatagram`; the datagram relay in the forwarder (05); built-in default operators and a bundle field for the operator's own ([Time sources](#time-sources)). The signer starts only with a quorum.
 
-**Still required for production:** platform counter qualification (500 ppm is assumed, not measured); certificate bootstrap; a run of the default operators from the deployment's network; clock state in metrics and health reporting; Linux/TEE deployment measurements. `SystemClock` and `StoreClock` make **no ±1 s claim**.
+**Still required for production:** counter qualification where the platform policy requires it (Nitro's elapsed-counter trust is accepted below); certificate bootstrap; a run of the default operators from the deployment's network; clock state in metrics and health reporting; application integration measurements. The application's 500 ppm allowance is an operating assumption, not a measured hardware bound. `SystemClock` and `StoreClock` make **no ±1 s claim**.
 
-**Decided 2026-11-22 (D-g):** the TEE clock is to be built: NTS `TimeSource` adapters, a datagram relay in the Nitro forwarder, `QuorumClock` in the application ([TODO](./TODO.md) 39).
+**Decided 2026-11-22 (D-g):** the TEE clock is to be built: NTS `TimeSource` adapters, a datagram relay in the Nitro forwarder, `QuorumClock` in the application ([TODO](../../TODO.md) 39).
 
 **D-n, decided by building, to confirm:** the instruction of 2026-11-23 was to build the network time adapters. That was read as: an own client in the signer, no second process in the enclave. It departs from the recommendation below (a mature implementation as a helper). What it costs and what limits it: [NTS adapter](#nts-adapter).
 
 The [original research snapshot](https://github.com/ChainSafe/high-availability-validator/blob/be03c22fda935afe474199f0646763c2d957aac1/specs/remote-signer/08-clock.md) preserves the earlier platform and other-signer survey. Claims below distinguish what was independently checked from what remains unresolved.
+
+### Nitro elapsed-time decision
+
+**Decided 2026-12-01:** AWS controls the Nitro hypervisor, which is trusted by this
+design. Accept its elapsed-time counter for measuring request duration and
+advancing the clock's estimate between periodic external time-source rounds.
+Adversarial manipulation of that counter's rate or progress by the Nitro
+hypervisor is outside this threat model. A separate provider-proof or adversarial
+counter qualification is not a prerequisite for Nitro application integration.
+
+On x86_64, either `tsc` or `kvm-clock` is acceptable; on aarch64, use the
+architectural counter. The application consumes elapsed time through its existing
+monotonic API and does not need to select one x86 clocksource over the other.
+Kernel requirement [I10](./05d-nitro-kernel.md#clock-policy) follows this policy.
+
+`QuorumClock` obtains wall-time observations from authenticated external sources,
+combines them using the existing quorum policy, and uses the local counter between
+rounds. Keep the existing refresh, sample-expiry, interval-budget and counter-error
+checks. The parent and network remain untrusted: delay, packet loss and unavailable
+quorum are still handled by those checks. The existing 500 ppm application
+allowance remains an operating assumption; this decision does not turn it into a
+measured result or an AWS accuracy guarantee.
+
+The hardware observations remain evidence of availability and operation, not a
+new clock-accuracy experiment. Follow-up development, if needed, concerns wiring
+and exercising the existing clock path on Nitro; this decision requires no kernel
+or application code change.
 
 ## Review findings and corrections
 
@@ -31,7 +58,7 @@ The [original research snapshot](https://github.com/ChainSafe/high-availability-
 | A better injected clock did not protect blocks/attestations | Slashable writes used only store time. A quorum on Guarded flows alone leaves the central early-signing decision dependent on one provider. | The injected clock's lower endpoint is the time bound inside the CAS loop, before each attempted write. |
 | HTTP resolution was treated as an accuracy bound | RFC 9110 specifies a seconds-format timestamp and approximate origination time, without a numerical UTC-error SLA. Caching/proxies add other uncertainty. | Do not use generic `Date` headers as ±1 s quorum voters. [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1) |
 | “Behind, never ahead” omitted assumptions | A timestamp can be ahead if its source is wrong; an extrapolation can also run ahead because of counter drift. Delays make a raw correct timestamp older but do not bound its age. | Distinguish a one-sided safety argument from a two-sided accuracy guarantee. |
-| Fresh reads without trusted elapsed time were presented as a clock solution | A host can pause a process, delay a response and slow its apparent timeout. A nonce proves request association, not a maximum response age. | No bounded-clock mode on an unqualified counter. The synchronous compatibility `StoreClock` also rejects `trustElapsed: false`. |
+| Fresh reads without trusted elapsed time were presented as a clock solution | Where an adversary controls elapsed time, it can hide response age. A nonce proves request association, not a maximum response age. | Require an elapsed counter accepted by the platform policy; Nitro uses the provider trust decision above. The synchronous compatibility `StoreClock` also rejects `trustElapsed: false`. |
 | The quorum policy did not define outages precisely | “3 agree” is incomplete unless the fault budget, eligible observations, and missing-source policy are fixed. | Define `F`, `minSources`, and `m-F` below; never reduce `F` after failures. |
 | SecureTSC caveat was too broad | The cited paper demonstrates host-selected frequency **at launch** and says the host cannot change it afterwards (Fig. 3); its attack concerns co-location. | Verify the conversion to elapsed seconds; do not cite this paper as a runtime rate-manipulation demonstration. [Paper](https://gruss.cc/files/securetsc.pdf) |
 | PostgreSQL transaction timestamp caveat is real | `now()` is transaction-start time; `clock_timestamp()` is current time. Neither itself proves synchronization to UTC. | Resolved in the PostgreSQL backend: reads use `clock_timestamp()` (03). This avoids transaction-start staleness but does not establish UTC accuracy. [PostgreSQL §9.9.5](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT) |
@@ -40,6 +67,7 @@ The [original research snapshot](https://github.com/ChainSafe/high-availability-
 
 | Decision | Required conservative time | Failure effect |
 | --- | --- | --- |
+| Boot floor (03), captured once | Interval **upper** endpoint + 2000 ms tolerance | Fence every duty prior signers could already have authorized |
 | Block slot / attestation target epoch may have started | Interval **lower** endpoint | Prevent far-future signing and watermark advancement |
 | Payload envelope / payload attestation may have started | Lower endpoint | Refuse if the interval does not yet allow the duty |
 | Proposer preferences must remain in the future | Interval **upper** endpoint | Refuse when any possible current time has reached the slot |
@@ -91,7 +119,7 @@ a = m - m0
 
 The reciprocal terms matter: `a * rho` is a convenient approximation, not the exact worst-case allowance. Production sources must use the **same counter and epoch** as the quorum engine. Cached adapter observations retain their original sample instant; reading a cache does not make it fresh.
 
-Illustrative budget, not measured deployment performance: RTT 400 ms, server error 20 ms, `rho = 500 ppm`, sample age 64 s gives about **253 ms radius**, including outward rounding. At 128 s it is about 285 ms. This leaves substantial margin to the 1000 ms ceiling. Real measurements must validate the selected server-error and counter-rate assumptions; the engine refuses samples or results whose budget is exhausted.
+Illustrative budget, not measured deployment performance: RTT 400 ms, server error 20 ms, `rho = 500 ppm`, sample age 64 s gives about **253 ms radius**, including outward rounding. At 128 s it is about 285 ms. This leaves substantial margin to the 1000 ms ceiling. Validate source exchanges and apply the platform's counter policy; Nitro accepts the counter assumption above without a separate rate-proof gate. The engine refuses samples or results whose budget is exhausted.
 
 ## Quorum policy and correctness argument
 
@@ -112,7 +140,7 @@ This is fault-tolerant estimation, not a distributed consensus protocol with lea
 
 ## Clock lifecycle
 
-`QuorumClock` has no implicit platform counter and no fallback to `Date.now()` or store time. The application must provide `monotonicNowMs` and `maxDriftPpm` after qualifying the platform.
+`QuorumClock` has no implicit platform counter and no fallback to `Date.now()` or store time. The application must provide `monotonicNowMs` and `maxDriftPpm` under the platform's counter policy. Nitro accepts its existing elapsed counter and operating allowance under the decision above.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -123,7 +151,7 @@ This is fault-tolerant estimation, not a distributed consensus protocol with lea
 | Failed-round retry backoff | 1 s | Background delay plus 0–10% jitter; adapters also enforce operator polling limits |
 | Counter drift | No default | 500 ppm is an example design allowance, not a hardware fact |
 
-The application calls `await clock.start()` before `Signer.init({clock, ...})`. This establishes an application UTC estimate anchored to the qualified elapsed counter; it does not set the OS clock. Concurrent startup calls share one round. Failed startup rejects and stops polling; retry `start()` explicitly. After successful startup, polling runs independently of signing traffic. Successful rounds schedule the next refresh; failed rounds immediately invalidate the serving snapshot and schedule a retry. Only a successful consistent background round restores service.
+The application calls `await clock.start()` before `Signer.init({clock, ...})`. This establishes an application UTC estimate anchored to the accepted elapsed counter; it does not set the OS clock. Concurrent startup calls share one round. Failed startup rejects and stops polling; retry `start()` explicitly. After successful startup, polling runs independently of signing traffic. Successful rounds schedule the next refresh; failed rounds immediately invalidate the serving snapshot and schedule a retry. Only a successful consistent background round restores service.
 
 `nowMs()`, `nowIntervalMs()`, `estimateNowMs()` and `status()` are synchronous and never query a source or schedule a refresh. Every read projects the interval, checks original sample age and enforces the error budget. Expiration immediately refuses time even if CPU starvation delayed the polling timer; `estimateNowMs()` returns null. The signer maps unavailable bounded time to `TIME_UNAVAILABLE` and reports not ready. Startup calibration alone cannot provide indefinite confidence: counter uncertainty grows and background synchronization must renew it.
 
@@ -135,16 +163,16 @@ Rounds never overlap. Deadlines abort source queries; a transport which ignores 
 
 `CLOCK_MONOTONIC` avoids wall-clock steps but may be frequency-adjusted and excludes suspended time; `CLOCK_MONOTONIC_RAW` avoids frequency adjustments but also excludes suspend. `CLOCK_BOOTTIME` includes suspend, with other kernel-clock properties still relevant. A clock API name alone is not a trust argument. [Linux clock_gettime](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)
 
-| Platform | Verified basis | Remaining requirement for ±1 s |
+| Platform | Evidence / accepted trust basis | Application requirements |
 | --- | --- | --- |
 | Trusted Linux (`none`, embedded) | Operator controls the kernel and time discipline | Monitor synchronization, include slew in rate budget; disable suspend or invalidate samples on resume |
 | Intel TDX | Intel recommends authenticated remote time and disabling host-fed `kvmclock`; it describes the TSC as monotonic but not necessarily real time | Measured command line/current clocksource, trusted conversion and rate bound, pause/migration tests. `tsc` alone does not establish a particular ppm bound. [Intel specification](https://intel.github.io/ccc-linux-guest-hardening-docs/security-spec.html#tsc-and-other-timers) |
 | SEV-SNP with SecureTSC | SecureTSC frequency is selected at launch and then fixed in the cited measurements | Check activation, firmware/kernel versions, authenticated frequency parameters and their use by the guest. Do not interpret raw ticks as seconds without calibration. [SecureTSC paper §2.3/Fig. 3](https://gruss.cc/files/securetsc.pdf) |
 | SEV-SNP without a trustworthy counter | Original research identifies host control of elapsed time | Unsupported for a two-sided ±1 s claim; live requests alone cannot solve unbounded hidden delay |
-| Nitro | AWS documents a signed attestation timestamp in Unix milliseconds | Millisecond representation is not a published UTC-error bound. Parent-independence, `/dev/ptp0` availability, drift and pauses still need provider/hardware evidence. [AWS attestation format](https://docs.aws.amazon.com/enclaves/latest/user/verify-root.html) |
+| Nitro | Trusted AWS hypervisor and elapsed counter, accepted 2026-12-01; x86 `tsc` or `kvm-clock`, ARM architectural counter | Use the counter between authenticated external quorum rounds; retain the existing operating allowance and failure checks. No separate adversarial counter/rate qualification gate. Kernel wall time, PTP and attestation timestamps are not quorum time sources |
 | GCP Confidential Space / Azure ACI | Service-level attestation is not a clock-rate guarantee | Verify actual guest hardware, kernel and clocksource per deployment; do not inherit a blanket trust conclusion from the provider name |
 
-The earlier kernel-version claims and third-party Nitro drift reports remain historical research leads, not deployment prerequisites proven by this review. No TDX/SNP/Nitro hardware was available for verification here. A Linux Docker test validates code and network behavior, **not** these TEE security properties.
+The earlier kernel-version claims and third-party Nitro drift reports remain historical research leads. The original clock review had no TDX/SNP/Nitro hardware. Subsequent [Nitro probe qualification](https://github.com/ChainSafe/high-availability-validator/pull/18) records clock availability and operation; the 2026-12-01 decision accepts the elapsed counter through the Nitro trust model. A Linux Docker test validates code and network behavior, not hardware properties.
 
 ## Time sources
 
@@ -367,4 +395,4 @@ docker run --rm ha-validator-clock-package-verified
 
 The incremental recipe disables pnpm's automatic dependency reinstall before scripts and uses no host dependencies. The clean recipe above now includes the clock manifest and builds workspace exports before testing. A fresh full dependency download was not rerun; the earlier registry-download limitation remains recorded. The live transport probes and hardware qualification limits are unchanged by this refactor.
 
-Production acceptance still requires repeated authenticated measurements in every intended region, explicit provider poll policies, trustworthy Linux counter qualification, restart/partition/rate-limit tests, asymmetric delay injection, host clock steps, CPU starvation, suspend/migration tests and an independent calibrated reference. A successful Docker test cannot close those hardware questions. Report healthy/degraded/unavailable state, interval radius, oldest observation age, participating operators, rejected-source reasons, and disagreement with coarse/store/platform time. Start with an operational warning at 500 ms radius and refuse at 1000 ms; do not advertise a statistical SLA until measurements support one.
+Production acceptance still requires repeated authenticated measurements in every intended region, explicit provider poll policies, restart/partition/rate-limit tests, asymmetric delay injection, host clock steps and CPU starvation checks. Counter qualification and suspend/migration tests follow each platform's policy; Nitro's elapsed-counter trust is accepted above and is not an open production gate. An independent calibrated reference is needed to advertise measured UTC accuracy or a statistical SLA, not to adopt the Nitro counter policy. Report healthy/degraded/unavailable state, interval radius, oldest observation age, participating operators, rejected-source reasons, and disagreement with coarse/store/platform time. Start with an operational warning at 500 ms radius and refuse at 1000 ms.

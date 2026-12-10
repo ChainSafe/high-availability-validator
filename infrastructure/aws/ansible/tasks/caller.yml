@@ -1,0 +1,24 @@
+- name: Require an explicit expected AWS role
+  ansible.builtin.assert:
+    that:
+      - expected_role_arn is match('^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+$')
+    fail_msg: Supply the exact administrator or maintenance IAM role ARN for this operation.
+
+- name: Read the AWS identity used by this manual invocation
+  ansible.builtin.command:
+    argv: [aws, sts, get-caller-identity, --output, json]
+  register: caller_identity
+  changed_when: false
+  check_mode: false
+
+- name: Check the caller before contacting hosts
+  ansible.builtin.assert:
+    that:
+      - >-
+        (caller_identity.stdout | from_json).Arn is match(
+        '^arn:aws:sts::' ~ expected_role_arn.split(':')[4] ~ ':assumed-role/' ~
+        (expected_role_arn.split('/')[-1] | regex_escape) ~ '/[^/]+$')
+        or
+        (allow_account_root | bool and
+        (caller_identity.stdout | from_json).Arn == 'arn:aws:iam::' ~ expected_role_arn.split(':')[4] ~ ':root')
+    fail_msg: Use the required role for this operation. Bootstrap may also use this account's root identity.

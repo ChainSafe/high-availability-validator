@@ -444,6 +444,15 @@ describe("remote-signer executable", () => {
     it("starts the signer from the Web3Signer command line ethereum-package passes", async () => {
       // Arguments as in ethereum-package src/remote_signer/remote_signer_launcher.star (commit d3014d6),
       // with the mount points replaced by the fixture's directories and free ports.
+      // Match the six-second devnet, booting before genesis rather than signing historic duties.
+      const networkDir = path.join(fixture.dir, "kurtosis-network");
+      fs.mkdirSync(networkDir);
+      const paramsFile = path.join(networkDir, "config.yaml");
+      fs.writeFileSync(paramsFile, `${fs.readFileSync(fixture.paramsFile, "utf8")}SLOT_DURATION_MS: "6000"\n`);
+      const genesisTime = Math.ceil(Date.now() / 1000) + 15;
+      const genesisState = fs.readFileSync(fixture.genesisStateFile);
+      genesisState.writeBigUInt64LE(BigInt(genesisTime), 0);
+      fs.writeFileSync(path.join(networkDir, "genesis.ssz"), genesisState);
       signer = await startSigner(
         [
           path.join(REPO_DIR, "kurtosis/entrypoint.sh"),
@@ -454,7 +463,7 @@ describe("remote-signer executable", () => {
           "--metrics-host=0.0.0.0",
           "--metrics-port=0",
           "eth2",
-          `--network=${fixture.paramsFile}`,
+          `--network=${paramsFile}`,
           `--keystores-path=${fixture.tekuKeys}`,
           `--keystores-passwords-path=${fixture.tekuSecrets}`,
           "--slashing-protection-enabled=false",
@@ -470,7 +479,12 @@ describe("remote-signer executable", () => {
       expect((await request(url(signer, "/api/v1/eth2/publicKeys"))).json.sort()).toEqual([...pubkeys].sort());
       expect(signer.metricsPort).not.toBeNull();
 
-      const message = attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH);
+      expect(signer.output()).toMatch(/Slashing protection boot floor bootSlot=-\d+, bootEpoch=-1/);
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, genesisTime * 1000 - Date.now())));
+      const block = await request(signUrl(signer, pubkeys[1]), {body: blockMessage(0).body});
+      expect(block.status, block.text).toBe(200);
+      expect(verifySignature(pubkeys[1], blockMessage(0), block.json.signature)).toBe(true);
+      const message = attestationMessage(0, 0);
       const res = await request(signUrl(signer, pubkeys[1]), {body: message.body});
       expect(res.status, res.text).toBe(200);
       expect(verifySignature(pubkeys[1], message, res.json.signature)).toBe(true);
@@ -478,10 +492,10 @@ describe("remote-signer executable", () => {
       expect(
         (
           await request(signUrl(signer, pubkeys[1]), {
-            body: attestationMessage(CURRENT_EPOCH - 1, CURRENT_EPOCH, 0xcc).body,
+            body: attestationMessage(0, 0, 0xcc).body,
           })
         ).status
       ).toBe(412);
-    });
+    }, 30_000);
   });
 });

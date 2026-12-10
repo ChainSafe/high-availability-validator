@@ -1,0 +1,45 @@
+- name: Authorize manual test shutdown before Terraform destroy
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_tasks: preflight.yml
+      tags: [always]
+
+- name: Stop the disposable database and unmount its disk
+  hosts: managed_hosts
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Require the controller preflight
+      ansible.builtin.assert:
+        that: hostvars['localhost'].test_bootstrap_authorized | default(false)
+      tags: [always]
+  tasks:
+    - name: Read the test deployment marker
+      ansible.builtin.slurp:
+        src: /etc/remote-signer-test-deployment
+      register: test_marker
+    - name: Require the matching disposable installation
+      ansible.builtin.assert:
+        that: (test_marker.content | b64decode | trim) == deployment_name
+    - name: Check whether application enclaves need a separate shutdown
+      ansible.builtin.command: /usr/bin/nitro-cli describe-enclaves
+      register: enclaves
+      changed_when: false
+      check_mode: false
+    - name: Require application shutdown before removing its database
+      ansible.builtin.assert:
+        that: enclaves.stdout | from_json | length == 0
+        fail_msg: Stop the signer through its application shutdown procedure first.
+    - name: Stop Patroni before its coordination service
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: [signer-postgres.service, signer-etcd.service]
+    - name: Unmount the database disk before detachment
+      ansible.posix.mount:
+        path: /var/lib/signer-postgres
+        state: unmounted

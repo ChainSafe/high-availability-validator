@@ -1,0 +1,66 @@
+- name: Authorize the manual single-host test bootstrap
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_tasks: preflight.yml
+      tags: [always]
+
+- name: Prepare PostgreSQL and the enclave parent on one test host
+  hosts: managed_hosts
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    postgres_single_host_test: true
+  pre_tasks:
+    - name: Require the controller preflight
+      ansible.builtin.assert:
+        that: hostvars['localhost'].test_bootstrap_authorized | default(false)
+      tags: [always]
+    - name: Wait for SSM and the host interpreter
+      ansible.builtin.wait_for_connection:
+        timeout: 600
+    - name: Gather host facts
+      ansible.builtin.setup:
+  roles:
+    - host
+    - postgres
+    - signer
+  tasks:
+    - name: Record the deployment for controlled test teardown
+      ansible.builtin.copy:
+        content: "{{ deployment_name }}\n"
+        dest: /etc/remote-signer-test-deployment
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Check the local test database accepts durable writes
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/psql
+          - -X
+          - --no-password
+          - --set=ON_ERROR_STOP=1
+          - --host=/run/postgresql
+          - --dbname=signer
+          - --tuples-only
+          - --no-align
+          - --command
+          - >-
+            BEGIN; SET LOCAL statement_timeout = '5s';
+            CREATE TEMP TABLE bootstrap_probe (value integer);
+            INSERT INTO bootstrap_probe VALUES (1);
+            SELECT 'ready' WHERE NOT pg_is_in_recovery() AND current_setting('fsync') = 'on'
+            AND current_setting('synchronous_commit') = 'on'; ROLLBACK;
+      register: database_probe
+      until: database_probe.rc == 0 and 'ready' in database_probe.stdout_lines
+      retries: 30
+      delay: 2
+      changed_when: false
+      when: not ansible_check_mode
+    - name: Report the boundary of this bootstrap
+      ansible.builtin.debug:
+        msg: PostgreSQL and Nitro prerequisites are ready. No signer EIF, forwarder, or application key release has been deployed.

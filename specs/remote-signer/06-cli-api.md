@@ -254,7 +254,7 @@ Sign response mapping:
 | `BAD_REQUEST` | `400` | |
 | `KEY_NOT_FOUND` | `404` | |
 | Role not allowed for this `type` | `403` | |
-| `SIGNING_REFUSED`, `EARLY_SIGNING_ATTEMPT` | `412` | |
+| `SIGNING_REFUSED`, `EARLY_SIGNING_ATTEMPT`, `BOOT_FLOOR_REFUSED` | `412` | |
 | `STORE_UNAVAILABLE`, `STORE_CORRUPTED`, `INTERNAL` | `500` | |
 | `TIME_UNAVAILABLE` | `503` | No usable bounded time; retry after recovery |
 

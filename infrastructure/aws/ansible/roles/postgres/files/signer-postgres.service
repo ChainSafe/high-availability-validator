@@ -1,0 +1,23 @@
+[Unit]
+Description=Signer PostgreSQL managed by Patroni
+Wants=network-online.target signer-etcd.service
+After=network-online.target signer-etcd.service
+RequiresMountsFor=/var/lib/signer-postgres
+
+[Service]
+Type=simple
+User=postgres
+Group=postgres
+EnvironmentFile=/etc/signer-postgres/credentials.env
+RuntimeDirectory=postgresql
+RuntimeDirectoryMode=0755
+ExecStartPre=/usr/local/libexec/check-signer-postgres-host
+ExecStart=/opt/patroni/bin/patroni /etc/signer-postgres/patroni.yml
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=60
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

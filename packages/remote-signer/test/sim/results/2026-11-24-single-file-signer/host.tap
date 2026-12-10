@@ -1,0 +1,174 @@
+TAP version 13
+# Starting Ansible bootstrap.yml
+# Subtest: live AWS host: configuration, idempotence, remount and reboot
+    # Subtest: runs the restricted container on the expected persistent disk
+    ok 1 - runs the restricted container on the expected persistent disk
+      ---
+      duration_ms: 1124.591417
+      type: 'test'
+      ...
+# bootstrap.yml: TASK [Require an explicit expected AWS role] ***********************************
+# bootstrap.yml: TASK [Read the AWS identity used by this manual invocation] ********************
+# bootstrap.yml: TASK [Check the caller before contacting hosts] ********************************
+# bootstrap.yml: TASK [Require the exact disposable signer profile] *****************************
+# bootstrap.yml: TASK [Check each host identity and placement before connecting] ****************
+# bootstrap.yml: TASK [Record successful test preflight] ****************************************
+# bootstrap.yml: TASK [Require controller authorization] ****************************************
+# bootstrap.yml: TASK [Wait for SSM] ************************************************************
+# bootstrap.yml: TASK [Inspect any existing deployment marker before changing the host] *********
+# bootstrap.yml: TASK [ansible.builtin.slurp] ***************************************************
+# bootstrap.yml: TASK [ansible.builtin.assert] **************************************************
+# bootstrap.yml: TASK [Gather host facts] *******************************************************
+# bootstrap.yml: TASK [host : Require the supported host operating system] **********************
+# bootstrap.yml: TASK [host : Install filesystem and device utilities] **************************
+# bootstrap.yml: TASK [host : Install the guarded volume preparation utility] *******************
+# bootstrap.yml: TASK [host : Identify the exact EBS volume and prepare a blank disk only] ******
+# bootstrap.yml: TASK [host : Create the mount point] *******************************************
+# bootstrap.yml: TASK [host : Mount by UUID and persist the mount through reboot] ***************
+# bootstrap.yml: TASK [Prepare Nitro only for DynamoDB signers] *********************************
+# bootstrap.yml: TASK [Install the non-TEE container runtime] ***********************************
+# bootstrap.yml: TASK [Start Docker without restarting an active service] ***********************
+# bootstrap.yml: TASK [Record the deployment identity] ******************************************
+# bootstrap.yml: TASK [Verify the host belongs to this deployment] ******************************
+# bootstrap.yml: TASK [ansible.builtin.assert] **************************************************
+# bootstrap.yml: TASK [Report bootstrap scope] **************************************************
+# Completed Ansible bootstrap.yml
+# Starting Ansible deploy.yml
+# deploy.yml: TASK [Require an explicit expected AWS role] ***********************************
+# deploy.yml: TASK [Read the AWS identity used by this manual invocation] ********************
+# deploy.yml: TASK [Check the caller before contacting hosts] ********************************
+# deploy.yml: TASK [Require the exact disposable signer profile] *****************************
+# deploy.yml: TASK [Check each host identity and placement before connecting] ****************
+# deploy.yml: TASK [Record successful test preflight] ****************************************
+# deploy.yml: TASK [Require an immutable application image and private local runtime inputs] ***
+# deploy.yml: TASK [Fingerprint the approved bundle and passphrase environment file] *********
+# deploy.yml: TASK [Require private regular runtime files] ***********************************
+# deploy.yml: TASK [Require controller authorization] ****************************************
+# deploy.yml: TASK [Read the bootstrap identity marker] **************************************
+# deploy.yml: TASK [ansible.builtin.assert] **************************************************
+# deploy.yml: TASK [ansible.builtin.setup] ***************************************************
+# deploy.yml: TASK [host : Require the supported host operating system] **********************
+# deploy.yml: TASK [host : Install filesystem and device utilities] **************************
+# deploy.yml: TASK [host : Install the guarded volume preparation utility] *******************
+# deploy.yml: TASK [host : Identify the exact EBS volume and prepare a blank disk only] ******
+# deploy.yml: TASK [host : Create the mount point] *******************************************
+# deploy.yml: TASK [host : Mount by UUID and persist the mount through reboot] ***************
+# deploy.yml: TASK [file-signer : Require the single non-TEE file profile] *******************
+# deploy.yml: TASK [file-signer : Create the private runtime directory] **********************
+# deploy.yml: TASK [file-signer : Compare existing runtime files before any replacement] *****
+# deploy.yml: TASK [file-signer : Reject changed runtime material on bootstrap reruns] *******
+# deploy.yml: TASK [file-signer : Inspect any existing service unit] *************************
+# deploy.yml: TASK [file-signer : Preview the immutable service definition] ******************
+# deploy.yml: TASK [file-signer : Reject image or service changes through the bootstrap entry point] ***
+# deploy.yml: TASK [file-signer : Create the persistent file store under the mounted EBS volume] ***
+# deploy.yml: TASK [file-signer : Install the approved encrypted bundle] *********************
+# deploy.yml: TASK [file-signer : Install the host-trusted test passphrase environment] ******
+# deploy.yml: TASK [file-signer : Inspect the pinned image] **********************************
+# deploy.yml: TASK [file-signer : Require the repository provisioned for this test] **********
+# deploy.yml: TASK [file-signer : Create temporary Docker credentials] ***********************
+# deploy.yml: TASK [file-signer : Obtain a registry token with the instance role] ************
+# deploy.yml: TASK [file-signer : Authenticate Docker without putting the token in arguments] ***
+# deploy.yml: TASK [file-signer : Pull the approved digest] **********************************
+# deploy.yml: TASK [file-signer : Remove the temporary registry credentials] *****************
+# deploy.yml: TASK [file-signer : Clear the token fact] **************************************
+# deploy.yml: TASK [file-signer : Install the bundle contract check] *************************
+# deploy.yml: TASK [file-signer : Validate persistent file storage, TLS and signing authentication before launch] ***
+# deploy.yml: TASK [file-signer : Install the file signer service] ***************************
+# deploy.yml: TASK [file-signer : Start without restarting an already running signer] ********
+# deploy.yml: TASK [file-signer : Wait for the HTTPS application readiness response] *********
+# deploy.yml: TASK [file-signer : Confirm protected routes reject a missing bearer token] ****
+# Completed Ansible deploy.yml
+# Starting Ansible shutdown.yml
+    # Subtest: bootstrap and deploy reruns preserve the running process
+    ok 2 - bootstrap and deploy reruns preserve the running process
+      ---
+      duration_ms: 502499.782791
+      type: 'test'
+      ...
+# shutdown.yml: TASK [Require an explicit expected AWS role] ***********************************
+# shutdown.yml: TASK [Read the AWS identity used by this manual invocation] ********************
+# shutdown.yml: TASK [Check the caller before contacting hosts] ********************************
+# shutdown.yml: TASK [Require the exact disposable signer profile] *****************************
+# shutdown.yml: TASK [Check each host identity and placement before connecting] ****************
+# shutdown.yml: TASK [Record successful test preflight] ****************************************
+# shutdown.yml: TASK [Require controller authorization] ****************************************
+# shutdown.yml: TASK [Read the deployment marker] **********************************************
+# shutdown.yml: TASK [ansible.builtin.assert] **************************************************
+# shutdown.yml: TASK [ansible.builtin.command] *************************************************
+# shutdown.yml: TASK [ansible.builtin.assert] **************************************************
+# shutdown.yml: TASK [ansible.builtin.service_facts] *******************************************
+# shutdown.yml: TASK [ansible.builtin.systemd_service] *****************************************
+# shutdown.yml: TASK [Unmount without changing the persistent filesystem entry] ****************
+# Completed Ansible shutdown.yml
+# Starting Ansible deploy.yml
+# deploy.yml: TASK [Require an explicit expected AWS role] ***********************************
+# deploy.yml: TASK [Read the AWS identity used by this manual invocation] ********************
+# deploy.yml: TASK [Check the caller before contacting hosts] ********************************
+# deploy.yml: TASK [Require the exact disposable signer profile] *****************************
+# deploy.yml: TASK [Check each host identity and placement before connecting] ****************
+# deploy.yml: TASK [Record successful test preflight] ****************************************
+# deploy.yml: TASK [Require an immutable application image and private local runtime inputs] ***
+# deploy.yml: TASK [Fingerprint the approved bundle and passphrase environment file] *********
+# deploy.yml: TASK [Require private regular runtime files] ***********************************
+# deploy.yml: TASK [Require controller authorization] ****************************************
+# deploy.yml: TASK [Read the bootstrap identity marker] **************************************
+# deploy.yml: TASK [ansible.builtin.assert] **************************************************
+# deploy.yml: TASK [ansible.builtin.setup] ***************************************************
+# deploy.yml: TASK [host : Require the supported host operating system] **********************
+# deploy.yml: TASK [host : Install filesystem and device utilities] **************************
+# deploy.yml: TASK [host : Install the guarded volume preparation utility] *******************
+# deploy.yml: TASK [host : Identify the exact EBS volume and prepare a blank disk only] ******
+# deploy.yml: TASK [host : Create the mount point] *******************************************
+# deploy.yml: TASK [host : Mount by UUID and persist the mount through reboot] ***************
+# deploy.yml: TASK [file-signer : Require the single non-TEE file profile] *******************
+# deploy.yml: TASK [file-signer : Create the private runtime directory] **********************
+# deploy.yml: TASK [file-signer : Compare existing runtime files before any replacement] *****
+# deploy.yml: TASK [file-signer : Reject changed runtime material on bootstrap reruns] *******
+# deploy.yml: TASK [file-signer : Inspect any existing service unit] *************************
+# deploy.yml: TASK [file-signer : Preview the immutable service definition] ******************
+# deploy.yml: TASK [file-signer : Reject image or service changes through the bootstrap entry point] ***
+# deploy.yml: TASK [file-signer : Create the persistent file store under the mounted EBS volume] ***
+# deploy.yml: TASK [file-signer : Install the approved encrypted bundle] *********************
+# deploy.yml: TASK [file-signer : Install the host-trusted test passphrase environment] ******
+# deploy.yml: TASK [file-signer : Inspect the pinned image] **********************************
+# deploy.yml: TASK [file-signer : Require the repository provisioned for this test] **********
+# deploy.yml: TASK [file-signer : Create temporary Docker credentials] ***********************
+# deploy.yml: TASK [file-signer : Obtain a registry token with the instance role] ************
+# deploy.yml: TASK [file-signer : Authenticate Docker without putting the token in arguments] ***
+# deploy.yml: TASK [file-signer : Pull the approved digest] **********************************
+# deploy.yml: TASK [file-signer : Remove the temporary registry credentials] *****************
+# deploy.yml: TASK [file-signer : Clear the token fact] **************************************
+# deploy.yml: TASK [file-signer : Install the bundle contract check] *************************
+# deploy.yml: TASK [file-signer : Validate persistent file storage, TLS and signing authentication before launch] ***
+# deploy.yml: TASK [file-signer : Install the file signer service] ***************************
+# deploy.yml: TASK [file-signer : Start without restarting an already running signer] ********
+# deploy.yml: TASK [file-signer : Wait for the HTTPS application readiness response] *********
+# deploy.yml: TASK [file-signer : Confirm protected routes reject a missing bearer token] ****
+# Completed Ansible deploy.yml
+    # Subtest: graceful stop, unmount and redeploy preserve signing history
+    ok 3 - graceful stop, unmount and redeploy preserve signing history
+      ---
+      duration_ms: 318371.797875
+      type: 'test'
+      ...
+    # Subtest: EC2 reboot restores the service, disk and slashing protection
+    ok 4 - EC2 reboot restores the service, disk and slashing protection
+      ---
+      duration_ms: 35289.425625
+      type: 'test'
+      ...
+    1..4
+ok 1 - live AWS host: configuration, idempotence, remount and reboot
+  ---
+  duration_ms: 863448.22025
+  type: 'test'
+  ...
+1..1
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 863766.921084

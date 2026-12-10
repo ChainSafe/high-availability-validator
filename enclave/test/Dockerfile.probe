@@ -1,0 +1,12 @@
+ARG PROBE_IMAGE=nitro-probe-base
+FROM --platform=$BUILDPLATFORM nitro-hardware-tools AS tools
+FROM ${PROBE_IMAGE}
+ARG TARGETARCH
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+COPY --from=tools /tools/${TARGETARCH}/kernel-check /usr/local/bin/kernel-check
+COPY --from=tools /tools/${TARGETARCH}/raw-vsock /usr/local/bin/raw-vsock
+COPY probe-entrypoint.sh /usr/local/bin/probe-entrypoint
+RUN chmod 0755 /usr/local/bin/probe-entrypoint
+ENTRYPOINT []
+CMD ["/usr/local/bin/probe-entrypoint"]

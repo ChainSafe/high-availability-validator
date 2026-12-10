@@ -6,7 +6,7 @@ Two layers:
 
 | Layer | Location | Content |
 | --- | --- | --- |
-| `SlashingProtection` | Signer, one implementation | Rules, time bound, pruning, retry, in-memory floor |
+| `SlashingProtection` | Signer, one implementation | Rules, time bound, boot floor, pruning, retry, in-memory floor |
 | `ISlashingStore` | Signer, one implementation per backend | Dumb versioned key-value with compare-and-swap |
 
 Backends hold no slashing logic. Adding a backend = implementing 2 methods.
@@ -209,7 +209,7 @@ The last three are not transient: retrying cannot fix a wrong, missing or contra
 
 ## Rules
 
-Evaluated top to bottom; first match wins. Inside the window: exact protocol rules (as Lighthouse / Lodestar). Below it: lower bound (EIP-3076 minimal).
+Time bound and boot floor apply before either duty table, including identical re-signs. Within each table, first match wins. Inside the window: exact protocol rules (as Lighthouse / Lodestar). Below it: lower bound (EIP-3076 minimal).
 
 ### Time bound (both duties)
 
@@ -221,6 +221,38 @@ Evaluated top to bottom; first match wins. Inside the window: exact protocol rul
 | Attestation | `startTimeMs(firstSlot(targetEpoch)) > now + FUTURE_TOLERANCE_MS` |
 
 Prevents a forged far-future message from locking a key or creating a latent surround vote.
+
+### Boot floor (both duties)
+
+Capture one validated `clock.nowIntervalMs()` during `Signer.init()`, before accepting requests:
+
+```text
+bootSlot = floor((boot.latestMs + FUTURE_TOLERANCE_MS - genesisTimeMs) / SLOT_DURATION_MS)
+bootEpoch = floor(bootSlot / SLOTS_PER_EPOCH)
+```
+
+| Duty / case | Rule |
+| --- | --- |
+| Block | Refuse `slot <= bootSlot`. |
+| Attestation | Refuse `target <= bootEpoch` or `source < bootEpoch`. |
+| Identical re-sign | Same refusal, even if the store has the exact root. |
+| Pre-genesis | No floor only if `boot.latestMs + FUTURE_TOLERANCE_MS < genesisTimeMs`; within the tolerance window, slot/epoch 0 can already have been signed and must be fenced. |
+| Unavailable / invalid boot interval | `Signer.init()` rejects with `TIME_UNAVAILABLE`; no usable signer. Recovery requires a new initialization. |
+| Scope | Every `Signer`, including `SystemClock` / `--tee none` and embedded use. No opt-out or operator bypass. |
+| Refusal | `BOOT_FLOOR_REFUSED`, with `bootSlot` and `bootEpoch` metadata; no write. API: HTTP 412, existing `signer_sign_requests_total` result label. |
+| Lifetime | Immutable, all keys including keys loaded later; independent of store contents. Existing per-key in-memory floors remain. |
+| Liveness | Blocks resume after `bootSlot`; attestations need target above and justified source **at least** `bootEpoch`. Usually about two epochs with progressing justification; unbounded otherwise, including a fleet restart that prevents justification from progressing. |
+
+Safety argument (same network, correct prior signers obeying the time bound, intervals containing true time):
+prior duty start `<= prior.earliestMs + tolerance <= true boot time + tolerance <= boot.latestMs + tolerance`.
+Thus every prior block slot is `<= bootSlot`, and every prior attestation has `source <= target <= bootEpoch`.
+New slots/targets are strictly greater, excluding double proposals/votes and an old vote surrounding a new one;
+new `source >= bootEpoch >= old source` excludes a new vote surrounding an old one (strict source inequality).
+Consensus predicates: [proposer slashings][consensus-proposer], [attestation slashability][consensus-attester].
+
+This fence covers pre-boot authorizations, including delayed signature completion. Post-boot authorizations
+still depend on the store and live per-key floor; see [03d](./03d-storage-considerations.md#in-memory-rollback-floor).
+Defaults and remaining recovery work: [TODO 47](../../TODO.md).
 
 ### Block — request `(slot, signingRoot)`, record `r`
 
@@ -257,7 +289,7 @@ Safety of pruning: recorded history is surround-free, so every pruned entry has 
 
 ```ts
 class SlashingProtection {
-  /** Throws SIGNING_REFUSED | EARLY_SIGNING_ATTEMPT | STORE_UNAVAILABLE | STORE_CORRUPTED | TIME_UNAVAILABLE */
+  /** Throws SIGNING_REFUSED | BOOT_FLOOR_REFUSED | EARLY_SIGNING_ATTEMPT | STORE_UNAVAILABLE | STORE_CORRUPTED | TIME_UNAVAILABLE */
   checkAndSetBlock(pubkey: PubkeyHex, slot: Slot, signingRoot: Root): Promise<CheckAndSetResult>;
   checkAndSetAttestation(pubkey: PubkeyHex, source: Epoch, target: Epoch, signingRoot: Root): Promise<CheckAndSetResult>;
   /** Read-only. Throws STORE_UNAVAILABLE | STORE_CORRUPTED. */
@@ -289,6 +321,7 @@ enum AttestedStatus {
 Sign path:
 
 ```
+at init: capture bootSlot and bootEpoch from the validated upper endpoint + tolerance, or fail
 floor[key] = highest (slot | targetEpoch), entries and lowerBound included, this signer has read or written
 loop (max 3 attempts):
   {record} = store.get(key)
@@ -296,6 +329,7 @@ loop (max 3 attempts):
   floor[key] = high(record)
   now = clock.nowIntervalMs().earliestMs                     # synchronous; TIME_UNAVAILABLE on failure
   if time bound fails: throw EARLY_SIGNING_ATTEMPT
+  if boot floor fails: throw BOOT_FLOOR_REFUSED              # includes identical re-signs
   decision = rule(request, record)
   refuse         → throw SIGNING_REFUSED
   allow/no-write → return {wrote: false}
@@ -340,3 +374,6 @@ class SlashingInterchange {
 ```
 
 Uses the same record format and pruning as `SlashingProtection`. When it is called: the application (Q3).
+
+[consensus-proposer]: https://ethereum.github.io/consensus-specs/specs/phase0/beacon-chain/#proposer-slashings
+[consensus-attester]: https://ethereum.github.io/consensus-specs/specs/phase0/beacon-chain/#is_slashable_attestation_data

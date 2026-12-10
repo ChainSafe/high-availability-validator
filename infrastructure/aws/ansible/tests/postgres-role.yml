@@ -1,0 +1,13 @@
+# Requires a disposable AL2023 container prepared by roles/postgres/tests/install.sh.
+# Host operations are simulated by that test's /tmp/host-test/bin commands.
+- name: Exercise the actual PostgreSQL role and its rerun reporting
+  hosts: postgres-a
+  gather_facts: false
+  connection: community.docker.docker
+  vars:
+    ansible_host: "{{ test_container }}"
+    ansible_python_interpreter: /usr/bin/python3
+  environment:
+    PATH: /tmp/host-test/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  roles:
+    - postgres

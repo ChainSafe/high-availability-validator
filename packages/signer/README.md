@@ -59,6 +59,13 @@ Slot guards use conservative interval endpoints; block and attestation checks re
 
 Network NTS adapters and platform checks are not included; see [the clock package](../clock/README.md) and [the sourced design](../../specs/remote-signer/08-clock.md) for contracts, assumptions and deployment requirements.
 
+`Signer.init()` also captures a permanent boot floor from the upper endpoint plus the 2000 ms future
+tolerance. Blocks at/below its slot, attestations at/below its target epoch or with a source below that
+epoch, and identical re-signs there return `BOOT_FLOOR_REFUSED`. This applies to every clock and embedded
+use, without an opt-out. Attestations resume when justification reaches the boot epoch; without progress,
+the stall is unbounded. Pre-genesis startup has no floor only when the upper endpoint plus tolerance is
+still before genesis. See [rules and safety boundary](../../specs/remote-signer/03-slashing-store.md#boot-floor-both-duties).
+
 ## Store backends
 
 One entry point per backend and store, so an application loads only what it uses. The application builds the client or connection and owns its lifetime.

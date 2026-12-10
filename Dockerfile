@@ -1,7 +1,7 @@
-# Override to build from an image already on the machine, e.g. --build-arg NODE_IMAGE=node:24
-ARG NODE_IMAGE=node:24-slim
+# Override for the supported Node 24 fallback; pin the image digest for releases.
+ARG NODE_IMAGE=node:26.13.1-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1
 
-FROM ${NODE_IMAGE} AS build_src
+FROM ${NODE_IMAGE} AS build_deps
 WORKDIR /usr/app
 ENV CI=true
 RUN npm install -g corepack@0.36.0
@@ -20,34 +20,64 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
   # Fail here rather than cache a layer that cannot build.
   pnpm exec tsc --version
 
+# Linux validation with the same runtime used by the signer.
+FROM build_deps AS test_deps
+RUN apt-get update && apt-get install -y --no-install-recommends openssl procps && \
+  rm -rf /var/lib/apt/lists/*
+FROM test_deps AS test
 COPY . .
+RUN pnpm --filter "./packages/*" build && pnpm check-types && chown -R node:node /usr/app
+# Permission-denial tests must run without root's ability to bypass file modes.
+USER node
+RUN node node_modules/vitest/vitest.mjs run --project unit --project unit-minimal --silent && \
+  node node_modules/vitest/vitest.mjs run --project e2e --project e2e-mainnet --silent
 
 # TypeScript packages only: the native addon (bindings/) needs Zig and is not used without a TEE
+FROM build_deps AS build_src
+COPY . .
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
   pnpm install --frozen-lockfile --offline && \
-  pnpm --filter "./packages/*" build && \
+  pnpm --filter "./packages/*" build
+
+# Compile diagnostics only for the test image; keep them outside the package's lib/.
+FROM build_src AS build_probe
+RUN pnpm --filter @chainsafe/remote-signer build:probe
+
+FROM build_src AS build_prod
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
   pnpm clean:nm && \
   pnpm install --frozen-lockfile --prod --offline
 
-# Copy built src + node_modules to a new layer to prune unnecessary fs
+# Only what runs. The image, and with it an enclave's measurement, must not change with a
+# document or a test, hold a stray file from the builder's directory, or depend on the
+# builder's umask or on when pnpm ran (enclave/build/README.md "Application filesystem").
+FROM build_prod AS runtime
+RUN mkdir /out && \
+  cp -a --parents LICENSE node_modules \
+  packages/*/package.json packages/*/LICENSE packages/*/lib packages/*/bin packages/*/node_modules \
+  bindings/package.json bindings/LICENSE bindings/src bindings/node_modules /out/ && \
+  # pnpm's own bookkeeping, with the time of the install in it
+  rm /out/node_modules/.modules.yaml /out/node_modules/.pnpm-workspace-state-v1.json && \
+  # Git records only the executable bit; the rest of a checked-out mode is the builder's umask
+  find /out -name node_modules -prune -o -exec chmod u=rwX,go=rX {} +
+
 FROM ${NODE_IMAGE} AS remote-signer
 WORKDIR /usr/app
-COPY --from=build_src /usr/app .
+COPY --from=runtime /out .
 
 ENTRYPOINT ["node", "./packages/remote-signer/bin/remote-signer.js"]
 
 # Drop-in for the Web3Signer image in kurtosis' ethereum-package: the entrypoint translates the
 # Web3Signer command line the package passes into `remote-signer start` flags. Testing only.
 FROM remote-signer AS kurtosis
-COPY kurtosis/entrypoint.sh /usr/local/bin/kurtosis-entrypoint
-RUN chmod +x /usr/local/bin/kurtosis-entrypoint
+COPY --chmod=0755 kurtosis/entrypoint.sh /usr/local/bin/kurtosis-entrypoint
 ENTRYPOINT ["/usr/local/bin/kurtosis-entrypoint"]
 
 # ---- AWS Nitro (05a, enclave/README.md) ----
 
 # Zig for the native addon (vsock, NSM), pinned by the hash in ziglang.org/download/index.json.
 # One stage per architecture: only the one for the target platform is built.
-# The addon targets glibc 2.28, the oldest Node.js 24 runs on (nodejs/node BUILDING.md): built
+# The addon targets glibc 2.28, the Node.js 24/26 floor (nodejs/node BUILDING.md): built
 # against this image's own glibc it does not load on Amazon Linux 2023 (glibc 2.34).
 FROM ${NODE_IMAGE} AS zig-arm64
 ENV ZIG_TARGET=aarch64-linux-gnu.2.28
@@ -68,8 +98,16 @@ WORKDIR /usr/app
 COPY build.zig build.zig.zon LICENSE ./
 COPY packages-zig packages-zig
 COPY bindings/napi bindings/napi
-# The Zig dependencies are fetched here; build.zig.zon pins each by hash
-RUN /opt/zig/zig build build-lib:bindings -Dtarget="${ZIG_TARGET}" -Doptimize=ReleaseSafe -Dcpu=baseline \
+# Use BuildKit's HTTPS downloader; Zig's TLS client can fail fetching these archives.
+# Keep these commits/checksums in sync with build.zig.zon. Zig verifies the package
+# content hashes independently; an offline build cannot silently fetch another input.
+ADD --checksum=sha256:646916ec05d39b74b10375467e67ae4ae88969d3184c0ddade99d099ffcc54ec \
+  https://github.com/chainsafe/zbuild/archive/f7d5f19de09f2808e54acf599605f9e18c9bd804.tar.gz /tmp/zig-deps/zbuild.tar.gz
+ADD --checksum=sha256:031bee6535123ea00439d87c1cff28239f6ee45f96d61a4ba27b88e6583217ec \
+  https://github.com/ChainSafe/zapi/archive/0cc6b2cd22e5a7be1a204bc4a1d13b0a368b3f69.tar.gz /tmp/zig-deps/zapi.tar.gz
+RUN --network=none /opt/zig/zig fetch /tmp/zig-deps/zbuild.tar.gz && \
+  /opt/zig/zig fetch /tmp/zig-deps/zapi.tar.gz && \
+  /opt/zig/zig build build-lib:bindings -Dtarget="${ZIG_TARGET}" -Doptimize=ReleaseSafe -Dcpu=baseline \
   --prefix bindings/zig-out
 
 # The signer with its native addon: what both sides of the vsock channel run
@@ -88,15 +126,17 @@ CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave", 
 
 # Enclave image of the hardware probe: diagnostics only, not a signer
 FROM nitro AS enclave-probe
+COPY --from=build_probe /usr/app/packages/remote-signer/test-build /usr/app/packages/remote-signer/test-build
 ENTRYPOINT []
-CMD ["node", "/usr/app/packages/remote-signer/bin/remote-signer.js", "enclave-probe", "--tee", "nitro"]
+CMD ["node", "/usr/app/packages/remote-signer/test-build/test/probe/run.js", "enclave-probe", "--tee", "nitro"]
 
 # The parent instance's files, for `docker build --target parent --output type=local,dest=<dir>`:
-# the forwarder is the same executable, run with the Node.js binary next to it
+# the forwarder is the same executable, run with the Node.js binary next to it.
+# Host glibc, libstdc++ and libatomic must be installed (enclave/README.md).
 FROM scratch AS parent
 COPY --from=nitro /usr/app /app
 COPY --from=nitro /usr/local/bin/node /bin/node
-COPY enclave/parent/remote-signer /bin/remote-signer
+COPY --chmod=0755 packages/remote-signer/bin/nitro-parent.sh /bin/remote-signer
 
 # The default target is the plain signer
 FROM remote-signer

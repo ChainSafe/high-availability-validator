@@ -16,8 +16,8 @@ They hold if all of these hold:
 | A2 | The signer image is correct, and its published measurement is the one in the KMS key policy | Key extraction, slashable signature |
 | A3 | KMS releases the bundle key only under that policy; no other principal can decrypt | Key extraction |
 | A4 | Bundles are created on a trusted machine; plaintext keys do not persist outside them | Key extraction |
-| A5 | The slashing store gives linearizable per-key compare-and-swap, is never rolled back, and its administrator is honest | Slashable signature |
-| A6 | The slashing store's server time is correct | Far-future signature (key lockout, latent surround vote) |
+| A5 | The slashing store gives linearizable, durable per-key authorization and no tampering/rollback of post-boot duties. The [boot floor](./03-slashing-store.md#boot-floor-both-duties) fences pre-boot history; live freshness and an honest authorization authority remain required | Slashable signature |
+| A6 | Injected clock intervals contain true time under [08](./08-clock.md)'s trust assumptions; all prior signers obey the same network time bound | Far-future signature (key lockout, latent surround vote) |
 | A7 | No copy of a key signs outside this store | Slashable signature |
 
 Not assumed (may be malicious): the operator at runtime, the machine outside the TEE, the Nitro forwarder, the network, the load balancer, launch flags, API clients.
@@ -70,6 +70,7 @@ graph LR
 | [aws-implementation.md](./aws-implementation.md) | Ohio On-Demand instance comparison, colocated PostgreSQL, EBS versus local NVMe, and the hardware benchmark plan |
 | [05b-tee-gcp.md](./05b-tee-gcp.md) | GCP Confidential Space: launcher, attestation token, workload identity federation, Cloud KMS; the mutable release rule |
 | [05c-tee-azure.md](./05c-tee-azure.md) | Azure confidential containers: CCE policy, SNP report, Azure Attestation, Key Vault secure key release |
+| [05d-nitro-kernel.md](./05d-nitro-kernel.md) | Nitro enclave kernel: AWS's design as the baseline, invariants, every deviation with its risk, tests, decisions |
 | [06-cli-api.md](./06-cli-api.md) | CLI, Web3Signer API, TLS, metrics |
 | [07-load-balancing.md](./07-load-balancing.md) | Load balancer requirements, settings, failover behaviour |
 | [08-clock.md](./08-clock.md) | Time sources and their trust per platform, proposed clock design, open items |
@@ -87,15 +88,11 @@ Out of scope. Not planned.
 - `/reload`.
 - Execution-layer (eth1) signing.
 
-## Todos
+## Task tracking
 
-Not in this draft. Planned or possible later.
-
-- Lodestar validator client flag to send the bearer token (06 Authentication).
-- Keymanager API on the remote signer. `Signer` has the methods; they are not wired to the API because a change cannot reach all N signers. When added: same bearer-token authentication as Lodestar's keymanager API; persistence in the application.
-- Post-quantum keys. The interface must allow them; not implemented.
-- Content policy for validator registrations (fee recipient allowlist, gas limit bounds, timestamp bound). Today registrations are signed for any `signing` client.
-- Stateless validity checks on attestation data that Lodestar's validator makes (`target.epoch` equals the epoch of `slot`; `index` is 0 after Electra). For team discussion.
+All planned and deferred work is tracked in the repository [TODO](../../TODO.md).
+Bearer-token client support is item 12; the former deferred list is items 43–46.
+Keep task status there; this document records the design and its rationale.
 
 ## Decisions
 

@@ -433,7 +433,7 @@ describe("Signer / flows", () => {
     it("uses an already started clock, refuses expired time without I/O and recovers only in the background", async () => {
       vi.useFakeTimers();
       let mono = 0;
-      const anchor = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
+      const anchor = GENESIS_TIME * 1000 + SLOT * SLOT_MS - 3000;
       const sample = vi.fn(async () => ({earliestMs: anchor + mono, latestMs: anchor + mono + 10, monotonicMs: mono}));
       const clock = new QuorumClock({
         sources: Array.from({length: 5}, (_, i) => ({operatorId: `${i}`, sample})),
@@ -449,6 +449,7 @@ describe("Signer / flows", () => {
         expect(sample).not.toHaveBeenCalled(); // Signer.init does not start an application-owned clock.
         await clock.start();
         const {signer, pubkey, stub} = await setup({clock});
+        mono = 1500; // The next slot is now signable, above the captured boot floor.
         try {
           const fi = forkInfoAt(config, SLOT);
           await expect(signer.signPayloadAttestation(pubkey, payloadAtt(SLOT), fi)).resolves.toHaveLength(96);
@@ -492,8 +493,9 @@ describe("Signer / flows", () => {
 
     it("trusted host: SystemClock is the only time source for every flow", async () => {
       vi.useFakeTimers({toFake: ["Date"]});
-      vi.setSystemTime(GENESIS_TIME * 1000 + SLOT * SLOT_MS);
+      vi.setSystemTime(GENESIS_TIME * 1000 - SLOT_MS);
       const {signer, pubkey, stub, slotStartMs, setStoreTimeMs} = await setup({clock: new SystemClock()});
+      vi.setSystemTime(slotStartMs(SLOT));
       const fi = forkInfoAt(config, SLOT);
       const before = stub.calls.length;
 
@@ -636,12 +638,13 @@ describe("Signer / flows", () => {
     });
 
     it("rechecks bounded time on a CAS retry and leaves no watermark when quorum is lost", async () => {
-      const time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
+      let time = GENESIS_TIME * 1000 - SLOT_MS;
       const clock = {
         ...fixedClock(() => time),
         nowIntervalMs: vi.fn(() => ({earliestMs: time, latestMs: time + 100})),
       };
       const {signer, pubkey, stub, memory} = await setup({clock});
+      time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
       stub.putHook = async () => {
         clock.nowIntervalMs.mockImplementation(() => {
           throw new ClockUnavailableError("No quorum");
@@ -656,13 +659,14 @@ describe("Signer / flows", () => {
     });
 
     it("reads bounded time synchronously for fork checks and refuses unavailable readings", async () => {
-      const time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
+      let time = GENESIS_TIME * 1000 - SLOT_MS;
       const clock = {
         nowMs: () => time,
         estimateNowMs: () => null,
         nowIntervalMs: vi.fn(() => ({earliestMs: time, latestMs: time + 100})),
       };
       const {signer, pubkey} = await setup({clock});
+      time = GENESIS_TIME * 1000 + SLOT * SLOT_MS;
       const fi = forkInfoAt(config, SLOT);
       await expect(signer.signBlock(pubkey, header(SLOT), fi)).resolves.toHaveLength(96);
       await expect(signer.signAggregationSlot(pubkey, SLOT, fi)).resolves.toHaveLength(96);
