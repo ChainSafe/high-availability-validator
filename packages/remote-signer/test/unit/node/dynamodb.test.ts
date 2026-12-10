@@ -21,6 +21,7 @@ import {
   MemoryTable,
   TEST_CREDENTIALS,
   awsError,
+  bootBeforeGenesis,
   captureLogger,
   frontStore,
   memoryDynamoDb,
@@ -600,13 +601,15 @@ describe("dynamodb store", () => {
         api: {tls: {cert: tls.cert, key: tls.key}, auth: {signing: [hashToken(SIGNING_TOKEN)]}},
       });
       config.network.genesisValidatorsRoot = root;
-      const node = await SignerNode.init({
-        launch: testLaunchConfig({tee: "nitro", history: {enabled: true, retentionDays}}),
-        config,
-        logger: log.logger,
-        platform: untrustedPlatform(),
-        clock: {createTimeSource: fakeTimeSources().create},
-      });
+      const node = await bootBeforeGenesis(() =>
+        SignerNode.init({
+          launch: testLaunchConfig({tee: "nitro", history: {enabled: true, retentionDays}}),
+          config,
+          logger: log.logger,
+          platform: untrustedPlatform(),
+          clock: {createTimeSource: fakeTimeSources().create},
+        })
+      );
       nodes.push(node);
       return node;
     }

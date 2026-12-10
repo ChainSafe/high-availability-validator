@@ -28,6 +28,7 @@ import {
   TEST_CREDENTIALS,
   TEST_REGION,
   awsError,
+  bootBeforeGenesis,
   captureLogger,
   dynamoDbLocalBackend,
   frontStore,
@@ -193,11 +194,13 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
     config: Partial<SignerConfig> = {},
     retentionDays = 0
   ): Promise<SignerNode> {
-    const node = await SignerNode.init({
-      launch: testLaunchConfig({history: {enabled: true, retentionDays}}),
-      config: testSignerConfig({store, ...config}),
-      logger: log.logger,
-    });
+    const node = await bootBeforeGenesis(() =>
+      SignerNode.init({
+        launch: testLaunchConfig({history: {enabled: true, retentionDays}}),
+        config: testSignerConfig({store, ...config}),
+        logger: log.logger,
+      })
+    );
     nodes.push(node);
     return node;
   }
@@ -385,17 +388,19 @@ describe.skipIf(LOCAL === undefined)("dynamodb store, DynamoDB Local", () => {
     afterAll(() => fs.rmSync(tls.dir, {recursive: true, force: true}));
 
     function startInTee(store: DynamoDbStorePayload, platform: TeePlatform): Promise<SignerNode> {
-      return SignerNode.init({
-        launch: testLaunchConfig({tee: "nitro"}),
-        config: testSignerConfig({
-          store,
-          api: {tls: {cert: tls.cert, key: tls.key}, auth: {signing: [hashToken(SIGNING_TOKEN)]}},
-        }),
-        logger: log.logger,
-        platform,
-        // Time from a quorum of operators, as every TEE: stand-ins that answer from this machine's clock
-        clock: {createTimeSource: fakeTimeSources().create},
-      }).then((node) => {
+      return bootBeforeGenesis(() =>
+        SignerNode.init({
+          launch: testLaunchConfig({tee: "nitro"}),
+          config: testSignerConfig({
+            store,
+            api: {tls: {cert: tls.cert, key: tls.key}, auth: {signing: [hashToken(SIGNING_TOKEN)]}},
+          }),
+          logger: log.logger,
+          platform,
+          // Time from a quorum of operators, as every TEE: stand-ins that answer from this machine's clock
+          clock: {createTimeSource: fakeTimeSources().create},
+        })
+      ).then((node) => {
         nodes.push(node);
         return node;
       });
