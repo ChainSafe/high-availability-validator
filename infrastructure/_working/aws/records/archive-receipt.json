@@ -1,0 +1,37 @@
+{
+  "bucket": "hav-terraform-state-304817156294-us-east-2",
+  "region": "us-east-2",
+  "prefix": "resource-records/20261210T053712Z",
+  "objects": [
+    {
+      "key": "resource-records/20261210T053712Z/RESOURCE-LOG.md",
+      "version": "K0BOu4fxX1Ztl1cRUotqbukET2O04Y21",
+      "sha256": "594744db898b0e1c591edae025b2bbab8c0a9db69054067fa38e4fa35e488450",
+      "bytes": 137044
+    },
+    {
+      "key": "resource-records/20261210T053712Z/snapshots/branch-before-reorganization.md",
+      "version": "xNfv6_2H003nShSU_FiErINyitu_Bbua",
+      "sha256": "159da8b4528d99b461e788f1553853016190632cf6c21f24389e0eeb6c4fca37",
+      "bytes": 55515
+    },
+    {
+      "key": "resource-records/20261210T053712Z/snapshots/main-before-reorganization.md",
+      "version": "ZS5PYrxPwxWipmKz5bNbVdo8kw._FzWN",
+      "sha256": "927aa5bf5e7a1cbec658fdf010d0fcc2261decc261f28981e34c02b1861e39ab",
+      "bytes": 94754
+    },
+    {
+      "key": "resource-records/20261210T053712Z/snapshots/original-f91eba36ababe184dbe8ea6191b90bbe9143cfafe312d3a3ea2e94d33148c765-RESOURCE-LOG.md",
+      "version": "ikA355rHO5FbGhNPiOfx_cuNJGcLQa1h",
+      "sha256": "f91eba36ababe184dbe8ea6191b90bbe9143cfafe312d3a3ea2e94d33148c765",
+      "bytes": 55799
+    },
+    {
+      "key": "resource-records/20261210T053712Z/events.jsonl",
+      "version": "e_VAcK7b0TWkJH3bORWsYHflC7oh74K6",
+      "sha256": "32d1c61e29410bc96a3c4f2e4501cd7c13a4a5fdb88aaead075063be2c0c8cb8",
+      "bytes": 3730
+    }
+  ]
+}
