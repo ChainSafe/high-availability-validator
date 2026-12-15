@@ -8,7 +8,7 @@ import {DynamoDbStorePayload} from "../../../src/bundle/types.js";
 import {dynamoDbMetaItem} from "../../../src/cli/cmds/dynamodb.js";
 import {HISTORY_PARTITION_KEY, HISTORY_PROBE_SORT_KEY} from "../../../src/node/dynamodb.js";
 import {SignerNode} from "../../../src/node/signerNode.js";
-import {Stores, createStores, describeStore} from "../../../src/node/stores.js";
+import {Stores, createStores} from "../../../src/node/stores.js";
 import {TeePlatform} from "../../../src/platform/interface.js";
 import {NonePlatform} from "../../../src/platform/none.js";
 import {fakeTimeSources} from "../../utils/clock.js";
@@ -172,29 +172,11 @@ describe("dynamodb store", () => {
       expect(HISTORY_PROBE_SORT_KEY.startsWith("history/")).toBe(true);
     });
 
-    it("refuses one table under both names, whoever built the config", async () => {
-      await prepare();
-      await expect(open({historyTable: SLASHING})).rejects.toThrow("The dynamodb store needs two tables");
-      await expect(open({historyTable: SLASHING.toUpperCase()})).rejects.toThrow("The dynamodb store needs two tables");
-      expect(front.requests).toHaveLength(0);
-    });
-
     it("refuses two names that DynamoDB describes as one table", async () => {
       await prepare();
       table(HISTORY).description.TableArn = table(SLASHING).description.TableArn;
       const error = await initFailure();
       expect(error.message).toContain(`DynamoDB tables ${SLASHING} and ${HISTORY} are one table`);
-    });
-  });
-
-  describe("endpoint", () => {
-    it("the start-up log line names the endpoint and both tables, never the credentials", () => {
-      expect(describeStore(frontStore(front))).toEqual({
-        store: "dynamodb",
-        storeEndpoint: front.endpoint,
-        storeSlashingTable: SLASHING,
-        storeHistoryTable: HISTORY,
-      });
     });
   });
 

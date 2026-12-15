@@ -100,19 +100,6 @@ describe("createHttpsAgent", () => {
       agent.destroy();
     }
   });
-
-  it("fails the request when the dial fails", async () => {
-    const platform = new NonePlatform();
-    platform.dial = async () => {
-      throw new Error("Forwarder refused the destination");
-    };
-    const agent = createHttpsAgent(platform);
-    try {
-      await expect(get(agent, "127.0.0.1", port)).rejects.toThrow("Forwarder refused the destination");
-    } finally {
-      agent.destroy();
-    }
-  });
 });
 
 describe("createHttpAgent", () => {

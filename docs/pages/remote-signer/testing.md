@@ -4,20 +4,23 @@ The signer has one rule above all others: a failure may cost a signature, it mus
 
 ## Layers
 
-| Layer       | What runs                                                                                                         | Where                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Unit        | Functions and classes in isolation, plus the whole signer in-process over real HTTP and HTTPS                     | `packages/*/test/unit`                                          |
-| End to end  | The built executable as a child process, driven over its API                                                      | `packages/remote-signer/test/e2e-mainnet/remoteSigner.test.ts`  |
-| Hardening   | The same executable under hostile clients, a damaged store, crashes                                               | `packages/remote-signer/test/e2e-mainnet/hardening.test.ts`     |
-| Devnet      | Two signers holding all 256 validator keys of a private network, with lodestar beacon nodes and validator clients | `kurtosis/`                                                     |
-| Adversarial | A rogue client attacking the devnet's signers, then an audit of everything they signed                            | `kurtosis/adversarial/`                                         |
-| Load        | 8,000 keys in one signer                                                                                          | `packages/remote-signer/test/perf/loadTest.mjs`                 |
-| DynamoDB    | The signer on a [DynamoDB store](./dynamodb-store.md), against DynamoDB Local. Only when its address is given.    | `packages/remote-signer/test/e2e-mainnet/dynamodbStore.test.ts` |
+| Layer       | What runs                                                                                                                                                                    | Where                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Unit        | Functions and classes in isolation, in memory: no socket, no child process, no start of the whole signer. Temporary files only.                                              | `packages/*/test/unit`                                          |
+| In process  | The whole signer, the forwarder and the clients of the store, the time sources and the instance metadata service, in one process over real sockets, against stand-in servers | `packages/*/test/e2e-mainnet`, in folders named as in `src`     |
+| End to end  | The built executable as a child process, driven over its API                                                                                                                 | `packages/remote-signer/test/e2e-mainnet/remoteSigner.test.ts`  |
+| Hardening   | The same executable under hostile clients, a damaged store, crashes                                                                                                          | `packages/remote-signer/test/e2e-mainnet/hardening.test.ts`     |
+| Devnet      | Two signers holding all 256 validator keys of a private network, with lodestar beacon nodes and validator clients                                                            | `kurtosis/`                                                     |
+| Adversarial | A rogue client attacking the devnet's signers, then an audit of everything they signed                                                                                       | `kurtosis/adversarial/`                                         |
+| Load        | 8,000 keys in one signer                                                                                                                                                     | `packages/remote-signer/test/perf/loadTest.mjs`                 |
+| DynamoDB    | The signer on a [DynamoDB store](./dynamodb-store.md), against DynamoDB Local. Only when its address is given.                                                               | `packages/remote-signer/test/e2e-mainnet/dynamodbStore.test.ts` |
 
 ```bash
 pnpm test:unit
-pnpm --filter "./packages/*" build && pnpm vitest run --project e2e-mainnet packages/remote-signer
+pnpm --filter "./packages/*" build && pnpm test:e2e
 ```
+
+`test:unit` takes a few seconds. `test:e2e` runs the in-process, end-to-end, hardening and DynamoDB layers of every package, and needs the build: the end-to-end layers start the built executable.
 
 ## Signing
 
@@ -27,7 +30,7 @@ pnpm --filter "./packages/*" build && pnpm vitest run --project e2e-mainnet pack
 | A supplied signing root that does not match the message is refused                                                                                | Unit, end to end                                                                                  |
 | A message for another network or another fork is refused                                                                                          | Unit, end to end, adversarial                                                                     |
 | A message is only signed if it re-encodes to exactly what was sent: no hex in number fields, no negative or fractional numbers, no unknown fields | Unit; adversarial (250 malformed requests, none signed)                                           |
-| A voluntary exit needs the admin token                                                                                                            | Unit, end to end, adversarial                                                                     |
+| A voluntary exit needs the admin token                                                                                                            | In process, end to end, adversarial                                                               |
 
 ## Slashing protection
 
@@ -62,8 +65,8 @@ Last run: 129 blocks and 1,024 attestations over 256 keys, 337 signatures obtain
 | A client that connects and sends nothing, half a header, half a body, or one header line every half second is disconnected within 2 to 5 seconds | Hardening                                        |
 | 300 idle connections do not affect signing or shutdown                                                                                           | Hardening                                        |
 | Garbage on the wire (a TLS handshake on a plain port, invalid HTTP, 100,000-character paths, 5,000 headers) gets `400` or a closed connection    | Hardening                                        |
-| Without a valid token the answer is `401` from the headers alone; the body is never read                                                         | Unit                                             |
-| Malformed JSON, wrong types, oversized bodies, deep nesting, wrong public keys: never `200`, never `5xx`                                         | Unit, adversarial                                |
+| Without a valid token the answer is `401` from the headers alone; the body is never read                                                         | In process                                       |
+| Malformed JSON, wrong types, oversized bodies, deep nesting, wrong public keys: never `200`, never `5xx`                                         | Unit, in process, adversarial                    |
 | 2,000 valid requests at once                                                                                                                     | Adversarial: all answered in about half a second |
 
 ## Damaged store and crashes
@@ -99,7 +102,7 @@ Last run: 129 blocks and 1,024 attestations over 256 keys, 337 signatures obtain
 - A full disk, and slow or network file systems.
 - Deleting a key's record **and then restarting**: the signer no longer knows the record existed. Protect the data directory.
 - Long runs. The longest devnet run was about half an hour.
-- TLS and bearer tokens on the devnet: lodestar's validator client cannot send a token, so the devnet runs without both. They are covered by unit and end-to-end tests.
+- TLS and bearer tokens on the devnet: lodestar's validator client cannot send a token, so the devnet runs without both. They are covered by in-process and end-to-end tests.
 
 ## Running the adversarial tests
 

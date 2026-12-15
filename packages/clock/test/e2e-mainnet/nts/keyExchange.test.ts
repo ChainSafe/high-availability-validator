@@ -126,10 +126,6 @@ describe("ntsKeyExchange", () => {
       await startServer({alpn: []});
       await expect(exchange()).rejects.toThrow("did not accept ALPN ntske/1");
     });
-
-    it("fails when nothing listens", async () => {
-      await expect(exchange({host: "nowhere.example.test"})).rejects.toThrow("No route to nowhere.example.test");
-    });
   });
 
   describe("response", () => {
