@@ -5,8 +5,8 @@ All hosts are On-Demand `m7g.xlarge` (Arm64/Graviton3, four vCPUs), in `us-east-
 Each recipe owns its own VPC, public routes, Elastic IPs, SSM transfer bucket and Terraform state.
 Use only disposable test keys/data: destroy removes all storage owned by the recipe.
 
-[Admin setup and cleanup](./admin/README.md) · [Secrets uploader](./secrets-uploader/README.md) ·
-[DevOps](./devops/README.md).
+[Admin setup and cleanup](OPERATIONS.md) · [Secrets uploader](SECRETS.md) ·
+[DevOps](MAINTENANCE.md).
 
 Terraform provisions infrastructure only. Ansible bootstrap is invoked manually, is restricted to
 admin/root, and preserves existing files and services on reruns. There is no public SSH or metrics
@@ -18,6 +18,6 @@ Signing, public-key listing and attestation routes are protected when auth is co
 
 Bootstrap installs Nitro prerequisites, but does not launch a signer. The application branch
 must supply the Arm64 parent/EIF, approved key release, bundle-held store credentials, and DynamoDB wiring;
-see the [concise handoff and interface contract](../DYNAMODB-HANDOFF.md).
+see the [concise handoff and interface contract](../../docs/application-contract.md).
 The host IAM role can read/write table bytes; application encryption and integrity checks inside
 the enclave are required. SSE at rest alone does not make this an enclave-only database.

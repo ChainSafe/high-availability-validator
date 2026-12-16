@@ -1,0 +1,6 @@
+{
+  "aws_account_id": "123456789012",
+  "state_bucket_name": "replace-with-your-existing-state-bucket",
+  "bootstrap_admin_role_arn": "arn:aws:iam::123456789012:role/InfrastructureAdmin",
+  "region": "us-east-2"
+}

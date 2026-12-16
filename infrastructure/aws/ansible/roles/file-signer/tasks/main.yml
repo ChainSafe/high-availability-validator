@@ -93,7 +93,7 @@
       register: docker_credentials
     - name: Obtain a registry token with the instance role
       ansible.builtin.command:
-        argv: [aws, ecr, get-login-password, --region, us-east-2]
+        argv: [aws, ecr, get-login-password, --region, "{{ ansible_aws_ssm_region }}"]
       register: registry_token
       changed_when: false
       no_log: true

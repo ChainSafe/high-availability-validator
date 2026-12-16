@@ -5,20 +5,68 @@ the unit/e2e project globs and do not require a new root Vitest configuration. R
 repository's existing `tsx` dependency. No test here deposits keys or broadcasts signatures to an
 Ethereum network. Use only the fresh fixture produced by `prepare.ts`.
 
+The separate opt-in `terraformState.test.ts` suite checks the live shared S3 state foundation,
+including competing Terraform locks. It needs no signer fixture; see the
+[state deployment workflow](../../../../infrastructure/aws/bootstrap/terraform-state/README.md#live-validation).
+
+
+AWS host suites require `AWS_REGION`, `AWS_EXPECTED_ACCOUNT_ID`, an absolute `SIM_INVENTORY` JSON
+path, `SIM_DEPLOYMENT_DIR` pointing to the Terraform recipe root, and a private `AWS_RESOURCE_LOG`
+JSONL path. `SIM_RUNTIME` selects the fixture and output directory. Credentials use the normal AWS
+chain, including an operator's optional `AWS_PROFILE`; no profile name or state backend is assumed.
+Set `TF_DATA_DIR` to the installation's initialization directory when it is outside the recipe.
+The account pin is checked against STS before disruptive host tests. Inventory role/resource checks
+remain in place. Neither suite reads Terraform's internal backend metadata or writes a Git-tracked log.
+
+## HA DynamoDB on trusted hosts
+
+Use the [three-host runbook](../../../../infrastructure/aws/deployments/ha-dynamodb-signer/HOST-TRUSTED.md)
+to provision `tee = "none"`, initialize fresh tables, and prepare a bundle with the optional
+third `prepare.ts` argument. Set `SIM_DEPLOYMENT_DIR` to that installation's Terraform root,
+`SIM_RUNTIME` to its fixture, and your own AWS credentials. Activate the Ansible virtual
+environment, put `session-manager-plugin` on PATH, and set `TERRAFORM` if needed.
+
+```sh
+# Shared API assertions through the NLB; writes the baseline receipts first.
+pnpm exec tsx --test packages/remote-signer/test/sim/fileSigner.test.ts
+pnpm exec tsx --test packages/remote-signer/test/sim/haDynamoDb.test.ts
+SIM_PERF=1 SIM_SECONDS=10 SIM_CONCURRENCY=4 SIM_RUN_LABEL=ha-dynamodb-arm64 \
+  pnpm exec tsx --test packages/remote-signer/test/sim/performance.test.ts
+```
+
+The HA suite checks every replica through SSM port forwarding, with TLS CA and endpoint-name
+verification. It checks shared block/attestation history, concurrent conflicting proposals,
+container hardening, idempotent Ansible reruns, NLB behavior with two/one/zero working targets,
+store connectivity loss on one/all hosts, process crash recovery, and an actual EC2 reboot.
+Store outages reject both accepted retries and conflicting requests. Three host-trusted signers
+using DynamoDB have no signer voting quorum: one remaining healthy signer can continue.
+
+The suite restores its firewall rules and services and closes its test sessions in cleanup.
+It appends session creation/termination and reboot events to `AWS_RESOURCE_LOG`; archive that private journal
+after the run. Keep `ha-results.json` in the ignored runtime directory or private artifact storage.
+Do not commit run output. NLB convergence timings include SSM control latency and are observations, not
+an availability SLA. SSM tunnels validate replica correctness; use the public NLB path for the
+performance run. Preserve the HA host metadata alongside that result. A process stop is not an
+AZ outage, and the short performance workload still measures retries rather than fresh writes.
+
 From the repository root, install dependencies and build the application:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter './packages/*' build
-export AWS_PROFILE=lodestar-stage
+export AWS_PROFILE=your-profile
+export AWS_REGION=us-east-2
+export AWS_EXPECTED_ACCOUNT_ID=123456789012
 export SIM_DEPLOYMENT_DIR="$PWD/infrastructure/aws/deployments/single-file-signer/admin"
-export SIM_RUNTIME="$SIM_DEPLOYMENT_DIR/runtime"
+export SIM_INVENTORY=/absolute/private/installation/inventory.json
+export SIM_RUNTIME=/absolute/private/installation/runtime
+export AWS_RESOURCE_LOG=/absolute/private/installation/resource-events.jsonl
 ```
 
 For AWS lifecycle tests, activate the deployment's Ansible virtual environment first. On macOS
 also set `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` as documented in its controller setup.
 
-Follow the deployment README to provision and bootstrap a host, using its resource-journaling
+Follow the deployment README to provision and bootstrap a host, using the optional resource-journaling
 wrapper. Prepare the runtime after its endpoint exists and before creating `runtime/application.yml`:
 
 ```sh
@@ -81,8 +129,8 @@ status and signature are checked for every request, and a BLS signature is verif
 before measurement. The result records successes, failures, throughput and p50/p95/p99/max latency
 in a bounded histogram. It includes client architecture/runtime, concurrency, duration, and the
 host observation (instance type/AMI, CPU architecture/count, memory, image digest/source revision)
-when the AWS host suite has produced one. Results are written under `SIM_RUNTIME` and can be copied
-to `test/sim/results/` for review after checking that they contain no secrets. Missing host metadata
+when the AWS host suite has produced one. Results are written under ignored `SIM_RUNTIME`.
+Store reviewed reports as private/CI artifacts; `test/sim/results/` is also ignored. Missing host metadata
 means the run is not sufficient for an architecture comparison.
 
 Use the same source, key count, request mix, concurrency and load-generator placement when comparing
@@ -100,6 +148,10 @@ key release, DynamoDB adapters and bundle-held store credentials before they can
 results. Boot-only KMS credentials do not require runtime refresh; test expiry/refresh if temporary
 credentials are later used for the running database client.
 
-After each run, retain the reviewed results and append resource deletion events to the committed
+After each run, retain reviewed results outside Git and append resource deletion events to the committed
 cloud log while tearing down resources through the deployment workflow. Delete private fixture
 files after successful cleanup; preserve the lifecycle log permanently.
+
+Commit test cases, helpers and run instructions. Generated JSON, TAP, transcripts, host inventories
+and benchmark reports are runtime artifacts and must not be committed. Summarize relevant validation
+in the PR description. Lifecycle events go to the explicitly selected private `AWS_RESOURCE_LOG`, independent of source control.

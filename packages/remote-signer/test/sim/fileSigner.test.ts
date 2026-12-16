@@ -7,7 +7,7 @@ import {after, describe, test} from "node:test";
 import {rootCertificates} from "node:tls";
 import {additionalDuties, assertSignature, assertStatus, createClient, readFixture, runtimeDirectory} from "./utils.js";
 
-describe("live file signer API", {concurrency: false, timeout: 120000}, () => {
+describe("live signer API", {concurrency: false, timeout: 120000}, () => {
   const fixture = readFixture();
   const client = createClient(fixture);
   const route = `/api/v1/eth2/sign/${fixture.pubkey}`;
@@ -25,7 +25,10 @@ describe("live file signer API", {concurrency: false, timeout: 120000}, () => {
   });
   test("does not serve the API over plaintext HTTP", async () => {
     const url = new URL("/upcheck", fixture.endpoint);
+    // URL normalizes HTTPS port 443 to an empty string. Preserve that listener when changing protocol.
+    const port = url.port || "443";
     url.protocol = "http:";
+    url.port = port;
     const status = await new Promise<number | undefined>((resolve, reject) => {
       const req = http.get(url, (res) => {
         res.resume();

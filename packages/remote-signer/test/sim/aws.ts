@@ -6,10 +6,46 @@ import {setTimeout} from "node:timers/promises";
 import {promisify} from "node:util";
 
 const exec = promisify(execFile);
+/** Explicit operator inputs, independent of Terraform backend implementation details. */
+export function readAwsTarget(): {account: string; region: string} {
+  const account = process.env.AWS_EXPECTED_ACCOUNT_ID;
+  const region = process.env.AWS_REGION;
+  assert(account && /^\d{12}$/.test(account), "Set AWS_EXPECTED_ACCOUNT_ID to exactly one 12-digit account");
+  assert(region && /^[a-z]{2}(?:-[a-z]+)+-\d+$/.test(region), "Set AWS_REGION explicitly");
+  return {account, region};
+}
+
+export function inventoryPath(): string {
+  const inventory = process.env.SIM_INVENTORY;
+  assert(inventory && path.isAbsolute(inventory), "Set SIM_INVENTORY to an absolute inventory JSON path");
+  return inventory;
+}
+
+export function logCloudEvent(deployment: string, action: string, resource: string, identity: string): void {
+  const journal = process.env.AWS_RESOURCE_LOG;
+  assert(journal && path.isAbsolute(journal), "Set AWS_RESOURCE_LOG to an absolute private JSONL file path");
+  fs.mkdirSync(path.dirname(journal), {recursive: true, mode: 0o700});
+  const fd = fs.openSync(
+    journal,
+    fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW,
+    0o600
+  );
+  try {
+    fs.fchmodSync(fd, 0o600);
+    fs.writeFileSync(
+      fd,
+      `${JSON.stringify({time: new Date().toISOString(), deployment, action, resource, identity})}\n`
+    );
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 export async function aws(args: string[]): Promise<string> {
-  assert(process.env.AWS_PROFILE, "Set AWS_PROFILE explicitly");
+  const {region} = readAwsTarget();
   return (
-    await exec("aws", [...args, "--profile", process.env.AWS_PROFILE, "--region", "us-east-2", "--output", "json"], {
+    await exec("aws", [...args, "--region", region, "--output", "json"], {
       timeout: 60000,
       maxBuffer: 2 * 1024 * 1024,
     })
@@ -18,8 +54,8 @@ export async function aws(args: string[]): Promise<string> {
 
 export async function deployment(): Promise<{directory: string; instanceId: string; name: string; volumeId: string}> {
   const directory = process.env.SIM_DEPLOYMENT_DIR;
-  assert(directory && path.isAbsolute(directory), "Set SIM_DEPLOYMENT_DIR to the deployed admin directory");
-  const inventory = JSON.parse(fs.readFileSync(path.join(directory, "inventory.json"), "utf8")) as {
+  assert(directory && path.isAbsolute(directory), "Set SIM_DEPLOYMENT_DIR to the deployed Terraform root");
+  const inventory = JSON.parse(fs.readFileSync(inventoryPath(), "utf8")) as {
     all: {
       vars: {deployment_kind: string; deployment_name: string; bootstrap_admin_role_arn: string};
       children: {
@@ -31,12 +67,14 @@ export async function deployment(): Promise<{directory: string; instanceId: stri
   assert.equal(variables.deployment_kind, "single-file-signer");
   assert(/^test-[a-z0-9-]+$/.test(variables.deployment_name));
   const caller = JSON.parse(await aws(["sts", "get-caller-identity"])) as {Account: string; Arn: string};
+  assert.equal(caller.Account, readAwsTarget().account);
   const role = variables.bootstrap_admin_role_arn;
   assert.equal(caller.Account, role.split(":")[4]);
   assert(
     caller.Arn.startsWith(`arn:aws:sts::${caller.Account}:assumed-role/${role.split("/").at(-1)}/`),
     "Use the inventory's bootstrap administrator role"
   );
+  logCloudEvent(variables.deployment_name, "verify target", "AWS installation", caller.Account);
   const hosts = inventory.all.children.managed_hosts.children.signers.hosts;
   assert.deepEqual(Object.keys(hosts), ["signer-a"]);
   const host = hosts["signer-a"];
@@ -50,10 +88,19 @@ export async function playbook(
   name: "bootstrap.yml" | "deploy.yml" | "shutdown.yml",
   signal?: AbortSignal
 ): Promise<void> {
+  const runtime = process.env.SIM_RUNTIME;
+  assert(runtime && path.isAbsolute(runtime), "Set SIM_RUNTIME to an absolute private runtime directory");
   console.log(`Starting Ansible ${name}`);
   const execution = exec(
     "ansible-playbook",
-    ["-i", "inventory.json", name, ...(name === "deploy.yml" ? ["-e", "@runtime/application.yml"] : [])],
+    [
+      "-i",
+      inventoryPath(),
+      name,
+      "-e",
+      JSON.stringify({runtime_directory: runtime}),
+      ...(name === "deploy.yml" ? ["-e", `@${path.join(runtime, "application.yml")}`] : []),
+    ],
     {
       cwd: directory,
       timeout: 1200000,
@@ -61,7 +108,7 @@ export async function playbook(
       maxBuffer: 4 * 1024 * 1024,
       env: {
         ...process.env,
-        ANSIBLE_CONFIG: path.resolve(directory, "../../../ansible/ansible.cfg"),
+        ANSIBLE_CONFIG: process.env.ANSIBLE_CONFIG ?? path.resolve(directory, "../../ansible/ansible.cfg"),
         PYTHONUNBUFFERED: "1",
       },
     }
@@ -81,6 +128,7 @@ export async function playbook(
 }
 
 export async function hostCommand(instanceId: string, script: string): Promise<string> {
+  logCloudEvent("simulation", "execute attempt", "SSM Run Command", `instance=${instanceId}`);
   const sent = JSON.parse(
     await aws([
       "ssm",
@@ -95,6 +143,7 @@ export async function hostCommand(instanceId: string, script: string): Promise<s
       JSON.stringify({commands: [script]}),
     ])
   ) as {Command: {CommandId: string}};
+  logCloudEvent("simulation", "execute", "SSM Run Command", `${sent.Command.CommandId}; instance=${instanceId}`);
   for (let i = 0; i < 45; i++) {
     await setTimeout(2000);
     let result: {Status: string; StandardOutputContent: string; StandardErrorContent: string};

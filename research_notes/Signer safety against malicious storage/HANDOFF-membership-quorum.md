@@ -1,3 +1,5 @@
+`codex resume 01a25244-4a9a-79b0-8ee8-645d8a88bfe7`
+
 # Handoff: membership and quorum security
 
 ## TL;DR

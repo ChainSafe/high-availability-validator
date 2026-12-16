@@ -1,3 +1,0 @@
-- ansible.builtin.import_playbook: ../../../ansible/test-signer-bootstrap.yml
-  vars:
-    expected_deployment_kind: ha-dynamodb-signer

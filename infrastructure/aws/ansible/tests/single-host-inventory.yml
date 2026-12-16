@@ -16,6 +16,7 @@ all:
               ansible_host: i-00000000000000001
               private_ip: 10.77.0.10
               availability_zone: us-east-2a
+              ansible_aws_ssm_region: us-east-2
               data_volume_id: vol-00000000000000001
         signers:
           hosts:

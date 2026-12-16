@@ -1,0 +1,17 @@
+[Unit]
+Description=Disposable host-trusted DynamoDB remote signer
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/docker rm remote-signer-dynamodb
+ExecStart=/usr/bin/docker run --name remote-signer-dynamodb --network=host --user=1000:1000 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs=/tmp:rw,noexec,nosuid,size=64m --env-file=/etc/remote-signer-dynamodb/runtime.env --mount=type=bind,src=/etc/remote-signer-dynamodb/bundle.json,dst=/bundle.json,readonly {{ signer_image }} start --tee none --bundle /bundle.json --host 0.0.0.0 --port 9000 --metrics=false
+ExecStop=/usr/bin/docker stop --time 60 remote-signer-dynamodb
+TimeoutStopSec=75
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

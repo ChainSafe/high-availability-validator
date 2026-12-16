@@ -7,20 +7,20 @@ never passwords, private keys, or SCRAM verifiers.
 
 Admin owns initial infrastructure and application deployment. DevOps performs later approved software
 upgrades. The explicit [single-host test](../deployments/single-colocated-postgres-signer/README.md) has its own bootstrap
-entry point and reuses these roles; the `bootstrap.yml` here continues to enforce three hosts/AZs.
+entry point and reuses these roles; the `playbooks/bootstrap.yml` here continues to enforce three hosts/AZs.
 
 | Step | Identity | Authority |
 | --- | --- | --- |
 | Terraform host provisioning | Infrastructure administrator | EC2, storage, IAM and network resources |
 | Terraform administrator-secret management/publication | Account root | Existing root-only secret and policy boundary |
-| `bootstrap.yml` | Explicit infrastructure admin role or the same account's root | Privileged SSM sessions for initial configuration |
-| `maintenance-status.yml` | Dedicated maintenance role | Only the fixed SSM status document on listed instances |
+| `playbooks/bootstrap.yml` | Explicit infrastructure admin role or the same account's root | Privileged SSM sessions for initial configuration |
+| `playbooks/maintenance-status.yml` | Dedicated maintenance role | Only the fixed SSM status document on listed instances |
 | Software updates | A separately authorized operational role | Must have a reviewed operation and rollout checks before access is granted |
 
 Bootstrap uses a caller identity preflight, but IAM is the security boundary. The maintenance role
 has neither arbitrary sessions nor arbitrary shell documents, IAM changes, secret reads, or KMS
 decryption. Changing a playbook cannot turn that role into an administrator. See
-[host-maintenance](../resources/host-maintenance/README.md) and the
+[host-maintenance](../modules/host-maintenance/README.md) and the
 [security procedures](../../../specs/remote-signer/11-secrity-procedures.md).
 No software-update or restore permission is granted by the initial status-only maintenance module.
 
@@ -112,7 +112,7 @@ application password belongs in this directory. Runtime files are copied with lo
 existing runtime files are preserved, so bootstrap is not credential or certificate rotation.
 
 ```sh
-AWS_PROFILE=infrastructure-admin /tmp/remote-signer-ansible-venv/bin/ansible-playbook -i inventory.json bootstrap.yml
+AWS_PROFILE=infrastructure-admin /tmp/remote-signer-ansible-venv/bin/ansible-playbook -i inventory.json playbooks/bootstrap.yml
 ```
 
 The roles execute in this order:
@@ -142,7 +142,7 @@ Assume the exact role created by `host-maintenance` using your usual AWS profile
 then invoke the playbook manually:
 
 ```sh
-AWS_PROFILE=host-maintenance /tmp/remote-signer-ansible-venv/bin/ansible-playbook -i inventory.json maintenance-status.yml
+AWS_PROFILE=host-maintenance /tmp/remote-signer-ansible-venv/bin/ansible-playbook -i inventory.json playbooks/maintenance-status.yml
 ```
 
 It sends the content-hashed, parameter-free status document to explicit instance IDs and polls the
@@ -152,8 +152,8 @@ The maintenance role does not approve enclave measurements or acquire bootstrap 
 ## Local validation
 
 ```sh
-ansible-playbook -i tests/inventory.yml bootstrap.yml --syntax-check
-ansible-playbook -i tests/inventory.yml maintenance-status.yml --syntax-check
+ansible-playbook -i tests/inventory.yml playbooks/bootstrap.yml --syntax-check
+ansible-playbook -i tests/inventory.yml playbooks/maintenance-status.yml --syntax-check
 ansible-playbook -i tests/inventory.yml tests/configuration.yml
 python3 -m unittest discover -s tests -v
 ```

@@ -159,7 +159,7 @@ to the parent using `remote.py`:
 
 ```json
 {
-  "keyArn": "arn:aws:kms:us-east-2:304817156294:key/<test-key-id>",
+  "keyArn": "arn:aws:kms:us-east-2:123456789012:key/<test-key-id>",
   "parentRole": "<qualification-parent-role-name>",
   "ciphertext": "/opt/nitro-hw/kms-inputs/ciphertext.bin",
   "expectedSha256": "<sha256-of-public-test-string>"
@@ -177,15 +177,16 @@ every contained check passed. A 15-second debug-console timeout is intentional.
 
 ## Infrastructure and cleanup
 
-`infrastructure/aws/test/enclave/{x86,g3,g4}` each has its own local
+`infrastructure/aws/tests/enclave/{x86,g3,g4}` each has its own local
 state and shares the reviewed template. Supply explicit `name`, `ami_id`,
-`instance_type`, `admin_arn`, and later `measurements` in ignored tfvars. Confirm
-STS account `304817156294`, profile `lodestar-stage`, region `us-east-2`. Review a
-saved plan, apply/destroy through `infrastructure/aws/log-terraform.py`, and commit
+`instance_type`, `aws_account_id`, `region`, `availability_zone`, `admin_arn`, and later
+`measurements` in private tfvars. Set `AWS_EXPECTED_ACCOUNT_ID`, `AWS_REGION`, and an absolute private `AWS_RESOURCE_LOG` path.
+Credentials use the SDK credential chain (for example, your own `AWS_PROFILE`). Review a
+saved plan, apply/destroy through `infrastructure/aws/tools/log-terraform.py`, and archive
 the appended resource log after each operation. Never alter a plan's dependency
 lock after saving it. No ingress, SSH keys, NAT gateway, database or validator keys.
 
-`remote.py` uses the controller's explicit profile and SSM to reach only tagged
+`remote.py` uses the controller's configured credentials and SSM to reach only tagged
 qualification hosts. It logs command IDs and temporary S3 objects, verifies
 transfer SHA-256, and removes objects after transfers. Presigned URLs remain in
 memory and are redacted from saved command output. Run it using the Ansible venv's
@@ -196,3 +197,6 @@ directly through AWS APIs, and append deletion records. Commit the methodology,
 test cases, result summary, failures/limitations and build identities. Raw console
 logs, command responses and per-request captures are temporary run output: do not
 commit them or create a backup archive. Keep the append-only AWS resource ledger.
+
+The guest-side `kms-parent.py` requires `--account-id` and `--region` explicitly; those identifiers
+are safe to pass to the test host. Do not forward the controller profile or credential values.
