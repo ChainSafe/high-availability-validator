@@ -1,1 +1,11 @@
-export const name = "@chainsafe/ha-validator";
+export * from "./beacon/index.js";
+export * from "./chain/index.js";
+export type {DutyPipeline} from "./duty/types.js";
+export {waitForGenesis} from "./genesis.js";
+export * from "./health/index.js";
+export * from "./keyLoader/index.js";
+export {type Metrics, getMetrics} from "./metrics.js";
+export type {ProposerConfig, ValidatorProposerConfig} from "./services/validatorStore.js";
+export {MAX_BUILDER_BOOST_FACTOR, ValidatorStore, defaultOptions} from "./services/validatorStore.js";
+export type {ProcessShutdownCallback, PubkeyHex} from "./types.js";
+export {Validator, type ValidatorOptions} from "./validator.js";
