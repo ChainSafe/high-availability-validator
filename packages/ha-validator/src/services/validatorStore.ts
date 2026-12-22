@@ -1,0 +1,1055 @@
+import {BitArray} from "@chainsafe/ssz";
+import {routes} from "@lodestar/api";
+import {BuilderConfigData, BuilderEntryConfig} from "@lodestar/api/keymanager";
+import {BeaconConfig} from "@lodestar/config";
+import {ForkSeq, MAX_BUILDER_AUTH_DATA_SIZE} from "@lodestar/params";
+import {ForkInfo, Signer} from "@lodestar/signer";
+import {
+  AggregateAndProof,
+  Attestation,
+  BLSPubkey,
+  BLSSignature,
+  BeaconBlock,
+  BlindedBeaconBlock,
+  Epoch,
+  Root,
+  SignedAggregateAndProof,
+  SignedBeaconBlock,
+  SignedBlindedBeaconBlock,
+  SingleAttestation,
+  Slot,
+  ValidatorIndex,
+  altair,
+  bellatrix,
+  gloas,
+  heze,
+  phase0,
+  ssz,
+} from "@lodestar/types";
+import {fromHex, isValidAsciiHttpUrl, toHex, toPubkeyHex, toRootHex} from "@lodestar/utils";
+import {blindedOrFullBlockToHeader, computeEpochAtSlot, computeStartSlotAtEpoch} from "../chain/index.js";
+import {Metrics} from "../metrics.js";
+import {PubkeyHex} from "../types.js";
+import {isValidatePubkeyHex} from "../util/format.js";
+import {LoggerVc} from "../util/logger.js";
+import {DoppelgangerService} from "./doppelgangerService.js";
+import {IndicesService} from "./indices.js";
+
+type BLSPubkeyMaybeHex = BLSPubkey | PubkeyHex;
+type ExecutionAddress = string;
+
+type DefaultProposerConfig = {
+  graffiti?: string;
+  strictFeeRecipientCheck: boolean;
+  feeRecipient: ExecutionAddress;
+  builder: {
+    // Left undefined when not configured so the fork-appropriate default can be resolved per slot
+    gasLimit?: number;
+    selection?: routes.validator.BuilderSelection;
+    boostFactor: bigint;
+    minBid: bigint;
+    maxExecutionPayment: bigint;
+    builders?: BuilderEntryConfig[];
+  };
+};
+
+export type ProposerConfig = {
+  graffiti?: string;
+  strictFeeRecipientCheck?: boolean;
+  feeRecipient?: ExecutionAddress;
+  builder?: {
+    gasLimit?: number;
+    selection?: routes.validator.BuilderSelection;
+    boostFactor?: bigint;
+    minBid?: bigint;
+    maxExecutionPayment?: bigint;
+    /** Per-key builder entries, replacing the validator client's builders */
+    builders?: BuilderEntryConfig[];
+  };
+};
+
+/** A builder entry with every omitted value resolved against the key and validator client defaults */
+export type ResolvedBuilderEntry = {
+  url: string;
+  authData: Uint8Array;
+  builderPubkeys: Uint8Array[];
+  maxExecutionPayment: bigint;
+  minBid: bigint;
+  builderBoostFactor: bigint;
+};
+
+export type ValidatorProposerConfig = {
+  proposerConfig: {[index: PubkeyHex]: ProposerConfig};
+  defaultConfig: ProposerConfig;
+};
+
+export type ValidatorStoreModules = {
+  config: BeaconConfig;
+  /** Holds the keys and owns the exactly-once decision. The same class the remote signer serves. */
+  signer: Signer;
+  indicesService: IndicesService;
+  doppelgangerService: DoppelgangerService | null;
+  metrics: Metrics | null;
+};
+
+/**
+ * This cache stores SignedValidatorRegistrationV1 data for a validator so that
+ * we do not create and send new registration objects to avoid DOSing the builder
+ *
+ * See: https://github.com/ChainSafe/lodestar/issues/4208
+ */
+type BuilderData = {
+  validatorRegistration: bellatrix.SignedValidatorRegistrationV1;
+  regFullKey: string;
+};
+
+type ValidatorData = ProposerConfig & {
+  builderData?: BuilderData;
+  /** Pre-signed builder request auths keyed by proposal slot and auth data, pruned by proposal slot */
+  builderRequestAuths?: Map<string, gloas.SignedBuilderRequestAuth>;
+};
+
+export const defaultOptions = {
+  suggestedFeeRecipient: "0x0000000000000000000000000000000000000000",
+  defaultGasLimit: 60_000_000,
+  builderSelection: routes.validator.BuilderSelection.ExecutionOnly,
+  builderAliasSelection: routes.validator.BuilderSelection.Default,
+  builderBoostFactor: 100n,
+  builderMinBid: 0n,
+  // Only trustless payments via the builder's staked collateral are counted by default
+  builderMaxExecutionPayment: 0n,
+  // spec asks for gossip validation by default
+  broadcastValidation: routes.beacon.BroadcastValidation.gossip,
+  // should request fetching the locally produced block in blinded format
+  blindedLocal: false,
+};
+
+export const MAX_BUILDER_BOOST_FACTOR = 2n ** 64n - 1n;
+
+/** Pre-Gloas there is no in-protocol builder so the default is local-only, post-Gloas bids are used */
+export function getDefaultBuilderSelection(isPostGloas: boolean): routes.validator.BuilderSelection {
+  return isPostGloas ? defaultOptions.builderAliasSelection : defaultOptions.builderSelection;
+}
+
+/** Boost factor implied by a builder selection, `configuredBoostFactor` only applies to `maxprofit` */
+export function getBuilderBoostFactor(
+  selection: routes.validator.BuilderSelection,
+  configuredBoostFactor: bigint
+): bigint {
+  switch (selection) {
+    case routes.validator.BuilderSelection.Default:
+      // Default value slightly favors local block to improve censorship resistance of Ethereum
+      // The people have spoken and so it shall be https://x.com/lodestar_eth/status/1772679499928191044
+      return BigInt(90);
+    case routes.validator.BuilderSelection.MaxProfit:
+      return configuredBoostFactor;
+    case routes.validator.BuilderSelection.BuilderAlways:
+    case routes.validator.BuilderSelection.BuilderOnly:
+      return MAX_BUILDER_BOOST_FACTOR;
+    case routes.validator.BuilderSelection.ExecutionAlways:
+    case routes.validator.BuilderSelection.ExecutionOnly:
+      return BigInt(0);
+  }
+}
+
+/**
+ * Service that sets up and handles validator attester duties.
+ */
+export class ValidatorStore {
+  private readonly config: BeaconConfig;
+  private readonly signer: Signer;
+  private readonly indicesService: IndicesService;
+  private readonly doppelgangerService: DoppelgangerService | null;
+  private readonly metrics: Metrics | null;
+
+  private readonly validators = new Map<PubkeyHex, ValidatorData>();
+  /** Initially true because there are no validators */
+  private pubkeysToDiscover: PubkeyHex[] = [];
+  private readonly defaultProposerConfig: DefaultProposerConfig;
+
+  constructor(modules: ValidatorStoreModules, valProposerConfig: ValidatorProposerConfig) {
+    const {config, signer, indicesService, doppelgangerService, metrics} = modules;
+    this.config = config;
+    this.signer = signer;
+    this.indicesService = indicesService;
+    this.doppelgangerService = doppelgangerService;
+    this.metrics = metrics;
+
+    const defaultConfig = valProposerConfig.defaultConfig;
+    const builderBoostFactor = defaultConfig.builder?.boostFactor ?? defaultOptions.builderBoostFactor;
+    if (builderBoostFactor > MAX_BUILDER_BOOST_FACTOR) {
+      throw Error(`Invalid builderBoostFactor=${builderBoostFactor} > MAX_BUILDER_BOOST_FACTOR for defaultConfig`);
+    }
+
+    this.defaultProposerConfig = {
+      graffiti: defaultConfig.graffiti,
+      strictFeeRecipientCheck: defaultConfig.strictFeeRecipientCheck ?? false,
+      feeRecipient: defaultConfig.feeRecipient ?? defaultOptions.suggestedFeeRecipient,
+      builder: {
+        gasLimit: defaultConfig.builder?.gasLimit,
+        selection: defaultConfig.builder?.selection,
+        boostFactor: builderBoostFactor,
+        minBid: defaultConfig.builder?.minBid ?? defaultOptions.builderMinBid,
+        maxExecutionPayment: defaultConfig.builder?.maxExecutionPayment ?? defaultOptions.builderMaxExecutionPayment,
+        builders: defaultConfig.builder?.builders,
+      },
+    };
+
+    if (metrics) {
+      metrics.signers.addCollect(() => metrics.signers.set(this.validators.size));
+    }
+  }
+
+  /**
+   * Create a validator store that validates with every key the `Signer` currently holds.
+   * Loading keys into the `Signer` is the caller's job.
+   */
+  static async init(
+    modules: ValidatorStoreModules,
+    valProposerConfig: ValidatorProposerConfig = {defaultConfig: {}, proposerConfig: {}}
+  ): Promise<ValidatorStore> {
+    const validatorStore = new ValidatorStore(modules, valProposerConfig);
+
+    await Promise.all(
+      modules.signer.publicKeys().map(({pubkey}) => validatorStore.addValidator(pubkey, valProposerConfig))
+    );
+
+    return validatorStore;
+  }
+
+  /** Return all known indices from the validatorStore pubkeys */
+  getAllLocalIndices(): ValidatorIndex[] {
+    return this.indicesService.getAllLocalIndices();
+  }
+
+  getPubkeyOfIndex(index: ValidatorIndex): PubkeyHex | undefined {
+    return this.indicesService.index2pubkey.get(index);
+  }
+
+  pollValidatorIndices(): Promise<ValidatorIndex[]> {
+    // Consumers will call this function every epoch forever. If everyone has been discovered, skip
+    return this.indicesService.indexCount >= this.validators.size
+      ? Promise.resolve([])
+      : this.indicesService.pollValidatorIndices(Array.from(this.validators.keys()));
+  }
+
+  getFeeRecipient(pubkeyHex: PubkeyHex): ExecutionAddress {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    return validatorData.feeRecipient ?? this.defaultProposerConfig.feeRecipient;
+  }
+
+  getFeeRecipientByIndex(index: ValidatorIndex): ExecutionAddress {
+    const pubkey = this.indicesService.index2pubkey.get(index);
+    return pubkey ? this.getFeeRecipient(pubkey) : this.defaultProposerConfig.feeRecipient;
+  }
+
+  setFeeRecipient(pubkeyHex: PubkeyHex, feeRecipient: ExecutionAddress): void {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    // This should directly modify data in the map
+    validatorData.feeRecipient = feeRecipient;
+  }
+
+  deleteFeeRecipient(pubkeyHex: PubkeyHex): void {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    // This should directly modify data in the map
+    delete validatorData.feeRecipient;
+  }
+
+  getGraffiti(pubkeyHex: PubkeyHex): string | undefined {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    return validatorData.graffiti ?? this.defaultProposerConfig.graffiti;
+  }
+
+  setGraffiti(pubkeyHex: PubkeyHex, graffiti: string): void {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    validatorData.graffiti = graffiti;
+  }
+
+  deleteGraffiti(pubkeyHex: PubkeyHex): void {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    delete validatorData.graffiti;
+  }
+
+  getBuilderSelectionParams(
+    pubkeyHex: PubkeyHex,
+    slot: Slot
+  ): {selection: routes.validator.BuilderSelection; boostFactor: bigint} {
+    // Builder bids post-gloas are in-protocol, so the default strategy uses them regardless of
+    // whether they are received over p2p or through a builder API. Pre-gloas there is no
+    // in-protocol builder, so the default remains local-only (executiononly).
+    const isPostGloas = this.config.getForkSeq(slot) >= ForkSeq.gloas;
+    return this.resolveBuilderSelectionParams(pubkeyHex, isPostGloas);
+  }
+
+  private resolveBuilderSelectionParams(
+    pubkeyHex: PubkeyHex,
+    isPostGloas: boolean
+  ): {selection: routes.validator.BuilderSelection; boostFactor: bigint} {
+    const validatorBuilder = this.validators.get(pubkeyHex)?.builder;
+    const defaultSelection = getDefaultBuilderSelection(isPostGloas);
+    let selection = validatorBuilder?.selection ?? this.defaultProposerConfig.builder.selection ?? defaultSelection;
+
+    // The standard per-key builder config directly controls the post-Gloas boost. It takes
+    // precedence over the legacy selection aliases when explicitly configured.
+    if (isPostGloas && validatorBuilder?.boostFactor !== undefined) {
+      return {selection: routes.validator.BuilderSelection.MaxProfit, boostFactor: validatorBuilder.boostFactor};
+    }
+
+    // Post-Gloas block production uses standard builder boost factor. Need to normalize the
+    // gloas-deprecated "builderonly" to the gloas fallback "builderalways" equivalent before
+    // deriving the boost factor.
+    if (isPostGloas && selection === routes.validator.BuilderSelection.BuilderOnly) {
+      selection = routes.validator.BuilderSelection.BuilderAlways;
+    }
+
+    const boostFactor = getBuilderBoostFactor(
+      selection,
+      validatorBuilder?.boostFactor ?? this.defaultProposerConfig.builder.boostFactor
+    );
+
+    return {selection, boostFactor};
+  }
+
+  strictFeeRecipientCheck(pubkeyHex: PubkeyHex): boolean {
+    return (
+      this.validators.get(pubkeyHex)?.strictFeeRecipientCheck ?? this.defaultProposerConfig?.strictFeeRecipientCheck
+    );
+  }
+
+  getConfiguredDefaultGasLimit(): number | undefined {
+    return this.defaultProposerConfig.builder.gasLimit;
+  }
+
+  getGasLimit(pubkeyHex: PubkeyHex, slot: Slot, logger?: LoggerVc): number {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+
+    const configuredGasLimit = validatorData.builder?.gasLimit ?? this.defaultProposerConfig.builder.gasLimit;
+    const scheduledGasLimit = this.config.getScheduledGasLimit(computeEpochAtSlot(slot));
+
+    if (configuredGasLimit !== undefined) {
+      if (scheduledGasLimit !== undefined && configuredGasLimit > scheduledGasLimit) {
+        logger?.warn("Configured gas limit exceeds recommended maximum", {
+          pubkey: pubkeyHex,
+          slot,
+          configuredGasLimit,
+          recommendedGasLimit: scheduledGasLimit,
+        });
+      }
+
+      return configuredGasLimit;
+    }
+
+    return scheduledGasLimit ?? defaultOptions.defaultGasLimit;
+  }
+
+  setGasLimit(pubkeyHex: PubkeyHex, gasLimit: number): void {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    validatorData.builder = {...validatorData.builder, gasLimit};
+  }
+
+  deleteGasLimit(pubkeyHex: PubkeyHex): void {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    delete validatorData.builder?.gasLimit;
+  }
+
+  getBuilderBoostFactor(pubkeyHex: PubkeyHex): bigint {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    return validatorData?.builder?.boostFactor ?? this.defaultProposerConfig.builder.boostFactor;
+  }
+
+  setBuilderBoostFactor(pubkeyHex: PubkeyHex, boostFactor: bigint): void {
+    if (boostFactor > MAX_BUILDER_BOOST_FACTOR) {
+      throw Error(`Invalid builderBoostFactor=${boostFactor} > MAX_BUILDER_BOOST_FACTOR`);
+    }
+
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    validatorData.builder = {...validatorData.builder, boostFactor};
+  }
+
+  deleteBuilderBoostFactor(pubkeyHex: PubkeyHex): void {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    delete validatorData.builder?.boostFactor;
+  }
+
+  getBuilderMinBid(pubkeyHex: PubkeyHex): bigint {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    return validatorData?.builder?.minBid ?? this.defaultProposerConfig.builder.minBid;
+  }
+
+  getBuilderMaxExecutionPayment(pubkeyHex: PubkeyHex): bigint {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    return validatorData?.builder?.maxExecutionPayment ?? this.defaultProposerConfig.builder.maxExecutionPayment;
+  }
+
+  /**
+   * Resolve the builder entries for this key. Per-key entries replace the validator client's
+   * builders. A value omitted on an entry takes this key's default, then the validator
+   * client's configuration, while omitted auth data is derived from the entry url hostname instead.
+   */
+  getResolvedBuilderEntries(pubkeyHex: PubkeyHex, boostFactor?: bigint): ResolvedBuilderEntry[] {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+
+    const keyMinBid = validatorData.builder?.minBid ?? this.defaultProposerConfig.builder.minBid;
+    const keyBoostFactor =
+      boostFactor ?? validatorData.builder?.boostFactor ?? this.defaultProposerConfig.builder.boostFactor;
+    const keyMaxExecutionPayment =
+      validatorData.builder?.maxExecutionPayment ?? this.defaultProposerConfig.builder.maxExecutionPayment;
+
+    // The key's defaults apply to the validator client's own builders all the same
+    const builders = validatorData.builder?.builders ?? this.defaultProposerConfig.builder.builders ?? [];
+    return builders.map((entry) => ({
+      url: entry.url,
+      authData:
+        entry.authData !== undefined ? fromHex(entry.authData) : new TextEncoder().encode(new URL(entry.url).hostname),
+      builderPubkeys: (entry.builderPubkeys ?? []).map(fromHex),
+      maxExecutionPayment: entry.maxExecutionPayment ?? keyMaxExecutionPayment,
+      minBid: entry.minBid ?? keyMinBid,
+      builderBoostFactor: entry.builderBoostFactor ?? keyBoostFactor,
+    }));
+  }
+
+  /** Return the builder configuration in effect for this key, with omitted values resolved */
+  getBuilderConfig(pubkeyHex: PubkeyHex): BuilderConfigData {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    const {boostFactor} = this.resolveBuilderSelectionParams(pubkeyHex, true);
+
+    return {
+      minBid: validatorData.builder?.minBid ?? this.defaultProposerConfig.builder.minBid,
+      builderBoostFactor: boostFactor,
+      builders: this.getResolvedBuilderEntries(pubkeyHex, boostFactor).map((entry) => ({
+        url: entry.url,
+        authData: toHex(entry.authData),
+        builderPubkeys: entry.builderPubkeys.map(toPubkeyHex),
+        maxExecutionPayment: entry.maxExecutionPayment,
+        minBid: entry.minBid,
+        builderBoostFactor: entry.builderBoostFactor,
+      })),
+    };
+  }
+
+  /** Set the builder configuration for this key, replacing any stored configuration in full */
+  setBuilderConfig(pubkeyHex: PubkeyHex, config: BuilderConfigData): void {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+
+    for (const value of [config.minBid, config.builderBoostFactor]) {
+      if (value !== undefined && value > MAX_BUILDER_BOOST_FACTOR) {
+        throw Error(`Invalid builder config value=${value} exceeds uint64`);
+      }
+    }
+
+    // No two entries may share both their url and their auth data, an omitted auth data is
+    // compared as the value derived from the entry url
+    const seenEntries = new Set<string>();
+    for (const entry of config.builders ?? []) {
+      if (!isValidAsciiHttpUrl(entry.url)) {
+        throw Error(`Invalid builder url: ${entry.url}`);
+      }
+      const authData =
+        entry.authData !== undefined
+          ? toHex(fromHex(entry.authData))
+          : toHex(new TextEncoder().encode(new URL(entry.url).hostname));
+      const entryKey = `${entry.url}|${authData}`;
+      if (seenEntries.has(entryKey)) {
+        throw Error(`Duplicate builder entry url=${entry.url} authData=${authData}`);
+      }
+      seenEntries.add(entryKey);
+      for (const value of [entry.maxExecutionPayment, entry.minBid, entry.builderBoostFactor]) {
+        if (value !== undefined && value > MAX_BUILDER_BOOST_FACTOR) {
+          throw Error(`Invalid builder entry value=${value} exceeds uint64`);
+        }
+      }
+    }
+
+    validatorData.builder = {
+      ...validatorData.builder,
+      minBid: config.minBid,
+      boostFactor: config.builderBoostFactor,
+      builders: config.builders,
+    };
+  }
+
+  /** Remove the builder configuration for this key, and revert to the validator client configuration */
+  deleteBuilderConfig(pubkeyHex: PubkeyHex): void {
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+    delete validatorData.builder?.minBid;
+    delete validatorData.builder?.boostFactor;
+    delete validatorData.builder?.builders;
+  }
+
+  /** Return true if `index` is active part of this validator client */
+  hasValidatorIndex(index: ValidatorIndex): boolean {
+    return this.indicesService.index2pubkey.has(index);
+  }
+
+  getProposerConfig(pubkeyHex: PubkeyHex): ProposerConfig | null {
+    let proposerConfig: ProposerConfig | null = null;
+    const validatorData = this.validators.get(pubkeyHex);
+    if (validatorData === undefined) {
+      throw Error(`Validator pubkey ${pubkeyHex} not known`);
+    }
+
+    const {graffiti, strictFeeRecipientCheck, feeRecipient, builder} = validatorData;
+
+    // if anything is set , i.e not default then return
+    if (
+      graffiti !== undefined ||
+      strictFeeRecipientCheck !== undefined ||
+      feeRecipient !== undefined ||
+      builder?.gasLimit !== undefined ||
+      builder?.selection !== undefined ||
+      builder?.boostFactor !== undefined ||
+      builder?.minBid !== undefined ||
+      builder?.maxExecutionPayment !== undefined ||
+      builder?.builders !== undefined
+    ) {
+      proposerConfig = {graffiti, strictFeeRecipientCheck, feeRecipient, builder};
+    }
+    return proposerConfig;
+  }
+
+  /** Start validating with a key already held by the `Signer` */
+  async addValidator(pubkey: PubkeyHex, valProposerConfig?: ValidatorProposerConfig): Promise<void> {
+    if (!isValidatePubkeyHex(pubkey)) {
+      throw Error(`Bad format in pubkey ${pubkey}`);
+    }
+    const proposerConfig = valProposerConfig?.proposerConfig?.[pubkey];
+    const builderBoostFactor = proposerConfig?.builder?.boostFactor;
+    if (builderBoostFactor !== undefined && builderBoostFactor > MAX_BUILDER_BOOST_FACTOR) {
+      throw Error(`Invalid builderBoostFactor=${builderBoostFactor} > MAX_BUILDER_BOOST_FACTOR for pubkey=${pubkey}`);
+    }
+
+    if (!this.validators.has(pubkey)) {
+      // Doppelganger registration must be done before adding validator to signers
+      await this.doppelgangerService?.registerValidator(pubkey);
+
+      this.pubkeysToDiscover.push(pubkey);
+      this.validators.set(pubkey, {...proposerConfig});
+    }
+  }
+
+  /** Stop validating with a key. Does not remove it from the `Signer`. */
+  removeValidator(pubkeyHex: PubkeyHex): boolean {
+    this.doppelgangerService?.unregisterValidator(pubkeyHex);
+
+    this.indicesService.removeForKey(pubkeyHex);
+    return this.validators.delete(pubkeyHex);
+  }
+
+  /** Return true if there is at least 1 pubkey registered */
+  hasSomeValidators(): boolean {
+    return this.validators.size > 0;
+  }
+
+  votingPubkeys(): PubkeyHex[] {
+    return Array.from(this.validators.keys());
+  }
+
+  hasVotingPubkey(pubkeyHex: PubkeyHex): boolean {
+    return this.validators.has(pubkeyHex);
+  }
+
+  async signBlock(
+    pubkey: BLSPubkey,
+    blindedOrFull: BeaconBlock | BlindedBeaconBlock,
+    dutySlot: Slot,
+    logger?: LoggerVc
+  ): Promise<SignedBeaconBlock | SignedBlindedBeaconBlock> {
+    if (blindedOrFull.slot !== dutySlot) {
+      throw Error(`Inconsistent duties during signing: block.slot ${blindedOrFull.slot} != duty.slot ${dutySlot}`);
+    }
+
+    // Duties are filtered before-hard by doppelganger-safe, this assert should never throw
+    this.assertDoppelgangerSafe(pubkey);
+
+    const signingSlot = blindedOrFull.slot;
+    const header = blindedOrFullBlockToHeader(this.config, blindedOrFull);
+
+    logger?.debug("Signing the block proposal", {
+      slot: signingSlot,
+      blockRoot: toRootHex(ssz.phase0.BeaconBlockHeader.hashTreeRoot(header)),
+    });
+
+    return {
+      message: blindedOrFull,
+      signature: await this.sign(signingSlot, (forkInfo) =>
+        this.signer.signBlock(toPubkeyHex(pubkey), header, forkInfo)
+      ),
+    } as SignedBeaconBlock | SignedBlindedBeaconBlock;
+  }
+
+  async signExecutionPayloadEnvelope(
+    pubkey: BLSPubkey,
+    envelope: gloas.ExecutionPayloadEnvelope,
+    currentSlot: Slot,
+    logger?: LoggerVc
+  ): Promise<gloas.SignedExecutionPayloadEnvelope> {
+    // Make sure the envelope slot is not higher than the current slot to avoid potential attacks.
+    if (envelope.payload.slotNumber > currentSlot) {
+      throw Error(
+        `Not signing envelope with slot ${envelope.payload.slotNumber} greater than current slot ${currentSlot}`
+      );
+    }
+
+    const signingSlot = envelope.payload.slotNumber;
+
+    logger?.debug("Signing execution payload envelope", {
+      slot: signingSlot,
+      beaconBlockRoot: toRootHex(envelope.beaconBlockRoot),
+    });
+
+    return {
+      message: envelope,
+      signature: await this.sign(signingSlot, (forkInfo) =>
+        this.signer.signExecutionPayloadEnvelope(toPubkeyHex(pubkey), envelope, forkInfo)
+      ),
+    };
+  }
+
+  async signRandao(pubkey: BLSPubkey, slot: Slot): Promise<BLSSignature> {
+    const epoch = computeEpochAtSlot(slot);
+    return this.sign(slot, (forkInfo) => this.signer.signRandaoReveal(toPubkeyHex(pubkey), epoch, forkInfo));
+  }
+
+  async signAttestation(
+    duty: routes.validator.AttesterDuty,
+    attestationData: phase0.AttestationData,
+    currentEpoch: Epoch
+  ): Promise<SingleAttestation> {
+    // Make sure the target epoch is not higher than the current epoch to avoid potential attacks.
+    if (attestationData.target.epoch > currentEpoch) {
+      throw Error(
+        `Not signing attestation with target epoch ${attestationData.target.epoch} greater than current epoch ${currentEpoch}`
+      );
+    }
+
+    // Duties are filtered before-hard by doppelganger-safe, this assert should never throw
+    this.assertDoppelgangerSafe(duty.pubkey);
+
+    this.validateAttestationDuty(duty, attestationData);
+    const signingSlot = computeStartSlotAtEpoch(attestationData.target.epoch);
+    const signature = await this.sign(signingSlot, (forkInfo) =>
+      this.signer.signAttestation(toPubkeyHex(duty.pubkey), attestationData, forkInfo)
+    );
+
+    if (this.config.getForkSeq(signingSlot) >= ForkSeq.electra) {
+      return {
+        committeeIndex: duty.committeeIndex,
+        attesterIndex: duty.validatorIndex,
+        data: attestationData,
+        signature,
+      };
+    }
+
+    return {
+      aggregationBits: BitArray.fromSingleBit(duty.committeeLength, duty.validatorCommitteeIndex),
+      data: attestationData,
+      signature,
+    } as phase0.Attestation;
+  }
+
+  async signAggregateAndProof(
+    duty: routes.validator.AttesterDuty,
+    selectionProof: BLSSignature,
+    aggregate: Attestation
+  ): Promise<SignedAggregateAndProof> {
+    this.validateAttestationDuty(duty, aggregate.data);
+
+    this.assertDoppelgangerSafe(duty.pubkey);
+
+    const aggregateAndProof: AggregateAndProof = {
+      aggregate,
+      aggregatorIndex: duty.validatorIndex,
+      selectionProof,
+    };
+
+    return {
+      message: aggregateAndProof,
+      signature: await this.sign(aggregate.data.slot, (forkInfo) =>
+        this.signer.signAggregateAndProof(toPubkeyHex(duty.pubkey), aggregateAndProof, forkInfo)
+      ),
+    };
+  }
+
+  async signSyncCommitteeSignature(
+    pubkey: BLSPubkeyMaybeHex,
+    validatorIndex: ValidatorIndex,
+    slot: Slot,
+    beaconBlockRoot: Root
+  ): Promise<altair.SyncCommitteeMessage> {
+    return {
+      slot,
+      validatorIndex,
+      beaconBlockRoot,
+      signature: await this.sign(slot, (forkInfo) =>
+        this.signer.signSyncCommitteeMessage(toPubkeyHexMaybe(pubkey), slot, beaconBlockRoot, forkInfo)
+      ),
+    };
+  }
+
+  async signContributionAndProof(
+    duty: {pubkey: BLSPubkeyMaybeHex; validatorIndex: number},
+    selectionProof: BLSSignature,
+    contribution: altair.SyncCommitteeContribution
+  ): Promise<altair.SignedContributionAndProof> {
+    const contributionAndProof: altair.ContributionAndProof = {
+      contribution,
+      aggregatorIndex: duty.validatorIndex,
+      selectionProof,
+    };
+
+    return {
+      message: contributionAndProof,
+      signature: await this.sign(contribution.slot, (forkInfo) =>
+        this.signer.signContributionAndProof(toPubkeyHexMaybe(duty.pubkey), contributionAndProof, forkInfo)
+      ),
+    };
+  }
+
+  async signPayloadAttestation(
+    duty: routes.validator.PtcDuty,
+    data: gloas.PayloadAttestationData,
+    currentSlot: Slot,
+    logger?: LoggerVc
+  ): Promise<gloas.PayloadAttestationMessage> {
+    if (data.slot > currentSlot) {
+      throw Error(`Not signing payload attestation with slot ${data.slot} greater than current slot ${currentSlot}`);
+    }
+
+    this.assertDoppelgangerSafe(duty.pubkey);
+    this.validatePtcDuty(duty, data);
+
+    logger?.debug("Signing payload attestation message", {
+      slot: data.slot,
+      beaconBlockRoot: toRootHex(data.beaconBlockRoot),
+    });
+
+    return {
+      validatorIndex: duty.validatorIndex,
+      data,
+      signature: await this.sign(data.slot, (forkInfo) =>
+        this.signer.signPayloadAttestation(toPubkeyHex(duty.pubkey), data, forkInfo)
+      ),
+    };
+  }
+
+  async signProposerPreferences(
+    duty: routes.validator.ProposerDuty,
+    dependentRoot: Uint8Array,
+    feeRecipient: ExecutionAddress,
+    gasLimit: number,
+    currentSlot: Slot
+  ): Promise<gloas.SignedProposerPreferences> {
+    if (duty.slot <= currentSlot) {
+      throw Error(`Not signing proposer preferences for past slot ${duty.slot} (current ${currentSlot})`);
+    }
+
+    const message: gloas.ProposerPreferences = {
+      dependentRoot,
+      proposalSlot: duty.slot,
+      validatorIndex: duty.validatorIndex,
+      feeRecipient: fromHex(feeRecipient),
+      targetGasLimit: BigInt(gasLimit),
+    };
+
+    return {
+      message,
+      signature: await this.sign(duty.slot, (forkInfo) =>
+        this.signer.signProposerPreferences(toPubkeyHex(duty.pubkey), message, forkInfo)
+      ),
+    };
+  }
+
+  async signInclusionList(
+    duty: routes.validator.InclusionListDuty,
+    inclusionList: heze.InclusionList
+  ): Promise<heze.SignedInclusionList> {
+    if (duty.slot !== inclusionList.slot) {
+      throw Error(
+        `Inconsistent duties during signing: duty.slot ${duty.slot} != inclusionList.slot ${inclusionList.slot}`
+      );
+    }
+    if (duty.validatorIndex !== inclusionList.validatorIndex) {
+      throw Error(
+        `Inconsistent duties during signing: duty.validatorIndex ${duty.validatorIndex} != inclusionList.validatorIndex ${inclusionList.validatorIndex}`
+      );
+    }
+
+    this.assertDoppelgangerSafe(duty.pubkey);
+
+    return {
+      message: inclusionList,
+      signature: await this.sign(inclusionList.slot, (forkInfo) =>
+        this.signer.signInclusionList(toPubkeyHex(duty.pubkey), inclusionList, forkInfo)
+      ),
+    };
+  }
+
+  async signAttestationSelectionProof(pubkey: BLSPubkeyMaybeHex, slot: Slot): Promise<BLSSignature> {
+    return this.sign(slot, (forkInfo) => this.signer.signAggregationSlot(toPubkeyHexMaybe(pubkey), slot, forkInfo));
+  }
+
+  async signSyncCommitteeSelectionProof(
+    pubkey: BLSPubkeyMaybeHex,
+    slot: Slot,
+    subcommitteeIndex: number
+  ): Promise<BLSSignature> {
+    const signingData: altair.SyncAggregatorSelectionData = {slot, subcommitteeIndex};
+    return this.sign(slot, (forkInfo) =>
+      this.signer.signSyncCommitteeSelectionProof(toPubkeyHexMaybe(pubkey), signingData, forkInfo)
+    );
+  }
+
+  async signVoluntaryExit(
+    pubkey: BLSPubkeyMaybeHex,
+    validatorIndex: number,
+    exitEpoch: Epoch
+  ): Promise<phase0.SignedVoluntaryExit> {
+    const signingSlot = computeStartSlotAtEpoch(exitEpoch);
+    const voluntaryExit: phase0.VoluntaryExit = {epoch: exitEpoch, validatorIndex};
+
+    return {
+      message: voluntaryExit,
+      // TODO(#33): the exit domain is pinned to Capella after Deneb (EIP-7044), confirm the fork info the Signer expects
+      signature: await this.sign(signingSlot, (forkInfo) =>
+        this.signer.signVoluntaryExit(toPubkeyHexMaybe(pubkey), voluntaryExit, forkInfo)
+      ),
+    };
+  }
+
+  isDoppelgangerSafe(pubkeyHex: PubkeyHex): boolean {
+    // If doppelganger is not enabled we assumed all keys to be safe for use
+    return !this.doppelgangerService || this.doppelgangerService.isDoppelgangerSafe(pubkeyHex);
+  }
+
+  async signValidatorRegistration(
+    pubkeyMaybeHex: BLSPubkeyMaybeHex,
+    regAttributes: {feeRecipient: ExecutionAddress; gasLimit: number},
+    _slot: Slot
+  ): Promise<bellatrix.SignedValidatorRegistrationV1> {
+    const pubkey = typeof pubkeyMaybeHex === "string" ? fromHex(pubkeyMaybeHex) : pubkeyMaybeHex;
+    const feeRecipient = fromHex(regAttributes.feeRecipient);
+    const {gasLimit} = regAttributes;
+
+    const validatorRegistration: bellatrix.ValidatorRegistrationV1 = {
+      feeRecipient,
+      gasLimit,
+      timestamp: Math.floor(Date.now() / 1000),
+      pubkey,
+    };
+
+    return {
+      message: validatorRegistration,
+      signature: await this.timed(() =>
+        this.signer.signValidatorRegistration(toPubkeyHexMaybe(pubkeyMaybeHex), validatorRegistration)
+      ),
+    };
+  }
+
+  async signBuilderRequestAuth(
+    pubkeyMaybeHex: BLSPubkeyMaybeHex,
+    data: Uint8Array,
+    proposalSlot: Slot
+  ): Promise<gloas.SignedBuilderRequestAuth> {
+    if (data.length === 0 || data.length > MAX_BUILDER_AUTH_DATA_SIZE) {
+      throw Error(
+        `Invalid builder request auth data length=${data.length}, must be within 1 and ${MAX_BUILDER_AUTH_DATA_SIZE} bytes`
+      );
+    }
+
+    const message: gloas.BuilderRequestAuth = {data, slot: proposalSlot};
+
+    return {
+      message,
+      signature: await this.timed(() => this.signer.signBuilderRequestAuth(toPubkeyHexMaybe(pubkeyMaybeHex), message)),
+    };
+  }
+
+  /**
+   * Return a pre-signed builder request auth for the auth data and proposal slot, or sign and cache a new
+   * one. Signing happens off the block proposal hot path when preferences are submitted ahead of
+   * time, cached auths are then used just-in-time when requesting bids at proposal time.
+   */
+  async getBuilderRequestAuth(
+    pubkeyMaybeHex: BLSPubkeyMaybeHex,
+    data: Uint8Array,
+    proposalSlot: Slot,
+    currentSlot: Slot
+  ): Promise<gloas.SignedBuilderRequestAuth> {
+    const pubkeyHex = typeof pubkeyMaybeHex === "string" ? pubkeyMaybeHex : toPubkeyHex(pubkeyMaybeHex);
+    const authKey = `${proposalSlot}-${toHex(data)}`;
+    const validatorData = this.validators.get(pubkeyHex);
+    const cached = validatorData?.builderRequestAuths?.get(authKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const signedRequestAuth = await this.signBuilderRequestAuth(pubkeyMaybeHex, data, proposalSlot);
+
+    if (validatorData !== undefined) {
+      const builderRequestAuths =
+        validatorData.builderRequestAuths ?? new Map<string, gloas.SignedBuilderRequestAuth>();
+      // Prune auths for proposal slots that are already in the past
+      for (const key of builderRequestAuths.keys()) {
+        if (Number(key.slice(0, key.indexOf("-"))) < currentSlot) {
+          builderRequestAuths.delete(key);
+        }
+      }
+      builderRequestAuths.set(authKey, signedRequestAuth);
+      validatorData.builderRequestAuths = builderRequestAuths;
+    }
+
+    return signedRequestAuth;
+  }
+
+  async getValidatorRegistration(
+    pubkeyMaybeHex: BLSPubkeyMaybeHex,
+    regAttributes: {feeRecipient: ExecutionAddress; gasLimit: number},
+    slot: Slot
+  ): Promise<bellatrix.SignedValidatorRegistrationV1> {
+    const pubkeyHex = typeof pubkeyMaybeHex === "string" ? pubkeyMaybeHex : toPubkeyHex(pubkeyMaybeHex);
+    const {feeRecipient, gasLimit} = regAttributes;
+    const regFullKey = `${feeRecipient}-${gasLimit}`;
+    const validatorData = this.validators.get(pubkeyHex);
+    const builderData = validatorData?.builderData;
+    if (builderData?.regFullKey === regFullKey) {
+      return builderData.validatorRegistration;
+    }
+    const validatorRegistration = await this.signValidatorRegistration(pubkeyMaybeHex, regAttributes, slot);
+    // If pubkeyHex was actually registered, then update the regData
+    if (validatorData !== undefined) {
+      validatorData.builderData = {validatorRegistration, regFullKey};
+      this.validators.set(pubkeyHex, validatorData);
+    }
+    return validatorRegistration;
+  }
+
+  /**
+   * Every slot-scoped signature goes through here. The `Signer` owns the signing root, the fork
+   * info check and the exactly-once (slashing protection) decision; this class only adds the
+   * duty sanity checks that need validator client context.
+   */
+  private sign(signingSlot: Slot, fn: (forkInfo: ForkInfo) => Promise<BLSSignature>): Promise<BLSSignature> {
+    const fork = this.config.getForkInfo(signingSlot);
+    return this.timed(() =>
+      fn({
+        fork: {previousVersion: fork.prevVersion, currentVersion: fork.version, epoch: fork.epoch},
+        genesisValidatorsRoot: this.config.genesisValidatorsRoot,
+      })
+    );
+  }
+
+  private async timed(fn: () => Promise<BLSSignature>): Promise<BLSSignature> {
+    const timer = this.metrics?.localSignTime.startTimer();
+    try {
+      return await fn();
+    } finally {
+      timer?.();
+    }
+  }
+
+  /** Prevent signing bad data sent by the Beacon node */
+  private validateAttestationDuty(duty: routes.validator.AttesterDuty, data: phase0.AttestationData): void {
+    if (duty.slot !== data.slot) {
+      throw Error(`Inconsistent duties during signing: duty.slot ${duty.slot} != att.slot ${data.slot}`);
+    }
+    if (data.target.epoch !== computeEpochAtSlot(data.slot)) {
+      throw Error(
+        `Inconsistent attestation data during signing: att.target.epoch ${data.target.epoch} != epoch of att.slot ${data.slot}`
+      );
+    }
+
+    const forkSeq = this.config.getForkSeq(data.slot);
+    const isPostElectra = forkSeq >= ForkSeq.electra;
+    const isPostGloas = forkSeq >= ForkSeq.gloas;
+
+    if (!isPostElectra && duty.committeeIndex !== data.index) {
+      throw Error(
+        `Inconsistent duties during signing: duty.committeeIndex ${duty.committeeIndex} != att.committeeIndex ${data.index}`
+      );
+    }
+    if (isPostGloas) {
+      // After Gloas, data.index signals payload status: 0 (EMPTY) or 1 (FULL)
+      if (data.index !== 0 && data.index !== 1) {
+        throw Error(`Invalid payload status index post-gloas during signing: data.index=${data.index}`);
+      }
+    } else if (isPostElectra && data.index !== 0) {
+      throw Error(`Non-zero committee index post-electra during signing: att.committeeIndex ${data.index}`);
+    }
+  }
+
+  private validatePtcDuty(duty: routes.validator.PtcDuty, data: gloas.PayloadAttestationData): void {
+    if (duty.slot !== data.slot) {
+      throw Error(`Inconsistent PTC duties during signing: duty.slot ${duty.slot} != data.slot ${data.slot}`);
+    }
+  }
+
+  /**
+   * Required before signing a message that is slashable or that the beacon node counts as validator
+   * liveness (see `validatorSeenAtEpoch`), otherwise doppelganger detection would flag our own messages.
+   * Skip it for anything else.
+   */
+  private assertDoppelgangerSafe(pubKey: PubkeyHex | BLSPubkey): void {
+    const pubkeyHex = typeof pubKey === "string" ? pubKey : toPubkeyHex(pubKey);
+    if (!this.isDoppelgangerSafe(pubkeyHex)) {
+      throw new Error(`Doppelganger state for key ${pubkeyHex} is not safe`);
+    }
+  }
+}
+
+function toPubkeyHexMaybe(pubkey: BLSPubkeyMaybeHex): PubkeyHex {
+  return typeof pubkey === "string" ? pubkey : toPubkeyHex(pubkey);
+}

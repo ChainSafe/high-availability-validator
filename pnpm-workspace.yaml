@@ -15,6 +15,7 @@ nodeLinker: isolated
 # @lodestar/* versions live here while this repo is standalone. Packages reference
 # them as "catalog:"; when ported into ChainSafe/lodestar swap to "workspace:^".
 catalog:
+  "@lodestar/api": "^1.51.0"
   "@lodestar/config": "^1.51.0"
   "@lodestar/logger": "^1.51.0"
   "@lodestar/params": "^1.51.0"
