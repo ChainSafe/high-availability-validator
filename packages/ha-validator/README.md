@@ -16,7 +16,7 @@ High availability Ethereum validator client.
 | `src/chain/`                                                                              | Slot clock and epoch helpers                                                                 | Copied from `@lodestar/state-transition` v1.51.0 |
 | `src/beacon/`                                                                             | Multi-node beacon layer                                                                      | New, stub (#30)                                  |
 | `src/duty/`                                                                               | Produce / sign / publish split                                                               | New, sketch (#29)                                |
-| `src/keys/`                                                                               | Key loading into the `Signer`                                                                | New, stub (#34)                                  |
+| `src/keyLoader/`                                                                          | Key loading into the `Signer`                                                                | New, stub (#34)                                  |
 | `src/health/`                                                                             | Readiness probes                                                                             | New, stub (#40)                                  |
 
 ## Not copied from Lodestar
