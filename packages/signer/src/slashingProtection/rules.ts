@@ -1,6 +1,6 @@
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {isEqualNonZeroRoot} from "../util/roots.js";
-import {AttestationRecord, BlockRecord} from "./records.js";
+import {AttestationRecord, BlockRecord, XmssLeafRecord} from "./records.js";
 import {AttestedStatus} from "./types.js";
 
 export enum RuleResult {
@@ -83,4 +83,47 @@ export function attestedInEpoch(record: AttestationRecord | null, epoch: Epoch):
   if (record.lowerBound !== null && epoch === record.lowerBound.targetEpoch) return AttestedStatus.yes;
   if (record.lowerBound !== null && epoch < record.lowerBound.targetEpoch) return AttestedStatus.unknown;
   return AttestedStatus.no;
+}
+
+export type XmssRuleDecision =
+  | {result: RuleResult.refuse; reason: string}
+  | {result: RuleResult.allowNoWrite; leaf: number}
+  | {result: RuleResult.allowWrite; leaf: number};
+
+/**
+ * Commit-before-sign OTS leaf allocation rules for `leanXMSS`:
+ * - Uninitialized record → refuse (never reset a key whose leaf counter may have been lost).
+ * - Key leaf-range mismatch → refuse (record belongs to a different key generation).
+ * - Same duty with identical non-zero `signingRoot` → idempotent reuse of the SAME leaf (zero new leaf consumed).
+ * - Same duty with divergent `signingRoot` → hard refuse (prevents double-signing & OTS leaf reuse).
+ * - Otherwise allocate `max(lastUsedLeaf + 1, firstLeaf)` if `<= lastLeaf`, else refuse (exhausted).
+ */
+export function checkXmssLeafRules(
+  record: XmssLeafRecord | null,
+  duty: string,
+  signingRoot: Root,
+  firstLeaf: number,
+  lastLeaf: number
+): XmssRuleDecision {
+  if (record === null) {
+    return {result: RuleResult.refuse, reason: "XMSS leaf record not initialized"};
+  }
+  if (record.firstLeaf !== firstLeaf || record.lastLeaf !== lastLeaf) {
+    return {
+      result: RuleResult.refuse,
+      reason: `XMSS leaf range mismatch: store has ${record.firstLeaf}:${record.lastLeaf}, key has ${firstLeaf}:${lastLeaf}`,
+    };
+  }
+  const existing = record.entries.find((e) => e.duty === duty);
+  if (existing !== undefined) {
+    if (isEqualNonZeroRoot(existing.signingRoot, signingRoot)) {
+      return {result: RuleResult.allowNoWrite, leaf: existing.leaf};
+    }
+    return {result: RuleResult.refuse, reason: "divergent signing root for XMSS duty"};
+  }
+  const nextLeaf = Math.max(record.lastUsedLeaf + 1, firstLeaf);
+  if (nextLeaf > lastLeaf) {
+    return {result: RuleResult.refuse, reason: `XMSS key leaves exhausted at leaf ${lastLeaf}`};
+  }
+  return {result: RuleResult.allowWrite, leaf: nextLeaf};
 }

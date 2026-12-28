@@ -8,10 +8,12 @@ import {
   DynamoDbStorePayload,
   KeyPayload,
   NetworkPayload,
+  PqPayload,
   SignerConfig,
   StorePayload,
   TimeSourcePayload,
   TlsPayload,
+  XmssRangePayload,
 } from "./types.js";
 
 // Payload validation and the multi-bundle merge (04). The payload is trusted only after
@@ -20,7 +22,7 @@ import {
 const ROOT_HEX = /^0x[0-9a-f]{64}$/;
 const SECRET_KEY_HEX = /^0x[0-9a-fA-F]{64}$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
-const PAYLOAD_FIELDS = ["network", "store", "api", "clock", "keys", "interchange"];
+const PAYLOAD_FIELDS = ["network", "store", "api", "clock", "pq", "keys", "interchange"];
 const OPERATOR = /^[A-Za-z0-9._-]{1,64}$/;
 const HOST = /^[A-Za-z0-9._:-]{1,253}$/;
 /** `host:port`, or `*:port` for any host */
@@ -57,6 +59,7 @@ export function validatePayload(json: unknown): BundlePayload {
   if (json.store !== undefined) payload.store = validateStore(json.store);
   if (json.api !== undefined) payload.api = validateApi(json.api);
   if (json.clock !== undefined) payload.clock = validateClock(json.clock);
+  if (json.pq !== undefined) payload.pq = validatePq(json.pq);
   if (json.keys !== undefined) payload.keys = validateKeys(json.keys);
   if (json.interchange !== undefined && json.interchange !== null) {
     // Refuse rather than ignore: the operator expects these records to be imported
@@ -277,10 +280,78 @@ export function validateClock(value: unknown): ClockPayload {
   };
 }
 
+function validatePq(value: unknown): PqPayload {
+  if (!isObject(value)) throw new Error("Bundle payload pq must be an object");
+  assertKnownFields(value, ["initLeafRecords"], "pq");
+  const out: PqPayload = {};
+  if (value.initLeafRecords !== undefined) {
+    if (typeof value.initLeafRecords !== "boolean") {
+      throw new Error("Bundle payload pq.initLeafRecords must be a boolean");
+    }
+    out.initLeafRecords = value.initLeafRecords;
+  }
+  return out;
+}
+
+function validateXmssRange(value: unknown, where: string): XmssRangePayload {
+  if (!isObject(value)) throw new Error(`Bundle payload ${where} must be an object`);
+  assertKnownFields(value, ["first", "last"], where);
+  const {first, last} = value;
+  if (
+    typeof first !== "number" ||
+    typeof last !== "number" ||
+    !Number.isSafeInteger(first) ||
+    !Number.isSafeInteger(last) ||
+    first < 0 ||
+    last < first ||
+    last >= 2 ** 32
+  ) {
+    throw new Error(`Bundle payload ${where} must have non-negative integers first <= last < 2^32`);
+  }
+  return {first, last};
+}
+
 function validateKeys(value: unknown): KeyPayload[] {
   if (!Array.isArray(value)) throw new Error("Bundle payload keys must be an array");
   return value.map((key: unknown, i): KeyPayload => {
     if (!isObject(key)) throw new Error(`Bundle payload keys[${i}] must be an object`);
+    if (key.scheme === "leanxmss") {
+      assertKnownFields(
+        key,
+        ["scheme", "keystore", "password", "xmssLeaves", "vrfSlots", "account", "xmssCacheUrl", "vrfStateUrl"],
+        `keys[${i}]`
+      );
+      if (!isObject(key.keystore)) throw new Error(`Bundle payload keys[${i}] needs a keystore`);
+      if (typeof key.password !== "string") throw new Error(`Bundle payload keys[${i}].password must be a string`);
+      const xmssLeaves = validateXmssRange(key.xmssLeaves, `keys[${i}].xmssLeaves`);
+      const vrfSlots = validateXmssRange(key.vrfSlots, `keys[${i}].vrfSlots`);
+      const out: KeyPayload = {
+        scheme: "leanxmss",
+        keystore: key.keystore,
+        password: key.password,
+        xmssLeaves,
+        vrfSlots,
+      };
+      if (key.account !== undefined) {
+        if (typeof key.account !== "number" || !Number.isSafeInteger(key.account) || key.account < 0) {
+          throw new Error(`Bundle payload keys[${i}].account must be a non-negative integer`);
+        }
+        out.account = key.account;
+      }
+      if (key.xmssCacheUrl !== undefined) {
+        if (typeof key.xmssCacheUrl !== "string" || key.xmssCacheUrl === "") {
+          throw new Error(`Bundle payload keys[${i}].xmssCacheUrl must be a non-empty string`);
+        }
+        out.xmssCacheUrl = key.xmssCacheUrl;
+      }
+      if (key.vrfStateUrl !== undefined) {
+        if (typeof key.vrfStateUrl !== "string" || key.vrfStateUrl === "") {
+          throw new Error(`Bundle payload keys[${i}].vrfStateUrl must be a non-empty string`);
+        }
+        out.vrfStateUrl = key.vrfStateUrl;
+      }
+      return out;
+    }
     if (key.scheme !== "bls12381") throw new Error(`Bundle payload keys[${i}].scheme is not supported`);
     if (key.secretKey !== undefined) {
       assertKnownFields(key, ["scheme", "secretKey"], `keys[${i}]`);
@@ -305,14 +376,22 @@ export function mergePayloads(payloads: BundlePayload[]): SignerConfig {
   const store = mergeIdentical(payloads, "store");
   const api = mergeIdentical(payloads, "api");
   const clock = mergeIdentical(payloads, "clock");
+  const pq = mergeIdentical(payloads, "pq");
   const keys = payloads.flatMap((p) => p.keys ?? []);
   if (network === undefined) throw new Error("No bundle has a network field");
   if (store === undefined) throw new Error("No bundle has a store field");
   if (keys.length === 0) throw new Error("No bundle has keys");
-  return {network, store, api: api ?? {}, ...(clock !== undefined && {clock}), keys};
+  return {
+    network,
+    store,
+    api: api ?? {},
+    ...(clock !== undefined && {clock}),
+    ...(pq !== undefined && {pq}),
+    keys,
+  };
 }
 
-function mergeIdentical<K extends "network" | "store" | "api" | "clock">(
+function mergeIdentical<K extends "network" | "store" | "api" | "clock" | "pq">(
   payloads: BundlePayload[],
   field: K
 ): BundlePayload[K] | undefined {

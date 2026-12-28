@@ -5,8 +5,15 @@ import {networksChainConfig} from "@lodestar/config/networks";
 import {CliCommandOptions} from "@lodestar/utils";
 import {hashToken} from "../api/auth.js";
 import {ApiPayload, BundlePayload, NetworkPayload} from "../bundle/types.js";
-import {findKeystoreFiles, readKeystoreFiles, readKeystoresDir, readPasswordFile} from "../keys.js";
+import {
+  findKeystoreFiles,
+  readKeystoreFiles,
+  readKeystoresDir,
+  readPasswordFile,
+  readPqKeystoresDir,
+} from "../keys.js";
 import {getNetworkGenesis, isNetworkName} from "../network.js";
+import {parseXmssKeyRange} from "../pq/erc8519.js";
 
 // Flags that describe payload content. `start` (plaintext mode) and `bundle create` share them,
 // so the same inputs give the same `SignerConfig` with or without a bundle (06).
@@ -16,6 +23,13 @@ export interface PayloadArgs {
   importKeystoresPassword?: string;
   keystoresDir?: string;
   secretsDir?: string;
+  "pq.keystoresDir"?: string;
+  "pq.secretsDir"?: string;
+  "pq.xmssLeaves"?: string;
+  "pq.vrfSlots"?: string;
+  "pq.xmssCacheUrl"?: string;
+  "pq.vrfStateUrl"?: string;
+  "pq.initLeafRecords"?: boolean;
   network?: string;
   paramsFile?: string;
   genesisValidatorsRoot?: string;
@@ -52,6 +66,41 @@ export const payloadOptions: CliCommandOptions<PayloadArgs> = {
     description: "Directory of the password files for `keystoresDir`",
     type: "string",
     group: "keys",
+  },
+  "pq.keystoresDir": {
+    description: "Directory of ERC-8519 leanXMSS validator keystores (`0x<40-byte>.json`)",
+    type: "string",
+    group: "pq",
+  },
+  "pq.secretsDir": {
+    description: "Directory of password files for `pq.keystoresDir` (`0x<40-byte>.txt`)",
+    type: "string",
+    group: "pq",
+  },
+  "pq.xmssLeaves": {
+    description: "Inclusive XMSS leaf range `first:last` for leanXMSS keys (e.g. `0:8191`)",
+    type: "string",
+    group: "pq",
+  },
+  "pq.vrfSlots": {
+    description: "Inclusive VRF slot range `first:last` for leanVRF trees (e.g. `0:8191`)",
+    type: "string",
+    group: "pq",
+  },
+  "pq.xmssCacheUrl": {
+    description: "HTTP Range URL or local path to genesis-tool `.xmss` cache file",
+    type: "string",
+    group: "pq",
+  },
+  "pq.vrfStateUrl": {
+    description: "HTTP Range URL or local path to genesis-tool `.vrf` state cache file",
+    type: "string",
+    group: "pq",
+  },
+  "pq.initLeafRecords": {
+    description: "Initialize missing XMSS leaf records at leaf 0 on boot (only safe for keys that never signed)",
+    type: "boolean",
+    group: "pq",
   },
   network: {
     description: "Name of the Ethereum consensus network",
@@ -134,6 +183,28 @@ export function payloadFromArgs(args: PayloadArgs, defaultNetwork?: string): Bun
     const keys = readKeystoresDir(args.keystoresDir, args.secretsDir);
     if (keys.length === 0) throw new Error(`No keystores found in ${args.keystoresDir}`);
     payload.keys = [...(payload.keys ?? []), ...keys];
+  }
+
+  if ((args["pq.keystoresDir"] === undefined) !== (args["pq.secretsDir"] === undefined)) {
+    throw new Error("--pq.keystoresDir and --pq.secretsDir must be given together");
+  }
+  if (args["pq.keystoresDir"] !== undefined && args["pq.secretsDir"] !== undefined) {
+    if (args["pq.xmssLeaves"] === undefined || args["pq.vrfSlots"] === undefined) {
+      throw new Error("--pq.xmssLeaves and --pq.vrfSlots are required with --pq.keystoresDir");
+    }
+    const xmssLeaves = parseXmssKeyRange(args["pq.xmssLeaves"], "pq.xmssLeaves");
+    const vrfSlots = parseXmssKeyRange(args["pq.vrfSlots"], "pq.vrfSlots");
+    const pqKeys = readPqKeystoresDir(args["pq.keystoresDir"], args["pq.secretsDir"], {
+      xmssLeaves,
+      vrfSlots,
+      xmssCacheUrl: args["pq.xmssCacheUrl"],
+      vrfStateUrl: args["pq.vrfStateUrl"],
+    });
+    if (pqKeys.length === 0) throw new Error(`No PQ keystores found in ${args["pq.keystoresDir"]}`);
+    payload.keys = [...(payload.keys ?? []), ...pqKeys];
+  }
+  if (args["pq.initLeafRecords"] !== undefined) {
+    payload.pq = {initLeafRecords: args["pq.initLeafRecords"]};
   }
 
   return payload;
