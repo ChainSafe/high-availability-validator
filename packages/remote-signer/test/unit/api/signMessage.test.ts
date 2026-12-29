@@ -60,6 +60,7 @@ const bodies: Record<SignableMessageType, {method: keyof Signer; body: Record<st
     },
   },
   RANDAO_REVEAL: {method: "signRandaoReveal", body: {fork_info: forkInfo, randao_reveal: {epoch: "0"}}},
+  RANDAO_VRF: {method: "signRandaoVrf", body: {fork_info: forkInfo, randao_vrf: {slot: "0"}}},
   VOLUNTARY_EXIT: {
     method: "signVoluntaryExit",
     body: {fork_info: forkInfo, voluntary_exit: {epoch: "0", validator_index: "0"}},

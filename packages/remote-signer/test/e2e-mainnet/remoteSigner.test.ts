@@ -316,7 +316,7 @@ describe("remote-signer executable", () => {
       [
         "no key source",
         (f: Fixture) => ["--dataDir", f.dataDir("x")],
-        "--bundle, --importKeystores or --keystoresDir is required",
+        "--bundle, --importKeystores, --keystoresDir or --pq.keystoresDir is required",
       ],
       [
         "an unsecured API on a public address",

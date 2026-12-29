@@ -1,6 +1,7 @@
 import {Epoch, Root, Slot} from "@lodestar/types";
 import {toRootHex} from "@lodestar/utils";
 import {ATTESTATION_WINDOW, BLOCK_WINDOW} from "../constants.js";
+import {XMSS_LEAF_WINDOW} from "../pq/constants.js";
 import {PubkeyHex} from "../types.js";
 import {RecordDecodeError} from "../util/errors.js";
 import {asArray, asObject, asRoot, asUint, encodeJson, parseJson} from "../util/json.js";
@@ -13,6 +14,10 @@ export function blockKey(pubkey: PubkeyHex): string {
 
 export function attestationKey(pubkey: PubkeyHex): string {
   return `attestation/${pubkey}`;
+}
+
+export function xmssLeafKey(pubkey: PubkeyHex): string {
+  return `xmss/${pubkey}`;
 }
 
 export interface MetaRecord {
@@ -52,6 +57,24 @@ export interface AttestationRecord {
   entries: AttestationEntry[];
 }
 
+export interface XmssLeafEntry {
+  /** Unique duty identifier within a key, e.g. `0x00000000:123` (`domainTypeHex:signingSlot`) */
+  duty: string;
+  slot: Slot;
+  /** OTS leaf index allocated for this duty (strictly increasing across distinct duties) */
+  leaf: number;
+  signingRoot: Root;
+}
+
+export interface XmssLeafRecord {
+  /** Highest OTS leaf committed. Leaf 0 is reserved for registration PoP; signing starts at >= 1. */
+  lastUsedLeaf: number;
+  firstLeaf: number;
+  lastLeaf: number;
+  /** Ascending by leaf, unique duty and unique leaf, length <= XMSS_LEAF_WINDOW */
+  entries: XmssLeafEntry[];
+}
+
 export function updateBlockRecord(record: BlockRecord | null, entry: BlockEntry, window = BLOCK_WINDOW): BlockRecord {
   const entries = [...(record?.entries ?? []), entry].sort((a, b) => a.slot - b.slot);
   let lowerBound = record?.lowerBound ?? null;
@@ -82,6 +105,23 @@ export function updateAttestationRecord(
           };
   }
   return {lowerBound, entries};
+}
+
+export function updateXmssLeafRecord(
+  record: XmssLeafRecord,
+  entry: XmssLeafEntry,
+  window = XMSS_LEAF_WINDOW
+): XmssLeafRecord {
+  const entries = [...record.entries, entry].sort((a, b) => a.leaf - b.leaf);
+  while (entries.length > window) {
+    entries.shift();
+  }
+  return {
+    lastUsedLeaf: Math.max(record.lastUsedLeaf, entry.leaf),
+    firstLeaf: record.firstLeaf,
+    lastLeaf: record.lastLeaf,
+    entries,
+  };
 }
 
 // ---- encode ----
@@ -193,4 +233,68 @@ export function attestationRecordHigh(record: AttestationRecord | null): Epoch |
     (v): v is number => v !== null
   );
   return candidates.length === 0 ? null : Math.max(...candidates);
+}
+
+// ---- XMSS OTS leaf records ----
+
+const DUTY_REGEX = /^0x[0-9a-f]{8}:(0|[1-9][0-9]*)$/;
+
+export function encodeXmssLeafRecord(record: XmssLeafRecord): Uint8Array {
+  return encodeJson({
+    lastUsedLeaf: String(record.lastUsedLeaf),
+    firstLeaf: String(record.firstLeaf),
+    lastLeaf: String(record.lastLeaf),
+    entries: record.entries.map((e) => ({
+      duty: e.duty,
+      slot: String(e.slot),
+      leaf: String(e.leaf),
+      signingRoot: toRootHex(e.signingRoot),
+    })),
+  });
+}
+
+export function decodeXmssLeafRecord(bytes: Uint8Array): XmssLeafRecord {
+  const obj = asObject(parseJson(bytes), ["lastUsedLeaf", "firstLeaf", "lastLeaf", "entries"], "xmss");
+  const lastUsedLeaf = asUint(obj.lastUsedLeaf, "xmss.lastUsedLeaf");
+  const firstLeaf = asUint(obj.firstLeaf, "xmss.firstLeaf");
+  const lastLeaf = asUint(obj.lastLeaf, "xmss.lastLeaf");
+  if (lastLeaf < firstLeaf) {
+    throw new RecordDecodeError("xmss: lastLeaf < firstLeaf");
+  }
+  const rawEntries = asArray(obj.entries, "xmss.entries");
+  if (rawEntries.length > XMSS_LEAF_WINDOW) {
+    throw new RecordDecodeError("xmss.entries: exceeds window");
+  }
+  const entries: XmssLeafEntry[] = [];
+  const seenDuties = new Set<string>();
+  for (const raw of rawEntries) {
+    const e = asObject(raw, ["duty", "slot", "leaf", "signingRoot"], "xmss.entry");
+    if (typeof e.duty !== "string" || !DUTY_REGEX.test(e.duty)) {
+      throw new RecordDecodeError("xmss.entry.duty: invalid duty key");
+    }
+    if (seenDuties.has(e.duty)) {
+      throw new RecordDecodeError("xmss.entries: duplicate duty");
+    }
+    seenDuties.add(e.duty);
+    const entry: XmssLeafEntry = {
+      duty: e.duty,
+      slot: asUint(e.slot, "xmss.entry.slot"),
+      leaf: asUint(e.leaf, "xmss.entry.leaf"),
+      signingRoot: asRoot(e.signingRoot, "xmss.entry.signingRoot"),
+    };
+    if (entry.leaf > lastUsedLeaf) {
+      throw new RecordDecodeError("xmss.entry.leaf: exceeds lastUsedLeaf");
+    }
+    const prev = entries.at(-1);
+    if (prev !== undefined && entry.leaf <= prev.leaf) {
+      throw new RecordDecodeError("xmss.entries: not strictly ascending by leaf");
+    }
+    entries.push(entry);
+  }
+  return {lastUsedLeaf, firstLeaf, lastLeaf, entries};
+}
+
+/** Monotonic high watermark for rollback detection: highest committed leaf index. */
+export function xmssLeafRecordHigh(record: XmssLeafRecord | null): number | null {
+  return record === null ? null : record.lastUsedLeaf;
 }

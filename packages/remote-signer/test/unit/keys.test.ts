@@ -36,11 +36,13 @@ describe("keys", () => {
   it("decrypts a keystore from files", async () => {
     const payloadKeys = readKeystoreFiles(findKeystoreFiles([dir]), readPasswordFile(path.join(dir, "password.txt")));
     const [key] = await resolveKeys(payloadKeys);
+    if (key.scheme !== "bls12381") throw new Error("expected bls12381 key");
     expect(toHex(key.secretKey)).toBe(toHex(secretKey.toBytes()));
   });
 
   it("resolves a raw secret key", async () => {
     const [key] = await resolveKeys([{scheme: "bls12381", secretKey: toHex(secretKey.toBytes())}]);
+    if (key.scheme !== "bls12381") throw new Error("expected bls12381 key");
     expect(toHex(key.secretKey)).toBe(toHex(secretKey.toBytes()));
   });
 

@@ -300,7 +300,9 @@ describe("Signer", () => {
 
     it("rejects an unsupported scheme", async () => {
       const {signer} = await createTestSigner();
-      expect(() => signer.addKey({scheme: "pq" as KeyScheme, secretKey: secretKeyBytes(1)})).toThrow(
+      expect(() =>
+        signer.addKey({scheme: "pq", secretKey: secretKeyBytes(1)} as unknown as Parameters<Signer["addKey"]>[0])
+      ).toThrow(
         expect.objectContaining({code: SignerErrorCode.BAD_REQUEST})
       );
     });

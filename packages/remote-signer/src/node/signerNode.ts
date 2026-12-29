@@ -1,5 +1,5 @@
 import {createBeaconConfig} from "@lodestar/config";
-import {ISlashingStore, Signer} from "@lodestar/signer";
+import {ISlashingStore, KeyScheme, LeanPqBackend, Signer} from "@lodestar/signer";
 import {Logger} from "@lodestar/utils";
 import {Authenticator} from "../api/auth.js";
 import {createApiServer} from "../api/server.js";
@@ -36,6 +36,8 @@ export interface SignerNodeOptions {
   platform?: TeePlatform;
   /** Test seams of the clock. Default: NTS (08). */
   clock?: Pick<CreateClockOptions, "createTimeSource" | "startRetryMs">;
+  /** Test seam for injecting a mock leanXMSS/leanVRF backend. */
+  pqBackend?: LeanPqBackend;
   /**
    * Called after the node has stopped itself because it can no longer sign safely (the store
    * was taken over by another signer). The executable exits 1.
@@ -141,13 +143,14 @@ export class SignerNode {
     const served: Served[] = [];
     try {
       const pubkeys = new Set<string>();
-      for (const key of await resolveKeys(config.keys)) {
+      for (const key of await resolveKeys(config.keys, {pqBackend: opts.pqBackend})) {
         const {pubkey} = signer.addKey(key);
-        // `addKey` copies the secret
-        key.secretKey.fill(0);
+        // `addKey` copies the BLS secret; leanXMSS seeds were zeroed during `resolveKeys`
+        if (key.scheme === KeyScheme.bls12381) key.secretKey.fill(0);
         if (pubkeys.has(pubkey)) throw new Error(`Key ${pubkey} is configured more than once`);
         pubkeys.add(pubkey);
       }
+      await signer.prepareXmssLeafRecords(config.pq?.initLeafRecords ?? false);
       metrics.keysLoaded.set(pubkeys.size);
       logger.info("Keys loaded", {count: pubkeys.size});
 

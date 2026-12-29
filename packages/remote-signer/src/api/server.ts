@@ -44,7 +44,8 @@ export const HTTP_TIMEOUTS: HttpTimeouts = {
 /** Connect to completed TLS handshake */
 const TLS_HANDSHAKE_TIMEOUT_MS = 5_000;
 const MAX_ATTESTED_PUBKEYS = 4096;
-const PUBKEY_HEX = /^0x[0-9a-fA-F]{96}$/;
+/** Accepts both 48-byte BLS / zero-prefixed beacon IDs and 40-byte leanXMSS pubkeys. */
+const PUBKEY_HEX = /^0x([0-9a-fA-F]{96}|[0-9a-fA-F]{80})$/;
 const UINT_DECIMAL = /^(0|[1-9][0-9]{0,14})$/;
 const ATTESTED_NAMES: Record<AttestedStatus, string> = {
   [AttestedStatus.no]: "no",
@@ -155,7 +156,7 @@ export async function createApiServer(opts: ApiServerOptions): Promise<ApiServer
     const end = metrics?.signDurationSeconds.startTimer();
     try {
       pubkey = parsePubkey((req.params as {identifier: string}).identifier);
-      const message = parseSignMessage(config, req.body);
+      const message = parseSignMessage(config, req.body, (slot) => signer.isPqSlot(slot));
       type = message.type;
       if (!roles.has(message.role))
         throw new ApiError(403, `Message of type ${type} requires the ${message.role} role`);
@@ -212,7 +213,9 @@ function wantsJson(req: FastifyRequest): boolean {
 }
 
 function parsePubkey(identifier: string): PubkeyHex {
-  if (!PUBKEY_HEX.test(identifier)) throw new ApiError(400, "Identifier must be a 0x-prefixed 48-byte public key");
+  if (!PUBKEY_HEX.test(identifier)) {
+    throw new ApiError(400, "Identifier must be a 0x-prefixed 48-byte or 40-byte public key");
+  }
   return identifier.toLowerCase();
 }
 

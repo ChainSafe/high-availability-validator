@@ -97,9 +97,30 @@ export interface ApiPayload {
   auth?: AuthPayload;
 }
 
+export interface XmssRangePayload {
+  first: number;
+  last: number;
+}
+
+export interface LeanXmssKeyPayload {
+  scheme: "leanxmss";
+  keystore: Record<string, unknown>;
+  password: string;
+  xmssLeaves: XmssRangePayload;
+  vrfSlots: XmssRangePayload;
+  account?: number;
+  xmssCacheUrl?: string;
+  vrfStateUrl?: string;
+}
+
 export type KeyPayload =
   | {scheme: "bls12381"; secretKey: string}
-  | {scheme: "bls12381"; keystore: Record<string, unknown>; password: string};
+  | {scheme: "bls12381"; keystore: Record<string, unknown>; password: string}
+  | LeanXmssKeyPayload;
+
+export interface PqPayload {
+  initLeafRecords?: boolean;
+}
 
 /** Plaintext of one bundle. Every field is optional in a single bundle. */
 export interface BundlePayload {
@@ -107,6 +128,7 @@ export interface BundlePayload {
   store?: StorePayload;
   api?: ApiPayload;
   clock?: ClockPayload;
+  pq?: PqPayload;
   keys?: KeyPayload[];
   interchange?: unknown;
 }
@@ -118,5 +140,6 @@ export interface SignerConfig {
   api: ApiPayload;
   /** Absent: the platform's default (08 "Clock per platform") */
   clock?: ClockPayload;
+  pq?: PqPayload;
   keys: KeyPayload[];
 }

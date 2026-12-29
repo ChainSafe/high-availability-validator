@@ -35,12 +35,15 @@ import {
   phase0,
   ssz,
 } from "@lodestar/types";
-import {Logger, byteArrayEquals, toPubkeyHex} from "@lodestar/utils";
+import {Logger, byteArrayEquals, toHex, toPubkeyHex, toRootHex} from "@lodestar/utils";
 import {SlotTime, StoreClock} from "./clock.js";
 import {DEFAULT_STORE_TIMEOUT_MS, FORK_VERSION_BYTES, FUTURE_TOLERANCE_MS, ROOT_BYTES, ZERO_HASH} from "./constants.js";
 import {HistoryStore} from "./historyStore/historyStore.js";
 import {IHistoryStore} from "./historyStore/interface.js";
 import {SignerMetrics} from "./metrics.js";
+import {LeanVrfTree, LeanXmssKey} from "./pq/backend.js";
+import {XMSS_PUBKEY_SIZE, asCanonicalXmssPubkey, xmssMessage} from "./pq/constants.js";
+import {IzarExecutionPayloadEnvelope, IzarExecutionPayloadEnvelopeValue} from "./pq/izarTypes.js";
 import {SlotGuard, assertForkInRange, assertFutureOnly, assertNotFuture} from "./signing/guards.js";
 import {computeDomain, computeSigningRoot} from "./signing/signingRoot.js";
 import {SlashingProtection} from "./slashingProtection/slashingProtection.js";
@@ -48,11 +51,22 @@ import {AttestedStatus} from "./slashingProtection/types.js";
 import {verifyMeta} from "./slashingStore/init.js";
 import {ISlashingStore} from "./slashingStore/interface.js";
 import {SlashingStore} from "./slashingStore/slashingStore.js";
-import {ForkInfo, KeyMaterial, KeyScheme, PubkeyHex, PublicKeyInfo, Signature, SignerStatus} from "./types.js";
+import {
+  ForkInfo,
+  KeyMaterial,
+  KeyScheme,
+  PqNetworkConfig,
+  PubkeyHex,
+  PublicKeyInfo,
+  Signature,
+  SignerStatus,
+} from "./types.js";
 import {SignerError, SignerErrorCode, asError} from "./util/errors.js";
 
+const MAX_XMSS_SIG_CACHE = 4096;
+
 export interface SignerOptions {
-  network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig};
+  network: {genesisValidatorsRoot: Root; genesisTime: number; chainConfig: ChainConfig; pq?: PqNetworkConfig};
   /** Connected and ready (03). Owned by the application. */
   store: ISlashingStore;
   /** Optional (03c). Connected and ready. Owned by the application. */
@@ -71,6 +85,7 @@ export interface SignerOptions {
 
 interface SignerModules {
   config: BeaconConfig;
+  pq: PqNetworkConfig | null;
   slotTime: SlotTime;
   clock: Clock;
   slashing: SlashingProtection;
@@ -78,12 +93,17 @@ interface SignerModules {
   logger: Logger;
 }
 
+type ResolvedKey =
+  | {scheme: KeyScheme.bls12381; pubkey: PubkeyHex; secretKey: SecretKey}
+  | {scheme: KeyScheme.leanXmss; pubkey: PubkeyHex; xmssKey: LeanXmssKey; vrfTree: LeanVrfTree};
+
 /**
  * Signs, and enforces slashing protection against the store it is given (02).
  * No I/O except through the stores and clock passed in.
  */
 export class Signer {
   private readonly config: BeaconConfig;
+  private readonly pq: PqNetworkConfig | null;
   private readonly slotTime: SlotTime;
   private readonly clock: Clock;
   private readonly slashing: SlashingProtection;
@@ -92,12 +112,16 @@ export class Signer {
 
   /** Held only here. Never logged, never serialized, never in errors. */
   private readonly secretKeys = new Map<PubkeyHex, SecretKey>();
+  private readonly xmssKeys = new Map<PubkeyHex, {xmssKey: LeanXmssKey; vrfTree: LeanVrfTree}>();
+  /** Bounded cache of recent leanXMSS signatures by `pubkey:leaf:signingRootHex` for fast idempotent retries. */
+  private readonly xmssSigCache = new Map<string, Signature>();
   private readonly inFlight = new Set<Promise<unknown>>();
   private closed = false;
   private closing: Promise<void> | null = null;
 
   private constructor(modules: SignerModules) {
     this.config = modules.config;
+    this.pq = modules.pq;
     this.slotTime = modules.slotTime;
     this.clock = modules.clock;
     this.slashing = modules.slashing;
@@ -114,6 +138,16 @@ export class Signer {
     }
     if (network.genesisValidatorsRoot.length !== ROOT_BYTES) {
       throw new SignerError({code: SignerErrorCode.INTERNAL}, "genesisValidatorsRoot must be 32 bytes");
+    }
+
+    const pq = network.pq ?? null;
+    if (pq !== null) {
+      if (!Number.isSafeInteger(pq.forkEpoch) || pq.forkEpoch < 0) {
+        throw new SignerError({code: SignerErrorCode.INTERNAL}, "pq.forkEpoch must be a non-negative integer");
+      }
+      if (!isBytes(pq.forkVersion, FORK_VERSION_BYTES)) {
+        throw new SignerError({code: SignerErrorCode.INTERNAL}, "pq.forkVersion must be 4 bytes");
+      }
     }
 
     const config = createBeaconConfig(network.chainConfig, network.genesisValidatorsRoot);
@@ -173,8 +207,8 @@ export class Signer {
     }
 
     historyStore?.start();
-    logger.info("Signer initialized", {history: historyStore !== null});
-    return new Signer({config, slotTime, clock, slashing, historyStore, logger});
+    logger.info("Signer initialized", {history: historyStore !== null, pqForkEpoch: pq?.forkEpoch ?? null});
+    return new Signer({config, pq, slotTime, clock, slashing, historyStore, logger});
   }
 
   /** Reject new calls, wait for in-flight calls, final history flush, stop timers. Does not close the stores. */
@@ -192,7 +226,7 @@ export class Signer {
         ready = false;
       }
     }
-    return {ready, keyCount: this.secretKeys.size};
+    return {ready, keyCount: this.secretKeys.size + this.xmssKeys.size};
   }
 
   /**
@@ -201,36 +235,99 @@ export class Signer {
    */
   addKey(key: KeyMaterial): PublicKeyInfo {
     this.assertOpen();
-    if (key.scheme !== KeyScheme.bls12381) {
-      throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Unsupported key scheme");
+    if (key.scheme === KeyScheme.bls12381) {
+      let secretKey: SecretKey;
+      try {
+        // Copies the bytes into native memory; the caller zeroes its buffer
+        secretKey = SecretKey.fromBytes(key.secretKey);
+      } catch {
+        // Never include key material
+        throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid secret key");
+      }
+      // Always derived, never taken from the caller (02 Keys)
+      const pubkey = toPubkeyHex(secretKey.toPublicKey().toBytes(true));
+      if (!this.secretKeys.has(pubkey)) {
+        this.secretKeys.set(pubkey, secretKey);
+        this.logger.debug("Key added", {pubkey, scheme: KeyScheme.bls12381});
+      }
+      return {pubkey, scheme: KeyScheme.bls12381};
     }
-    let secretKey: SecretKey;
-    try {
-      // Copies the bytes into native memory; the caller zeroes its buffer
-      secretKey = SecretKey.fromBytes(key.secretKey);
-    } catch {
-      // Never include key material
-      throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid secret key");
+
+    if (key.scheme === KeyScheme.leanXmss) {
+      const pubkeyBytes = key.xmssKey.publicKey();
+      if (!(pubkeyBytes instanceof Uint8Array) || pubkeyBytes.length !== XMSS_PUBKEY_SIZE) {
+        throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid XMSS public key length");
+      }
+      const pubkey = toHex(pubkeyBytes).toLowerCase();
+      if (!this.xmssKeys.has(pubkey)) {
+        this.xmssKeys.set(pubkey, {xmssKey: key.xmssKey, vrfTree: key.vrfTree});
+        this.logger.debug("Key added", {
+          pubkey,
+          scheme: KeyScheme.leanXmss,
+          xmssLeaves: `${key.xmssKey.firstLeaf()}:${key.xmssKey.lastLeaf()}`,
+          vrfSlots: `${key.vrfTree.firstSlot()}:${key.vrfTree.lastSlot()}`,
+        });
+      }
+      return {pubkey, scheme: KeyScheme.leanXmss};
     }
-    // Always derived, never taken from the caller (02 Keys)
-    const pubkey = toPubkeyHex(secretKey.toPublicKey().toBytes(true));
-    if (!this.secretKeys.has(pubkey)) {
-      this.secretKeys.set(pubkey, secretKey);
-      this.logger.debug("Key added", {pubkey});
+
+    throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Unsupported key scheme");
+  }
+
+  /**
+   * Ensure every loaded `leanXMSS` key has a persisted leaf record in the store.
+   * Refuses if any key has no record and `initialize` is false (guards against lost leaf state).
+   * When `initialize` is true, atomically initializes missing records at `lastUsedLeaf = 0` without
+   * ever resetting or overwriting existing records.
+   */
+  async prepareXmssLeafRecords(initialize: boolean): Promise<{initialized: number}> {
+    this.assertOpen();
+    const missing: Array<{pubkey: PubkeyHex; firstLeaf: number; lastLeaf: number}> = [];
+    for (const [pubkey, {xmssKey}] of this.xmssKeys) {
+      if (!(await this.slashing.hasXmssLeafRecord(pubkey))) {
+        missing.push({pubkey, firstLeaf: xmssKey.firstLeaf(), lastLeaf: xmssKey.lastLeaf()});
+      }
     }
-    return {pubkey, scheme: KeyScheme.bls12381};
+    if (missing.length > 0 && !initialize) {
+      throw new SignerError(
+        {code: SignerErrorCode.STORE_CORRUPTED},
+        `${missing.length} XMSS key(s) have no leaf record in the store; restore records or pass initialize=true for fresh keys`
+      );
+    }
+    let initialized = 0;
+    for (const entry of missing) {
+      if (await this.slashing.initializeXmssLeafRecord(entry.pubkey, entry.firstLeaf, entry.lastLeaf)) {
+        initialized++;
+      }
+    }
+    if (initialized > 0) {
+      this.logger.warn("Initialized XMSS leaf records at leaf 0; only safe for keys that never signed", {
+        count: initialized,
+      });
+    }
+    return {initialized};
   }
 
   /** Removes the key from memory. Store records are kept. Returns false if unknown. */
   removeKey(pubkey: PubkeyHex): boolean {
     this.assertOpen();
-    const removed = this.secretKeys.delete(pubkey);
+    const blsRemoved = this.secretKeys.delete(pubkey);
+    const canonicalXmss = asCanonicalXmssPubkey(pubkey);
+    const xmssRemoved = canonicalXmss !== null ? this.xmssKeys.delete(canonicalXmss) : false;
+    const removed = blsRemoved || xmssRemoved;
     if (removed) this.logger.debug("Key removed", {pubkey});
     return removed;
   }
 
   publicKeys(): PublicKeyInfo[] {
-    return Array.from(this.secretKeys.keys(), (pubkey) => ({pubkey, scheme: KeyScheme.bls12381}));
+    return [
+      ...Array.from(this.secretKeys.keys(), (pubkey) => ({pubkey, scheme: KeyScheme.bls12381})),
+      ...Array.from(this.xmssKeys.keys(), (pubkey) => ({pubkey, scheme: KeyScheme.leanXmss})),
+    ];
+  }
+
+  isPqSlot(slot: Slot): boolean {
+    return this.pq !== null && Math.floor(slot / SLOTS_PER_EPOCH) >= this.pq.forkEpoch;
   }
 
   // ---- Slashable ----
@@ -242,7 +339,7 @@ export class Signer {
     signingRoot?: Root
   ): Promise<Signature> {
     return this.track(async () => {
-      const secretKey = this.getSecretKey(pubkey);
+      const key = this.getKey(pubkey);
       const slot = header.slot;
       const root = this.prepare(
         {
@@ -254,9 +351,14 @@ export class Signer {
         },
         this.estimatedNowMs()
       );
-      const {wrote} = await this.slashing.checkAndSetBlock(pubkey, slot, root);
-      const signature = signRoot(secretKey, root);
-      if (wrote) this.historyStore?.add({type: "block", pubkey, slot, signingRoot: root});
+      const {wrote} = await this.slashing.checkAndSetBlock(key.pubkey, slot, root);
+      const signature = await this.signWithKey(key, {
+        signingSlot: slot,
+        domainType: DOMAIN_BEACON_PROPOSER,
+        signingRoot: root,
+        enforceNotFuture: true,
+      });
+      if (wrote) this.historyStore?.add({type: "block", pubkey: key.pubkey, slot, signingRoot: root});
       return signature;
     });
   }
@@ -268,13 +370,14 @@ export class Signer {
     signingRoot?: Root
   ): Promise<Signature> {
     return this.track(async () => {
-      const secretKey = this.getSecretKey(pubkey);
+      const key = this.getKey(pubkey);
       const sourceEpoch = data.source.epoch;
       const targetEpoch = data.target.epoch;
       assertUint(sourceEpoch, "source epoch");
+      const signingSlot = epochStartSlot(targetEpoch);
       const root = this.prepare(
         {
-          signingSlot: epochStartSlot(targetEpoch),
+          signingSlot,
           domainType: DOMAIN_BEACON_ATTESTER,
           forkInfo,
           claimedSigningRoot: signingRoot,
@@ -282,9 +385,16 @@ export class Signer {
         },
         this.estimatedNowMs()
       );
-      const {wrote} = await this.slashing.checkAndSetAttestation(pubkey, sourceEpoch, targetEpoch, root);
-      const signature = signRoot(secretKey, root);
-      if (wrote) this.historyStore?.add({type: "attestation", pubkey, sourceEpoch, targetEpoch, signingRoot: root});
+      const {wrote} = await this.slashing.checkAndSetAttestation(key.pubkey, sourceEpoch, targetEpoch, root);
+      const signature = await this.signWithKey(key, {
+        signingSlot,
+        domainType: DOMAIN_BEACON_ATTESTER,
+        signingRoot: root,
+        enforceNotFuture: true,
+      });
+      if (wrote) {
+        this.historyStore?.add({type: "attestation", pubkey: key.pubkey, sourceEpoch, targetEpoch, signingRoot: root});
+      }
       return signature;
     });
   }
@@ -303,6 +413,51 @@ export class Signer {
       forkInfo,
       claimedSigningRoot: signingRoot,
       computeRoot: (domain) => computeSigningRoot(ssz.gloas.ExecutionPayloadEnvelope, envelope, domain),
+    });
+  }
+
+  signIzarExecutionPayloadEnvelope(
+    pubkey: PubkeyHex,
+    envelope: IzarExecutionPayloadEnvelopeValue,
+    forkInfo: ForkInfo,
+    signingRoot?: Root
+  ): Promise<Signature> {
+    return this.signGuarded(pubkey, assertNotFuture, {
+      signingSlot: envelope.payload.slotNumber,
+      domainType: DOMAIN_BEACON_BUILDER,
+      forkInfo,
+      claimedSigningRoot: signingRoot,
+      computeRoot: (domain) => computeSigningRoot(IzarExecutionPayloadEnvelope, envelope, domain),
+    });
+  }
+
+  /**
+   * Compute the post-quantum `leanVRF` proof (1320 bytes serialized `izar.VRFProof`) for `slot`.
+   * Deterministic per `(key, slot)` and non-slashable; does not consume a `leanXMSS` OTS leaf.
+   */
+  signRandaoVrf(pubkey: PubkeyHex, slot: Slot, forkInfo?: ForkInfo): Promise<Signature> {
+    return this.track(async () => {
+      const key = this.getKey(pubkey);
+      if (key.scheme !== KeyScheme.leanXmss) {
+        throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "RANDAO_VRF requires a leanXMSS key");
+      }
+      assertUint(slot, "slot");
+      if (!this.isPqSlot(slot)) {
+        throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "RANDAO_VRF is only valid at or after the PQ fork");
+      }
+      const nowMs = this.estimatedNowMs();
+      this.assertSlotForkInRange(slot, nowMs);
+      if (forkInfo !== undefined) {
+        const domain = this.computeNetworkDomain(slot, DOMAIN_RANDAO, false);
+        assertForkInfo(forkInfo, DOMAIN_RANDAO, domain);
+      }
+      if (slot < key.vrfTree.firstSlot() || slot > key.vrfTree.lastSlot()) {
+        throw new SignerError(
+          {code: SignerErrorCode.SIGNING_REFUSED},
+          `VRF slot ${slot} outside tree range ${key.vrfTree.firstSlot()}:${key.vrfTree.lastSlot()}`
+        );
+      }
+      return key.vrfTree.proofBytes(slot);
     });
   }
 
@@ -507,8 +662,8 @@ export class Signer {
   attested(epoch: Epoch, pubkeys: PubkeyHex[]): Promise<AttestedStatus[]> {
     return this.track(async () => {
       assertUint(epoch, "epoch");
-      for (const pubkey of pubkeys) this.getSecretKey(pubkey);
-      return Promise.all(pubkeys.map((pubkey) => this.slashing.hasAttestedInEpoch(pubkey, epoch)));
+      const resolved = pubkeys.map((pubkey) => this.getKey(pubkey));
+      return Promise.all(resolved.map((key) => this.slashing.hasAttestedInEpoch(key.pubkey, epoch)));
     });
   }
 
@@ -517,36 +672,91 @@ export class Signer {
   /** Flow: Guarded (02) */
   private signGuarded(pubkey: PubkeyHex, assertSlot: SlotGuard, args: SlotMessage): Promise<Signature> {
     return this.track(async () => {
-      const secretKey = this.getSecretKey(pubkey);
+      const key = this.getKey(pubkey);
       const interval = readInterval(this.clock);
       // Both guards must hold for every possible instant, not just the midpoint.
       const nowMs = assertSlot === assertFutureOnly ? interval.latestMs : interval.earliestMs;
       const signingRoot = this.prepare(args, nowMs);
       assertSlot(args.signingSlot, nowMs, this.slotTime);
-      return signRoot(secretKey, signingRoot);
+      return this.signWithKey(key, {
+        signingSlot: args.signingSlot,
+        domainType: args.domainType,
+        signingRoot,
+        enforceNotFuture: assertSlot !== assertFutureOnly,
+      });
     });
   }
 
   /** Flow: Standard and Exit (02) */
   private signStandard(pubkey: PubkeyHex, args: SlotMessage): Promise<Signature> {
     return this.track(async () => {
-      const secretKey = this.getSecretKey(pubkey);
-      return signRoot(secretKey, this.prepare(args, this.estimatedNowMs()));
+      const key = this.getKey(pubkey);
+      const signingRoot = this.prepare(args, this.estimatedNowMs());
+      return this.signWithKey(key, {
+        signingSlot: args.signingSlot,
+        domainType: args.domainType,
+        signingRoot,
+        enforceNotFuture: false,
+      });
     });
   }
 
   /** Flow: Fixed domain (02) */
   private signFixedDomain(pubkey: PubkeyHex, args: FixedDomainMessage): Promise<Signature> {
     return this.track(async () => {
-      const secretKey = this.getSecretKey(pubkey);
+      const key = this.getKey(pubkey);
+      if (key.scheme !== KeyScheme.bls12381) {
+        throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Fixed-domain BLS message is not supported for leanXMSS keys");
+      }
       args.validate?.();
       if (!isBytes(args.forkVersion, FORK_VERSION_BYTES)) {
         throw new SignerError({code: SignerErrorCode.BAD_REQUEST}, "Invalid fork version");
       }
       const domain = computeDomain(args.domainType, args.forkVersion, ZERO_HASH);
       const signingRoot = checkedSigningRoot(() => args.computeRoot(domain), args.claimedSigningRoot);
-      return signRoot(secretKey, signingRoot);
+      return signRoot(key.secretKey, signingRoot);
     });
+  }
+
+  /**
+   * Sign `signingRoot` with either a BLS key (synchronous) or a `leanXMSS` key (commit-before-sign
+   * OTS leaf allocation via `SlashingProtection.checkAndSetXmssLeaf` followed by deterministic leanXMSS signing).
+   */
+  private async signWithKey(
+    key: ResolvedKey,
+    opts: {signingSlot: Slot; domainType: DomainType; signingRoot: Root; enforceNotFuture: boolean}
+  ): Promise<Signature> {
+    if (key.scheme === KeyScheme.bls12381) {
+      return signRoot(key.secretKey, opts.signingRoot);
+    }
+    if (!this.isPqSlot(opts.signingSlot)) {
+      throw new SignerError(
+        {code: SignerErrorCode.BAD_REQUEST},
+        `leanXMSS keys only sign at or after PQ fork epoch ${this.pq?.forkEpoch ?? "unset"}`
+      );
+    }
+    const duty = `${toHex(opts.domainType)}:${opts.signingSlot}`;
+    const {leaf} = await this.slashing.checkAndSetXmssLeaf(
+      key.pubkey,
+      duty,
+      opts.signingSlot,
+      opts.signingRoot,
+      key.xmssKey.firstLeaf(),
+      key.xmssKey.lastLeaf(),
+      {enforceNotFuture: opts.enforceNotFuture}
+    );
+    const cacheKey = `${key.pubkey}:${leaf}:${toRootHex(opts.signingRoot)}`;
+    const cached = this.xmssSigCache.get(cacheKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const signature = await key.xmssKey.sign(xmssMessage(opts.signingRoot), leaf);
+    if (this.xmssSigCache.size >= MAX_XMSS_SIG_CACHE) {
+      const oldest = this.xmssSigCache.keys().next().value;
+      if (oldest !== undefined) this.xmssSigCache.delete(oldest);
+    }
+    this.xmssSigCache.set(cacheKey, signature);
+    return signature;
   }
 
   /**
@@ -562,14 +772,39 @@ export class Signer {
     assertUint(signingSlot, "signing slot");
 
     // Fork range (D13)
-    assertForkInRange(this.config, signingSlot, this.slotTime.slotAtTimeMs(nowMs));
+    this.assertSlotForkInRange(signingSlot, nowMs);
 
-    const domain = args.voluntaryExitDomain
-      ? this.config.getDomainForVoluntaryExit(signingSlot)
-      : this.config.getDomain(signingSlot, domainType);
+    const domain = this.computeNetworkDomain(signingSlot, domainType, args.voluntaryExitDomain === true);
 
     assertForkInfo(forkInfo, domainType, domain);
     return checkedSigningRoot(() => args.computeRoot(domain, signingSlot), args.claimedSigningRoot);
+  }
+
+  private assertSlotForkInRange(signingSlot: Slot, nowMs: number): void {
+    const currentSlot = this.slotTime.slotAtTimeMs(nowMs);
+    if (this.pq !== null && this.isPqSlot(Math.max(currentSlot, 0))) {
+      // At or after PQ fork (Izar), the previous fork is Heze (or Izar if PQ started at genesis).
+      if (this.isPqSlot(signingSlot)) return;
+      if (this.pq.forkEpoch > 0) {
+        assertForkInRange(this.config, signingSlot, Math.max(this.pq.forkEpoch * SLOTS_PER_EPOCH - 1, 0));
+        return;
+      }
+      throw new SignerError(
+        {code: SignerErrorCode.BAD_REQUEST},
+        "Signing slot is in a fork older than the previous fork"
+      );
+    }
+    assertForkInRange(this.config, signingSlot, currentSlot);
+  }
+
+  private computeNetworkDomain(signingSlot: Slot, domainType: DomainType, voluntaryExitDomain: boolean): Uint8Array {
+    if (voluntaryExitDomain) {
+      return this.config.getDomainForVoluntaryExit(signingSlot);
+    }
+    if (this.pq !== null && this.isPqSlot(signingSlot)) {
+      return computeDomain(domainType, this.pq.forkVersion, this.config.genesisValidatorsRoot);
+    }
+    return this.config.getDomain(signingSlot, domainType);
   }
 
   /**
@@ -582,13 +817,21 @@ export class Signer {
     return interval.earliestMs + (interval.latestMs - interval.earliestMs) / 2;
   }
 
-  /** Look up the key. Missing → KEY_NOT_FOUND. */
-  private getSecretKey(pubkey: PubkeyHex): SecretKey {
-    const secretKey = this.secretKeys.get(pubkey);
-    if (secretKey === undefined) {
-      throw new SignerError({code: SignerErrorCode.KEY_NOT_FOUND}, "Key not found");
+  /** Look up either a BLS key (48-byte) or leanXMSS key (40-byte, or 48-byte zero-prefixed beacon ID). */
+  private getKey(pubkey: PubkeyHex): ResolvedKey {
+    const normalized = pubkey.toLowerCase();
+    const secretKey = this.secretKeys.get(normalized);
+    if (secretKey !== undefined) {
+      return {scheme: KeyScheme.bls12381, pubkey: normalized, secretKey};
     }
-    return secretKey;
+    const canonicalXmss = asCanonicalXmssPubkey(normalized);
+    if (canonicalXmss !== null) {
+      const entry = this.xmssKeys.get(canonicalXmss);
+      if (entry !== undefined) {
+        return {scheme: KeyScheme.leanXmss, pubkey: canonicalXmss, xmssKey: entry.xmssKey, vrfTree: entry.vrfTree};
+      }
+    }
+    throw new SignerError({code: SignerErrorCode.KEY_NOT_FOUND}, "Key not found");
   }
 
   /** Run a request: reject when closed, track until settled, map unknown errors to INTERNAL */

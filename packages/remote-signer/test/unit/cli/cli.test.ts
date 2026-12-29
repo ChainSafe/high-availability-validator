@@ -128,7 +128,7 @@ describe("cli", () => {
     it("refuses incomplete or mixed flags", async () => {
       const base = {...startDefaults, importKeystores: [keystores], importKeystoresPassword: password, dataDir: dir};
       await expect(signerConfigFromArgs({...startDefaults})).rejects.toThrow(
-        "--bundle, --importKeystores or --keystoresDir is required"
+        "--bundle, --importKeystores, --keystoresDir or --pq.keystoresDir is required"
       );
       await expect(signerConfigFromArgs({...base, dataDir: undefined})).rejects.toThrow("--dataDir is required");
       await expect(signerConfigFromArgs({...base, importKeystoresPassword: undefined})).rejects.toThrow(
@@ -205,7 +205,9 @@ describe("cli", () => {
         "--history.retention",
         "7",
       ];
-      await expect(run(argv)).rejects.toThrow("--bundle, --importKeystores or --keystoresDir is required");
+      await expect(run(argv)).rejects.toThrow(
+        "--bundle, --importKeystores, --keystoresDir or --pq.keystoresDir is required"
+      );
       await expect(run([...argv, "--dangerously-insecure", "--tee", "sgx"])).rejects.toThrow("Invalid values");
     });
   });
