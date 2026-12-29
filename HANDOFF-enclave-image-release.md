@@ -50,10 +50,9 @@ the manifest, and have Matt audit the result against the design.
 3. **Kernel workflow failure (TODO 48):** fix it now, before the design work? Job A cannot
    publish a current kernel until the vsock patch applies. Rebase the patch, or drop it if
    upstream 6.12.y now carries the fix (not checked).
-4. **Kernel artifacts of run 46382640677:** were they downloaded before they expired on
-   2026-12-30? Check `enclave/kernel/out/run-46382640677/` (gitignored, on Matt's machine).
-   If they are gone, the EIF workflow's `rootfs` job fails at "Fetch the kernel" until a
-   kernel run succeeds.
+4. **Kernel artifacts of run 46382640677:** saved on 2026-12-29 (see "Saved kernel
+   artifacts"). They exist only on Matt's machine. Keep them there, or publish them
+   somewhere durable now (this is what job A is for)?
 
 ### Topic 1 findings (state as of 2026-12-16, re-check before relying on them)
 
@@ -128,6 +127,49 @@ Full values: `gh run download 49249141455` (artifacts expire about 2027-01-13).
 | `eif_build` PCR coverage: PCR0 kernel + cmdline + all ramdisks, PCR1 kernel + cmdline + first ramdisk, PCR2 remaining ramdisks | 1 | Read `eif_build` / `aws-nitro-enclaves-image-format` source |
 | BuildKit `--output type=tar` omits `/.dockerenv` and `/dev` entries | 1 (option C) | Untested idea; needs an experiment |
 | Docker Hub versus GHCR/ECR Public: immutability of tags, CI credential model (OIDC or token) | 7 | Not researched |
+
+### Saved kernel artifacts
+
+`enclave/kernel/out/run-46382640677/` — gitignored, **only on Matt's machine**, not in the
+repo. GitHub's copy expired 2026-12-30. This is the kernel inside the reference PCRs above.
+If the directory is missing, that kernel can only be rebuilt from the inputs below.
+
+| Path | Content |
+| --- | --- |
+| `nitro-build-inputs/build-inputs.json` | The run's exact inputs. Same file is copied into each kernel directory |
+| `nitro-kernel-amd64/first/`, `nitro-kernel-arm64/first/` | `bzImage` / `Image`, `<image>.config`, `cmdline`, `build-info.txt`, `sha256sums` |
+| `nitro-kernel-*/second/` | The independent rebuild; identical to `first/` in that run |
+| `nitro-kernel-*/boot.log` | QEMU boot test of both Node majors |
+
+Recorded inputs: Linux 6.12.119 (`LINUX_SHA256` `143b2879…`), `SOURCE_DATE_EPOCH`
+1795392000, `DEBIAN_IMAGE` `debian@sha256:8aa5a7bf…`, `DEBIAN_SNAPSHOT` `20261124T000000Z`,
+repository commit `b863d591`, resolved 2026-11-30T08:33:03Z.
+
+| File | SHA-256 |
+| --- | --- |
+| amd64 `bzImage` | `4d00cf339eee74c77de182ee2aa23156556efd564018c7f2bbce8e1cfdfb6a2e` |
+| amd64 `cmdline` | `10e182738c73d88854c480aa22032474cfc9e82443d39ce92bf5fa1684fee68d` |
+| arm64 `Image` | `6601ca4a1b258b7447ef713d31b6ee949b6b3ac86a056282f7bbab9402ee6210` |
+| arm64 `cmdline` | `b2863fac918fe57e9083ef434e8ac09a01ab97673f3d14c0afc1c017758ceb44` |
+
+The amd64 hashes equal the `inputs` in the x86_64 `manifest.json` of EIF run 49249141455
+(checked). The arm64 manifest was not compared.
+
+How to use them:
+
+- Check integrity: `sha256sum -c sha256sums` inside each `first/`; `diff -r first second`.
+- Outside rebuild of the EIF (question 2): follow `enclave/build/README.md` "Inputs and
+  build" at commit `0e77fb533f04e54c48bade6fd1915fa1d16afd59`, with `--kernel` and
+  `--cmdline` from `first/`, `--name remote-signer`, `--version` that commit hash,
+  `--build-time 2026-12-10T08:10:46Z`. Compare `measurements.json` with the reference PCRs.
+- Outside rebuild of the kernel: `python3 enclave/kernel/resolve-updates.py --apply
+  <build-inputs.json>`, build as in `enclave/kernel/README.md`, compare with `sha256sums`.
+  `build-info.txt` lists the compiler and every package version to explain a difference.
+- Seed for job A: these are the first candidate contents of a versioned kernel image.
+
+Observation, not analysed: `build-inputs.json` resolves `NODE26_IMAGE` to digest
+`0042e17d…`, while the root `Dockerfile` pins `5df79989…` for the same tag. The EIF build
+uses the `Dockerfile` pin; the kernel run tested the other digest.
 
 ### Read first
 
