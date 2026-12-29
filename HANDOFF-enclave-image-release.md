@@ -17,6 +17,7 @@ Productionize how the Nitro enclave image is built, published and measured.
 Proposed shape to challenge:
 
 - CI job A builds the kernel and publishes it to Docker Hub, pinned by semver version.
+  **Superseded 2026-12-29:** GitHub release, pinned by committed SHA-256 (see "Decided").
 - CI job B builds the application EIF from the versioned kernel image and publishes the
   EIF plus its measurements (PCR0–2, and whatever else is pinned). Local builds must give
   the same measurements, so anyone can build from source.
@@ -126,7 +127,31 @@ Full values: `gh run download 49249141455` (artifacts expire about 2027-01-13).
 | EIF metadata (name, version, build time) is outside PCR0–2 | 1, 5 | Repo README states it (`enclave/build/README.md`); upstream wording seen only in a summary |
 | `eif_build` PCR coverage: PCR0 kernel + cmdline + all ramdisks, PCR1 kernel + cmdline + first ramdisk, PCR2 remaining ramdisks | 1 | Read `eif_build` / `aws-nitro-enclaves-image-format` source |
 | BuildKit `--output type=tar` omits `/.dockerenv` and `/dev` entries | 1 (option C) | Untested idea; needs an experiment |
-| Docker Hub versus GHCR/ECR Public: immutability of tags, CI credential model (OIDC or token) | 7 | Not researched |
+| GitHub release assets are kept indefinitely (no retention limit) | 7 | Kernel release decision depends on it |
+| GitHub immutable releases: available for this repo, and prevents replacing or deleting assets | 2, 7 | Not checked |
+| Registry for the EIF, if not a GitHub release: immutability of tags, CI credential model (OIDC or token) | 7 | Not researched |
+
+### Decided 2026-12-29: kernel published as a GitHub release
+
+Matt's decision, replacing "Docker Hub, pinned by semver" in the proposed shape for the
+kernel. It settles the kernel half of topic 7; the EIF's own publication target is still open.
+
+To do (design it into the spec, then implement):
+
+- Job A publishes the kernel files per architecture as assets of a GitHub release:
+  `bzImage` / `Image`, `<image>.config`, `cmdline`, `build-info.txt`, `sha256sums`,
+  `build-inputs.json`. Created with the workflow's own token; no registry credentials.
+- A release asset is a file at a URL, not content-addressed. The pin is a SHA-256:
+  commit the expected kernel and `cmdline` hashes per architecture next to the release
+  version; the EIF job downloads the assets and fails on a mismatch (as `ADD --checksum`
+  does today). Replace the "Fetch the kernel" step that takes the newest CI run.
+- Record those hashes in the published manifest (`assemble.py` already writes input hashes).
+- Publish the matching source reference, patch, config and build recipe with the kernel
+  (Linux is GPL-2.0; `enclave/kernel/README.md` "Updating and releasing").
+- First version: the saved 6.12.119 build (run 46382640677) can be published as is. A
+  current kernel needs the vsock patch fixed first (TODO 48).
+- Still to decide: release tag naming for kernel versus application (topic 5), and who
+  may create or edit a release (topic 2).
 
 ### Saved kernel artifacts
 
