@@ -8,7 +8,7 @@ Paste the "Prompt" section into a new session, or read it as the brief.
 You are continuing a design review with Matt. Work on `main` (no feature branches).
 Be terse. Verify every claim about Nitro, KMS and GitHub Actions against a primary
 source before stating it; say "not verified" otherwise. Track follow-ups in the root
-`TODO.md` (items 27, 28, 40, 47, 48 are the relevant ones).
+`TODO.md` (items 27, 28, 40, 48, 49 are the relevant ones).
 
 ### Scope
 
@@ -47,7 +47,7 @@ the manifest, and have Matt audit the result against the design.
 1. **Dogfood minimum for reproducibility:** accept option B? (Options below.)
 2. **Outside rebuild:** can he start Docker Desktop (arm64 rebuild on his Mac) and/or
    provide a Linux x86_64 machine, so a non-GitHub build can be compared with CI's PCRs?
-3. **Kernel workflow failure (TODO 47):** fix it now, before the design work? Job A cannot
+3. **Kernel workflow failure (TODO 48):** fix it now, before the design work? Job A cannot
    publish a current kernel until the vsock patch applies. Rebase the patch, or drop it if
    upstream 6.12.y now carries the fix (not checked).
 4. **Kernel artifacts of run 46382640677:** were they downloaded before they expired on
@@ -131,7 +131,7 @@ Full values: `gh run download 49249141455` (artifacts expire about 2027-01-13).
 
 ### Read first
 
-- `TODO.md` — "Decisions needed" (D-h, D-m), "Image build and release" (27, 28, 40, 47, 48),
+- `TODO.md` — "Decisions needed" (D-h, D-m), "Image build and release" (27, 28, 40, 48, 49),
   "Spec edits from the research"
 - `enclave/build/README.md`, `enclave/build/assemble.py`, `enclave/kernel/README.md`
 - `.github/workflows/enclave-build.yml`, `.github/workflows/nitro-kernel.yml`
